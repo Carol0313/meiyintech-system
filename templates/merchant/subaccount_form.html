@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    {% if not staff %}
+                    <div class="mb-3"><label class="form-label">登录用户名</label><input type="text" name="username" class="form-control" required></div>
+                    <div class="mb-3"><label class="form-label">手机号</label><input type="text" name="phone" class="form-control" required></div>
+                    <div class="mb-3"><label class="form-label">密码</label><input type="password" name="password" class="form-control" required></div>
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label">岗位角色</label>
+                        <select name="role_id" class="form-select">
+                            <option value="">- 请选择 -</option>
+                            {% for r in roles %}<option value="{{ r.id }}" {% if staff and staff.role_id == r.id %}selected{% endif %}>{{ r.get_name_display }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% if factories %}
+                    <div class="mb-3">
+                        <label class="form-label">可访问工厂</label>
+                        <div class="border rounded p-2" style="max-height:160px;overflow:auto;">
+                            {% for f in factories %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="allowed_factories" value="{{ f.id }}" id="factory_{{ f.id }}"
+                                    {% if staff and f in staff.allowed_factories.all %}checked{% endif %}>
+                                <label class="form-check-label" for="factory_{{ f.id }}">{{ f.name }}{% if f.code %}（{{ f.get_code_display }}）{% endif %}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="form-text">不选则默认可访问全部工厂</div>
+                    </div>
+                    {% endif %}
+                    {% if staff %}
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" name="is_active" class="form-check-input" id="isActive" {% if staff.is_active %}checked{% endif %}>
+                        <label class="form-check-label" for="isActive">账号启用</label>
+                    </div>
+                    {% endif %}
+                    <button type="submit" class="btn btn-primary">保存</button>
+                    <a href="{% url 'subaccount_list' %}" class="btn btn-outline-secondary">返回</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,623 @@
+{% extends 'base.html' %}
+{% block title %}待拼版{% endblock %}
+{% block page_title %}待拼版{% endblock %}
+{% block page_subtitle %}设计师工作台：选活 → 一键拼版 → 确认批次{% endblock %}
+
+{% block content %}
+<style>
+    /* 三步引导 */
+    .workflow-steps {
+        display: flex;
+        gap: 0;
+        margin-bottom: 24px;
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+    }
+    .workflow-step {
+        flex: 1;
+        padding: 16px 20px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border-right: 1px solid var(--border-color);
+    }
+    .workflow-step:last-child { border-right: none; }
+    .workflow-step-num {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--primary-light);
+        color: var(--primary);
+        font-weight: 700;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .workflow-step.active .workflow-step-num {
+        background: var(--primary);
+        color: #fff;
+    }
+    .workflow-step-title { font-weight: 600; font-size: 14px; color: var(--text-main); }
+    .workflow-step-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    /* 主 Tab */
+    .layout-main-tabs .nav-link {
+        font-size: 15px;
+        font-weight: 500;
+        padding: 10px 24px;
+        color: var(--text-muted);
+        border: none;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+    }
+    .layout-main-tabs .nav-link.active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        background: transparent;
+    }
+    .layout-badge {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 100px;
+        margin-left: 6px;
+        background: #e2e8f0;
+        color: #475569;
+    }
+    .nav-link.active .layout-badge {
+        background: var(--primary-light);
+        color: var(--primary);
+    }
+    .layout-badge.alert-badge {
+        background: #fef3c7;
+        color: #b45309;
+    }
+
+    /* 规格组选择 */
+    .group-picker {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+    .group-pill {
+        padding: 10px 18px;
+        border-radius: var(--radius-md);
+        border: 2px solid var(--border-color);
+        background: #fff;
+        cursor: pointer;
+        transition: all 0.15s;
+        min-width: 180px;
+    }
+    .group-pill:hover { border-color: var(--primary); }
+    .group-pill.active {
+        border-color: var(--primary);
+        background: var(--primary-light);
+    }
+    .group-pill-title { font-weight: 600; font-size: 13px; color: var(--text-main); }
+    .group-pill-count { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    /* 当前组操作栏 */
+    .group-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 14px 18px;
+        background: #f8fafc;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+    }
+    .group-toolbar-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-main);
+    }
+
+    /* 订单项网格 */
+    .layout-item {
+        border: 2px solid var(--border-color);
+        border-radius: var(--radius-md);
+        background: #fff;
+        overflow: hidden;
+        cursor: pointer;
+        transition: all 0.15s;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+    .layout-item:hover { border-color: #93c5fd; }
+    .layout-item.selected {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(21,101,192,0.12);
+    }
+    .layout-item-check {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        width: 20px;
+        height: 20px;
+        accent-color: var(--primary);
+        cursor: pointer;
+        z-index: 2;
+    }
+    .layout-item-preview {
+        position: relative;
+        height: 140px;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .layout-item-preview img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        padding: 6px;
+    }
+    .layout-item-body { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; }
+    .layout-item-size {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+    .layout-item-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 4px;
+        line-height: 1.5;
+    }
+    .layout-item-customer {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-main);
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px dashed #e2e8f0;
+    }
+    .layout-item-order {
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 2px;
+    }
+    .layout-item-product {
+        font-size: 11px;
+        color: #475569;
+        background: #f1f5f9;
+        padding: 3px 8px;
+        border-radius: 4px;
+        margin-top: 6px;
+        display: inline-block;
+    }
+    .layout-item-note {
+        font-size: 11px;
+        color: #b45309;
+        background: #fffbeb;
+        padding: 4px 8px;
+        border-radius: 4px;
+        margin-top: 6px;
+    }
+
+    /* 底部操作栏 */
+    .layout-bottom-bar {
+        position: fixed;
+        bottom: 0;
+        left: var(--sidebar-width, 220px);
+        right: 0;
+        background: #fff;
+        border-top: 1px solid var(--border-color);
+        padding: 14px 24px;
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 1000;
+        box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+    }
+    .layout-bottom-bar.show { display: flex; }
+
+    /* 批次列表 */
+    .batch-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 18px;
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        margin-bottom: 10px;
+        transition: box-shadow 0.15s;
+    }
+    .batch-row:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .batch-thumb {
+        width: 72px;
+        height: 72px;
+        border-radius: 6px;
+        object-fit: cover;
+        background: #f1f5f9;
+        flex-shrink: 0;
+    }
+    .batch-thumb-placeholder {
+        width: 72px;
+        height: 72px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        flex-shrink: 0;
+    }
+    .batch-info { flex: 1; min-width: 0; }
+    .batch-info-title { font-weight: 600; font-size: 14px; }
+    .batch-info-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .batch-actions { flex-shrink: 0; display: flex; gap: 8px; }
+
+    .empty-box {
+        text-align: center;
+        padding: 48px 24px;
+        background: #fff;
+        border: 1px dashed var(--border-color);
+        border-radius: var(--radius-md);
+    }
+    .empty-box i { font-size: 48px; color: #cbd5e1; margin-bottom: 12px; }
+
+    @media (max-width: 768px) {
+        .workflow-steps { flex-direction: column; }
+        .workflow-step { border-right: none; border-bottom: 1px solid var(--border-color); }
+        .layout-bottom-bar { left: 0; }
+    }
+</style>
+
+<!-- 三步引导（自动拼版优先，手动上传兜底） -->
+<div class="workflow-steps">
+    <div class="workflow-step active">
+        <div class="workflow-step-num">1</div>
+        <div>
+            <div class="workflow-step-title">待上传制版</div>
+            <div class="workflow-step-desc">在「待上传制版」上传设计师处理后的单款 PDF</div>
+        </div>
+    </div>
+    <div class="workflow-step">
+        <div class="workflow-step-num">2</div>
+        <div>
+            <div class="workflow-step-title">勾选同规格订单</div>
+            <div class="workflow-step-desc">同产品、同材质、同厚度可拼在一张大版</div>
+        </div>
+    </div>
+    <div class="workflow-step">
+        <div class="workflow-step-num">3</div>
+        <div>
+            <div class="workflow-step-title">自动拼版 · 预览确认</div>
+            <div class="workflow-step-desc">先查看系统拼版方案，不合适时再手动上传生产 PDF</div>
+        </div>
+    </div>
+</div>
+
+<!-- 主 Tab -->
+<ul class="nav layout-main-tabs mb-4" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-create" type="button">
+            <i class="fa-solid fa-play me-1"></i> 开始拼版
+            {% if total_items %}<span class="layout-badge">{{ total_items }} 待做</span>{% endif %}
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-batches" type="button">
+            <i class="fa-solid fa-list-check me-1"></i> 拼版记录
+            {% if stats.auto_generated %}<span class="layout-badge alert-badge">{{ stats.auto_generated }} 待确认</span>{% endif %}
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+
+<!-- ===== Tab 1：开始拼版 ===== -->
+<div class="tab-pane fade show active" id="tab-create">
+
+{% if not groups %}
+<div class="empty-box">
+    <i class="fa-solid fa-inbox d-block"></i>
+    <h5 class="mb-2">暂时没有待拼版的活</h5>
+    <p class="text-muted mb-3">请先在「待上传制版」里上传制版文件，上传后订单会自动出现在这里</p>
+    <a href="{% url 'pending_plate_orders' %}" class="btn btn-primary">
+        <i class="fa-solid fa-file-arrow-up me-1"></i> 去上传制版文件
+    </a>
+</div>
+{% else %}
+
+<form method="post" action="{% url 'create_plate_batch' %}" id="plateBatchForm">
+    {% csrf_token %}
+    <input type="hidden" name="algorithm" value="auto">
+    <input type="hidden" name="layout_mode" id="layoutMode" value="auto">
+
+    <!-- 规格组选择 -->
+    <div class="group-picker" id="groupPicker">
+        {% for key, group in groups.items %}
+        <div class="group-pill{% if forloop.first %} active{% endif %}" data-group="{{ group.key }}" onclick="switchGroup('{{ group.key }}')">
+            <div class="group-pill-title">{{ group.label }}</div>
+            <div class="group-pill-count"><i class="fa-solid fa-file me-1"></i>{{ group.items|length }} 件待拼</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% for key, group in groups.items %}
+    <div class="group-panel" data-group="{{ group.key }}" {% if not forloop.first %}style="display:none;"{% endif %}>
+
+        <div class="group-toolbar">
+            <div class="group-toolbar-title">
+                <i class="fa-solid fa-layer-group text-primary me-1"></i>
+                {{ group.label }}
+                <span class="badge bg-secondary ms-1">{{ group.items|length }} 件</span>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="selectAllInGroup('{{ group.key }}', true)">
+                    <i class="fa-solid fa-check-double"></i> 全选本组
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="selectAllInGroup('{{ group.key }}', false)">
+                    取消全选
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="submitWholeGroupAuto('{{ group.key }}')">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> 本组自动拼版（{{ group.items|length }} 件）
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="submitWholeGroupManual('{{ group.key }}')">
+                    <i class="fa-solid fa-upload"></i> 手动上传 PDF
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            {% for item in group.items %}
+            <div class="col-6 col-md-4 col-lg-3 col-xl-2">
+                <div class="layout-item" data-item-id="{{ item.id }}" onclick="toggleItem(event, '{{ item.id }}')">
+                    <input type="checkbox" name="item_ids" value="{{ item.id }}"
+                           class="layout-item-check group_cb_{{ group.key }}"
+                           id="cb_{{ item.id }}"
+                           onclick="event.stopPropagation()"
+                           onchange="syncItemUI('{{ item.id }}')">
+                    <div class="layout-item-preview">
+                        {% if item.preview_url %}
+                        <img src="{{ item.preview_url }}" alt="预览" loading="lazy">
+                        {% else %}
+                        <i class="fa-solid fa-file-pdf fa-2x text-muted"></i>
+                        {% endif %}
+                    </div>
+                    <div class="layout-item-body">
+                        <div class="layout-item-size">{{ item.length_mm }}×{{ item.width_mm }} mm</div>
+                        <div class="layout-item-meta">
+                            ×{{ item.quantity }} 块
+                        </div>
+                        <div class="layout-item-customer">
+                            <i class="fa-solid fa-user fa-xs text-muted me-1"></i>
+                            {% if item.order.customer.customer_profile.company_name %}
+                                {{ item.order.customer.customer_profile.company_name|truncatechars:12 }}
+                            {% else %}
+                                {{ item.order.customer.phone|slice:"-4:" }}…
+                            {% endif %}
+                        </div>
+                        <div class="layout-item-order">
+                            <i class="fa-solid fa-hashtag fa-xs text-muted me-1"></i>
+                            {{ item.order.sn }}
+                        </div>
+                        <div class="layout-item-product">
+                            {{ item.get_product_name_display }} · {{ item.get_material_display }} · {{ item.thickness }}mm
+                        </div>
+                        {% if item.order.special_requests %}
+                        <div class="layout-item-note" title="{{ item.order.special_requests }}">
+                            <i class="fa-solid fa-note-sticky"></i> {{ item.order.special_requests|truncatechars:25 }}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</form>
+
+<!-- 底部操作栏 -->
+<div class="layout-bottom-bar" id="bottomBar">
+    <div>
+        已选 <strong id="selectedCount" style="font-size:20px;color:var(--primary);">0</strong> 件
+        <span class="text-muted ms-2" style="font-size:13px;">先自动生成拼版预览，不满意再手动上传 PDF</span>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-primary btn-lg px-4" onclick="submitSelected('auto')">
+            <i class="fa-solid fa-border-all me-1"></i> 自动拼版 · 生成预览
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-lg" onclick="submitSelected('manual')">
+            <i class="fa-solid fa-upload me-1"></i> 手动上传 PDF
+        </button>
+    </div>
+</div>
+
+{% endif %}
+</div>
+
+<!-- ===== Tab 2：拼版记录 ===== -->
+<div class="tab-pane fade" id="tab-batches">
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div class="btn-group btn-group-sm" role="group">
+        <a href="?status=" class="btn btn-outline-secondary{% if not status_filter %} active{% endif %}">全部 {{ stats.total }}</a>
+        <a href="?status=auto_generated" class="btn btn-outline-primary{% if status_filter == 'auto_generated' %} active{% endif %}">
+            待确认 {% if stats.auto_generated %}<span class="badge bg-primary">{{ stats.auto_generated }}</span>{% endif %}
+        </a>
+        <a href="?status=confirmed" class="btn btn-outline-success{% if status_filter == 'confirmed' %} active{% endif %}">已确认 {{ stats.confirmed }}</a>
+        <a href="?status=in_production" class="btn btn-outline-warning{% if status_filter == 'in_production' %} active{% endif %}">生产中 {{ stats.in_production }}</a>
+    </div>
+    <form method="post" action="{% url 'plate_batch_generate' %}" class="d-inline"
+          onsubmit="return confirm('系统将自动把所有待拼版订单按规格分组并拼版，确认吗？')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary btn-sm">
+            <i class="fa-solid fa-robot"></i> 全自动拼版（高级）
+        </button>
+    </form>
+</div>
+
+{% if batches %}
+    {% for batch in batches %}
+    <div class="batch-row">
+        {% if batch.layout_image %}
+        <img src="{% url 'download_plate_batch_file' batch.id 'layout_image' %}" class="batch-thumb" alt="效果图" loading="lazy">
+        {% else %}
+        <div class="batch-thumb-placeholder"><i class="fa-solid fa-image"></i></div>
+        {% endif %}
+        <div class="batch-info">
+            <div class="batch-info-title">
+                <span class="badge me-1
+                    {% if batch.status == 'auto_generated' %}bg-primary
+                    {% elif batch.status == 'confirmed' %}bg-success
+                    {% elif batch.status == 'in_production' %}bg-warning text-dark
+                    {% elif batch.status == 'rejected' %}bg-danger
+                    {% else %}bg-secondary{% endif %}">{{ batch.get_status_display }}</span>
+                {{ batch.get_product_name_display }} · {{ batch.get_material_display }} {{ batch.thickness }}mm
+            </div>
+            <div class="batch-info-meta">
+                {{ batch.plate_spec_name }}
+                · {{ batch.items.count }} 件
+                · {{ batch.customer_count }} 位客户
+                {% if batch.usage_rate %}· 利用率 <strong style="color:var(--green);">{{ batch.usage_rate|floatformat:1 }}%</strong>{% endif %}
+                · {{ batch.created_at|date:"m-d H:i" }}
+            </div>
+        </div>
+        <div class="batch-actions">
+            {% if batch.status == 'auto_generated' %}
+            <a href="{% url 'plate_batch_detail' batch.id %}" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-check"></i> 去确认
+            </a>
+            {% else %}
+            <a href="{% url 'plate_batch_detail' batch.id %}" class="btn btn-outline-primary btn-sm">查看详情</a>
+            {% endif %}
+            {% if batch.production_pdf %}
+            <a href="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" class="btn btn-outline-danger btn-sm" title="下载PDF">
+                <i class="fa-solid fa-file-pdf"></i>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+<div class="empty-box">
+    <i class="fa-solid fa-table-cells d-block"></i>
+    <p class="text-muted mb-0">还没有拼版记录，请先在「开始拼版」里创建</p>
+</div>
+{% endif %}
+
+</div>
+</div>
+
+<!-- 预览 Modal -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title">文件预览</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center p-2">
+                <img id="previewModalImg" src="" style="max-width:100%;max-height:75vh;" alt="预览">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    // 切换规格组
+    window.switchGroup = function(groupKey) {
+        document.querySelectorAll('.group-pill').forEach(p => {
+            p.classList.toggle('active', p.dataset.group === groupKey);
+        });
+        document.querySelectorAll('.group-panel').forEach(p => {
+            p.style.display = p.dataset.group === groupKey ? '' : 'none';
+        });
+    };
+
+    // 全选 / 取消
+    window.selectAllInGroup = function(groupKey, checked) {
+        document.querySelectorAll('.group_cb_' + groupKey).forEach(cb => {
+            cb.checked = checked;
+            syncItemUI(cb.value);
+        });
+        updateBottomBar();
+    };
+
+    // 提交前取消隐藏规格组中的勾选，避免误提交其他组
+    function uncheckHiddenGroups() {
+        document.querySelectorAll('.group-panel').forEach(function(panel) {
+            if (panel.style.display === 'none') {
+                panel.querySelectorAll('input[name="item_ids"]').forEach(function(cb) {
+                    cb.checked = false;
+                });
+            }
+        });
+    }
+
+    // 本组全部拼版（手动 / 自动）
+    function submitGroup(groupKey, mode) {
+        document.querySelectorAll('input[name="item_ids"]').forEach(function(cb) {
+            cb.checked = false;
+        });
+        selectAllInGroup(groupKey, true);
+        document.getElementById('layoutMode').value = mode;
+        document.getElementById('plateBatchForm').submit();
+    }
+    window.submitWholeGroupManual = function(groupKey) { submitGroup(groupKey, 'manual'); };
+    window.submitWholeGroupAuto = function(groupKey) { submitGroup(groupKey, 'auto'); };
+
+    // 点击卡片切换选中
+    window.toggleItem = function(e, itemId) {
+        if (e.target.tagName === 'A' || e.target.tagName === 'INPUT') return;
+        var cb = document.getElementById('cb_' + itemId);
+        if (cb) {
+            cb.checked = !cb.checked;
+            syncItemUI(itemId);
+            updateBottomBar();
+        }
+    };
+
+    window.syncItemUI = function(itemId) {
+        var cb = document.getElementById('cb_' + itemId);
+        var card = document.querySelector('.layout-item[data-item-id="' + itemId + '"]');
+        if (cb && card) {
+            card.classList.toggle('selected', cb.checked);
+        }
+        updateBottomBar();
+    };
+
+    window.updateBottomBar = function() {
+        var count = document.querySelectorAll('input[name="item_ids"]:checked').length;
+        document.getElementById('selectedCount').textContent = count;
+        var bar = document.getElementById('bottomBar');
+        if (bar) {
+            bar.classList.toggle('show', count > 0);
+            document.body.style.paddingBottom = count > 0 ? '80px' : '0';
+        }
+    };
+
+    window.submitSelected = function(mode) {
+        uncheckHiddenGroups();
+        document.getElementById('layoutMode').value = mode || 'auto';
+        var count = document.querySelectorAll('input[name="item_ids"]:checked').length;
+        if (count === 0) {
+            alert('请先勾选要拼版的文件（点卡片即可选中）');
+            return;
+        }
+        if (mode === 'auto' && count === 1 && !confirm('只选了 1 件，确定使用自动拼版吗？')) return;
+        document.getElementById('plateBatchForm').submit();
+    };
+
+    // 有待确认批次时，URL 带 ?status=auto_generated 则自动切到记录 Tab
+    {% if status_filter %}
+    var batchTab = document.querySelector('[data-bs-target="#tab-batches"]');
+    if (batchTab) bootstrap.Tab.getOrCreateInstance(batchTab).show();
+    {% endif %}
+})();
+</script>
+{% endblock %}

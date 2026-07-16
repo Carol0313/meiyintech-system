@@ -1,0 +1,461 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}登录 - 制版之家{% endblock %}
+{% block page_title %}{% endblock %}
+{% block page_subtitle %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sidebar { display: none !important; }
+    .main-content { margin-left: 0 !important; padding: 0 !important; }
+    .topbar { display: none !important; }
+    .site-footer { display: none !important; }
+
+    .login-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        max-width: 420px;
+        position: relative;
+        z-index: 1;
+    }
+
+    .login-beian {
+        margin-top: 20px;
+        width: 100%;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.6;
+        color: rgba(255, 255, 255, 0.75);
+    }
+    .login-beian a {
+        color: rgba(255, 255, 255, 0.85);
+        text-decoration: none;
+    }
+    .login-beian a:hover {
+        color: #fff;
+        text-decoration: underline;
+    }
+    .login-beian .beian-mps-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .login-beian .beian-icon {
+        width: 14px;
+        height: 14px;
+    }
+    .login-beian .beian-divider {
+        margin: 0 8px;
+        opacity: 0.65;
+    }
+
+    .login-page {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        /* Gradient fallback when login-bg.jpg is missing on server */
+        background-color: #0d47a1;
+        background-image:
+            linear-gradient(135deg, rgba(13, 71, 161, 0.92) 0%, rgba(25, 118, 210, 0.88) 45%, rgba(0, 105, 92, 0.9) 100%),
+            url('{% static "images/login-bg.png" %}?v={{ login_bg_version }}');
+        background-repeat: no-repeat;
+        background-position: center center;
+        background-size: cover;
+        padding: 40px 20px 32px;
+        position: relative;
+    }
+
+    .login-page::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: rgba(0,0,0,0.35);
+        z-index: 0;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        background: rgba(255,255,255,0.92);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255,255,255,0.3);
+        border-radius: var(--radius-md);
+        position: relative;
+        z-index: 1;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+    }
+
+    .login-card-header {
+        height: 4px;
+        background: var(--primary);
+    }
+
+    .login-card-body {
+        padding: 36px 36px 32px;
+    }
+
+    .login-brand {
+        text-align: center;
+        margin-bottom: 28px;
+    }
+
+    .login-brand-icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 12px;
+        border-radius: var(--radius-md);
+        background: var(--primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 28px;
+    }
+
+    .login-brand-title {
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--text-main);
+        margin-bottom: 4px;
+    }
+
+    .login-brand-subtitle {
+        font-size: 14px;
+        color: var(--text-muted);
+    }
+
+    .login-tabs {
+        display: flex;
+        margin-bottom: 20px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .login-tab {
+        flex: 1;
+        padding: 10px;
+        text-align: center;
+        font-size: 14px;
+        color: var(--text-muted);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        transition: all 0.2s;
+    }
+
+    .login-tab.active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        font-weight: 500;
+    }
+
+    .login-form .form-group {
+        margin-bottom: 18px;
+    }
+
+    .login-form .form-label {
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+        display: block;
+    }
+
+    .login-form .form-control {
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-input);
+        padding: 0.65rem 0.9rem;
+        font-size: 15px;
+        background: #fff;
+    }
+
+    .login-form .form-control:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 2px rgba(25,118,210,0.15);
+    }
+
+    .login-btn {
+        width: 100%;
+        padding: 0.7rem;
+        border-radius: var(--radius-sm);
+        font-size: 15px;
+        font-weight: 500;
+        border: none;
+        background: var(--primary);
+        color: white;
+        cursor: pointer;
+        margin-top: 4px;
+    }
+
+    .login-btn:hover {
+        background: var(--primary-hover);
+    }
+
+    .login-btn:disabled {
+        background: #a5d6a7;
+        cursor: not-allowed;
+    }
+
+    .login-links {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 16px;
+        font-size: 13px;
+    }
+
+    .login-links a {
+        color: var(--text-muted);
+        text-decoration: none;
+    }
+
+    .login-links a:hover {
+        color: var(--primary);
+    }
+
+    .login-divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 24px 0 18px;
+        color: var(--text-muted);
+        font-size: 13px;
+    }
+
+    .login-divider::before,
+    .login-divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--border-color);
+    }
+
+    .login-register {
+        text-align: center;
+        font-size: 13px;
+        color: var(--text-muted);
+    }
+
+    .login-register a {
+        color: var(--primary);
+        font-weight: 500;
+        text-decoration: none;
+        margin: 0 4px;
+    }
+
+    .login-register a:hover {
+        color: var(--primary-hover);
+        text-decoration: underline;
+    }
+
+    .code-input-group {
+        display: flex;
+        gap: 10px;
+    }
+
+    .code-input-group .form-control {
+        flex: 1;
+    }
+
+    .code-btn {
+        padding: 0.65rem 1rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--primary);
+        background: #fff;
+        color: var(--primary);
+        font-size: 14px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .code-btn:hover {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .code-btn:disabled {
+        border-color: #ccc;
+        color: #999;
+        cursor: not-allowed;
+        background: #f5f5f5;
+    }
+
+    @media (max-width: 576px) {
+        .login-card-body { padding: 28px 24px 24px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="login-page">
+    <div class="login-wrap">
+    <div class="login-card">
+        <div class="login-card-header"></div>
+        <div class="login-card-body">
+            <div class="login-brand">
+                <div class="login-brand-icon">
+                    <i class="fa-solid fa-bolt"></i>
+                </div>
+                <div class="login-brand-title">制版之家</div>
+                <div class="login-brand-subtitle">千厂资源一键触达，制版从未如此简单</div>
+            </div>
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show mb-3" role="alert" style="font-size:14px;">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% if form and form.non_field_errors %}
+                <div class="alert alert-danger mb-3" style="font-size:14px;">
+                    {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+                </div>
+            {% elif login_error %}
+                <div class="alert alert-danger mb-3" style="font-size:14px;">{{ login_error }}</div>
+            {% endif %}
+
+            <!-- 登录方式切换 -->
+            <div class="login-tabs">
+                <div class="login-tab {% if login_mode != 'phone' %}active{% endif %}" onclick="switchTab('password')" id="tab-password">账号密码登录</div>
+                <div class="login-tab {% if login_mode == 'phone' %}active{% endif %}" onclick="switchTab('phone')" id="tab-phone">手机号登录</div>
+            </div>
+
+            <!-- 账号密码登录表单 -->
+            <form method="post" novalidate class="login-form" id="passwordForm" {% if login_mode == 'phone' %}style="display:none;"{% endif %}>
+                {% csrf_token %}
+                <input type="hidden" name="portal" id="loginPortal" value="{{ portal|default:'' }}">
+                <div class="form-group">
+                    <label class="form-label" for="id_username">手机号或用户名</label>
+                    <input type="text" name="username" id="id_username" class="form-control" placeholder="请输入注册时的手机号或用户名" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="id_password">密码</label>
+                    <input type="password" name="password" id="id_password" class="form-control" placeholder="请输入密码" required>
+                </div>
+                {% if role_choices %}
+                <div class="form-group">
+                    <label class="form-label">请选择登录身份</label>
+                    <div class="d-grid gap-2">
+                        {% for u in role_choices %}
+                        <button type="submit" name="login_user_id" value="{{ u.pk }}" class="btn btn-outline-primary">
+                            {{ u.get_user_type_display }}（{{ u.phone }}）
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <button type="submit" class="login-btn">登录</button>
+                {% endif %}
+            </form>
+
+            <!-- 手机号验证码登录表单 -->
+            <form method="post" action="{% url 'phone_code_login' %}" novalidate class="login-form" id="phoneForm" {% if login_mode != 'phone' %}style="display:none;"{% endif %}>
+                {% csrf_token %}
+                <input type="hidden" name="portal" value="{{ portal|default:'customer' }}">
+                <div class="form-group">
+                    <label class="form-label" for="phone">手机号</label>
+                    <input type="text" name="phone" id="phone" class="form-control" placeholder="请输入手机号" maxlength="11" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="code">验证码</label>
+                    <div class="code-input-group">
+                        <input type="text" name="code" id="code" class="form-control" placeholder="请输入6位验证码" maxlength="6" required>
+                        <button type="button" class="code-btn" id="sendCodeBtn" onclick="sendCode()">获取验证码</button>
+                    </div>
+                </div>
+                <button type="submit" class="login-btn">确定</button>
+            </form>
+
+            <div class="login-links">
+                <a href="{% url 'forget_password' %}">忘记密码？</a>
+            </div>
+
+            <div class="login-divider">还没有账号</div>
+            <div class="login-register">
+                <a href="{% url 'customer_register' %}">免费注册下单</a>
+                <span style="color:var(--border-color);">|</span>
+                <a href="{% url 'merchant_register' %}">商家入驻</a>
+            </div>
+        </div>
+    </div>
+    <div class="login-beian">
+        {% include 'partials/beian_links.html' %}
+    </div>
+    </div>
+</div>
+
+<script>
+function switchTab(mode) {
+    const passwordForm = document.getElementById('passwordForm');
+    const phoneForm = document.getElementById('phoneForm');
+    const tabPassword = document.getElementById('tab-password');
+    const tabPhone = document.getElementById('tab-phone');
+
+    if (mode === 'password') {
+        passwordForm.style.display = 'block';
+        phoneForm.style.display = 'none';
+        tabPassword.classList.add('active');
+        tabPhone.classList.remove('active');
+    } else {
+        passwordForm.style.display = 'none';
+        phoneForm.style.display = 'block';
+        tabPassword.classList.remove('active');
+        tabPhone.classList.add('active');
+    }
+}
+
+function sendCode() {
+    const phone = document.getElementById('phone').value.trim();
+    const btn = document.getElementById('sendCodeBtn');
+
+    if (!phone || phone.length !== 11) {
+        alert('请输入正确的11位手机号');
+        return;
+    }
+
+    btn.disabled = true;
+
+    fetch('/accounts/api/send-verify-code/', {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'phone=' + encodeURIComponent(phone)
+    })
+    .then(r => r.json())
+    .then(data => {
+        alert(data.message);
+        if (data.success) {
+            startCountdown(btn);
+        } else {
+            btn.disabled = false;
+        }
+    })
+    .catch(err => {
+        alert('请求失败，请重试');
+        btn.disabled = false;
+    });
+}
+
+function startCountdown(btn) {
+    let sec = 60;
+    btn.textContent = sec + '秒后重试';
+    const timer = setInterval(function() {
+        sec--;
+        if (sec > 0) {
+            btn.textContent = sec + '秒后重试';
+        } else {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.textContent = '获取验证码';
+        }
+    }, 1000);
+}
+</script>
+{% endblock %}

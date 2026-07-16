@@ -1,0 +1,38 @@
+<div class="kb-card-header">
+    <div class="kb-sn">
+        <a href="{% url 'merchant_order_detail' order.id %}">{{ order.sn }}</a>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        {% if order.factory %}
+        <span class="badge bg-secondary" title="做版工厂">{{ order.factory.name }}</span>
+        {% endif %}
+        {% if order.download_sla_status != 'none' %}
+        <span class="kb-download-sla {{ order.download_sla_class }}" title="工厂下载时效">
+            <i class="fa-solid fa-download"></i> {{ order.download_sla_title }}
+        </span>
+        {% endif %}
+        {% if order.is_overdue %}
+        <span class="kb-status-dot overdue" title="已逾期"></span>
+        {% elif order.is_warning %}
+        <span class="kb-status-dot warning" title="即将逾期"></span>
+        {% else %}
+        <span class="kb-status-dot normal" title="正常"></span>
+        {% endif %}
+    </div>
+</div>
+<div class="kb-customer">
+    <i class="fa-solid fa-user"></i> {{ order.customer.phone|slice:":3" }}****{{ order.customer.phone|slice:"-4:" }}
+    {% if order.get_customer_category_display_label %}
+    <span class="badge bg-light text-dark ms-1">{{ order.get_customer_category_display_label }}</span>
+    {% endif %}
+</div>
+{% if order.get_ship_deadline_display %}
+<div class="kb-meta small text-muted mb-1">
+    <i class="fa-solid fa-truck"></i> {{ order.get_ship_deadline_display }}
+</div>
+{% endif %}
+{% if order.special_requests %}
+<div class="kb-meta small text-muted mb-1" title="{{ order.special_requests }}">
+    <i class="fa-solid fa-note-sticky"></i> {{ order.special_requests|truncatechars:40 }}
+</div>
+{% endif %}

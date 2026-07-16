@@ -1,0 +1,242 @@
+{% extends 'base.html' %}
+{% block title %}拼版批次{% endblock %}
+{% block page_title %}拼版批次{% endblock %}
+{% block page_subtitle %}线下手动拼版上传 PDF 为主；自动拼版为可选辅助{% endblock %}
+
+{% block content %}
+<style>
+    .workflow-steps {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 14px 18px;
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+        font-size: 13px;
+        color: var(--text-secondary);
+    }
+    .workflow-steps .step {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .workflow-steps .step-num {
+        width: 22px; height: 22px;
+        border-radius: 50%;
+        background: var(--primary-light);
+        color: var(--primary);
+        font-size: 12px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .workflow-steps .arrow { color: #cbd5e1; }
+    .stat-card {
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: 14px;
+        text-align: center;
+    }
+    .stat-value { font-size: 22px; font-weight: 600; color: var(--primary); }
+    .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .plate-table-wrap {
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+    }
+    .plate-table { margin-bottom: 0; font-size: 13px; }
+    .plate-table thead th {
+        background: #f8fafc;
+        font-weight: 500;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border-color);
+        white-space: nowrap;
+        padding: 10px 12px;
+    }
+    .plate-table tbody td {
+        vertical-align: middle;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border-table);
+    }
+    .plate-table tbody tr:last-child td { border-bottom: none; }
+    .plate-table tbody tr:hover { background: #fafbfc; }
+    .thumb-cell { width: 120px; }
+    .thumb-box {
+        width: 100px; height: 70px;
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        overflow: hidden;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .thumb-box img { width: 100%; height: 100%; object-fit: contain; }
+    .thumb-box .no-preview { font-size: 11px; color: #94a3b8; text-align: center; line-height: 1.3; }
+    .batch-id { font-family: monospace; font-weight: 600; color: var(--text-main); }
+    .spec-text { font-weight: 500; }
+    .spec-sub { font-size: 12px; color: var(--text-muted); }
+    .usage-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: #ecfdf5;
+        color: var(--green);
+        font-weight: 600;
+        font-size: 12px;
+    }
+    .action-group { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+
+<!-- 流程说明 -->
+<div class="workflow-steps">
+    <div class="step"><span class="step-num">1</span>设计上传制版文件</div>
+    <span class="arrow">→</span>
+    <div class="step"><span class="step-num">2</span>点击「自动拼版」</div>
+    <span class="arrow">→</span>
+    <div class="step"><span class="step-num">3</span>核对预览并确认</div>
+    <span class="arrow">→</span>
+    <div class="step"><span class="step-num">4</span>工厂下载生产 PDF（矢量，可直接制版）</div>
+</div>
+
+<!-- 统计 -->
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-value">{{ stats.total }}</div>
+            <div class="stat-label">全部批次</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--primary);">{{ stats.auto_generated }}</div>
+            <div class="stat-label">待确认</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--green);">{{ stats.confirmed }}</div>
+            <div class="stat-label">已确认</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card">
+            <div class="stat-value" style="color:var(--orange);">{{ stats.in_production }}</div>
+            <div class="stat-label">生产中</div>
+        </div>
+    </div>
+</div>
+
+<!-- 操作栏 -->
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <select name="status" class="form-select form-select-sm" style="width:auto;min-width:130px;" onchange="this.form.submit()">
+            <option value="" {% if not status_filter %}selected{% endif %}>全部状态</option>
+            <option value="auto_generated" {% if status_filter == 'auto_generated' %}selected{% endif %}>待确认</option>
+            <option value="confirmed" {% if status_filter == 'confirmed' %}selected{% endif %}>已确认</option>
+            <option value="in_production" {% if status_filter == 'in_production' %}selected{% endif %}>生产中</option>
+            <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>已驳回</option>
+        </select>
+    </form>
+    <form method="post" action="{% url 'plate_batch_generate' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary btn-sm">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> 自动拼版
+        </button>
+    </form>
+</div>
+
+<!-- 列表 -->
+{% if batches %}
+<div class="plate-table-wrap">
+    <div class="table-responsive">
+        <table class="table plate-table">
+            <thead>
+                <tr>
+                    <th class="thumb-cell">预览</th>
+                    <th>批次号</th>
+                    <th>产品规格</th>
+                    <th>板材</th>
+                    <th>件数</th>
+                    <th>利用率</th>
+                    <th>状态</th>
+                    <th>时间</th>
+                    <th style="min-width:180px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for batch in batches %}
+                <tr>
+                    <td class="thumb-cell">
+                        <a href="{% url 'plate_batch_detail' batch.id %}" class="text-decoration-none">
+                            <div class="thumb-box">
+                                {% if batch.has_layout_image %}
+                                <img src="{% url 'download_plate_batch_file' batch.id 'layout_image' %}" alt="预览" loading="lazy">
+                                {% elif batch.has_production_pdf %}
+                                <span class="no-preview"><i class="fa-solid fa-file-pdf"></i><br>PDF</span>
+                                {% else %}
+                                <span class="no-preview">无预览</span>
+                                {% endif %}
+                            </div>
+                        </a>
+                    </td>
+                    <td><span class="batch-id">{{ batch.short_id }}</span></td>
+                    <td>
+                        <div class="spec-text">{{ batch.product_label }}</div>
+                        <div class="spec-sub">{{ batch.material_label }} {{ batch.thickness }}mm</div>
+                    </td>
+                    <td>{{ batch.plate_spec_name }}</td>
+                    <td>{{ batch.item_count }} 件<br><span class="spec-sub">{{ batch.customer_count }} 客户</span></td>
+                    <td>
+                        {% if batch.usage_rate %}
+                        <span class="usage-badge">{{ batch.usage_rate|floatformat:1 }}%</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        <span class="badge
+                            {% if batch.status == 'auto_generated' %}bg-primary
+                            {% elif batch.status == 'confirmed' %}bg-success
+                            {% elif batch.status == 'in_production' %}bg-warning text-dark
+                            {% elif batch.status == 'rejected' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                            {{ batch.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-muted">{{ batch.created_at|date:"m-d H:i" }}</td>
+                    <td>
+                        <div class="action-group">
+                            {% if batch.has_production_pdf %}
+                            <a href="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" class="btn btn-sm btn-danger" title="下载生产 PDF">
+                                <i class="fa-solid fa-file-pdf"></i> 生产PDF
+                            </a>
+                            {% endif %}
+                            <a href="{% url 'plate_batch_detail' batch.id %}" class="btn btn-sm btn-outline-primary">详情</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="text-center py-5 bg-white border rounded">
+    <i class="fa-solid fa-table-cells" style="font-size:40px;color:#ddd;"></i>
+    <p class="mt-3 text-muted mb-1">暂无拼版批次</p>
+    <p class="small text-muted">请确保订单已上传制版文件，然后点击「自动拼版」</p>
+    <form method="post" action="{% url 'plate_batch_generate' %}" class="mt-3">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary btn-sm">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> 自动拼版
+        </button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

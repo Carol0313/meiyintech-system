@@ -1,0 +1,20 @@
+[Unit]
+Description=Magnesium Order Platform Gunicorn Service
+After=network.target
+
+[Service]
+Type=simple
+User=magnesium
+Group=magnesium
+WorkingDirectory=/home/magnesium/magnesium_order_platform
+Environment="PATH=/home/magnesium/magnesium_order_platform/venv/bin"
+# .env 由 wsgi.py 加载（避免 systemd EnvironmentFile 截断含 = 的密码）
+ExecStart=/home/magnesium/magnesium_order_platform/venv/bin/gunicorn magnesium_order_platform.wsgi:application -c deploy/gunicorn.conf.py
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

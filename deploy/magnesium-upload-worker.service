@@ -1,0 +1,18 @@
+[Unit]
+Description=Magnesium Upload Worker Service
+After=network.target magnesium.service
+
+[Service]
+Type=simple
+User=magnesium
+Group=magnesium
+WorkingDirectory=/home/magnesium/magnesium_order_platform
+Environment="PATH=/home/magnesium/magnesium_order_platform/venv/bin"
+ExecStart=/home/magnesium/magnesium_order_platform/venv/bin/python manage.py run_upload_worker
+Restart=always
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

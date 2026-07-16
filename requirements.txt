@@ -1,0 +1,18 @@
+Django>=4.2,<5.0
+psycopg2-binary>=2.9
+PyMySQL>=1.1  # MySQL支持（宝塔面板默认使用）
+PyMuPDF>=1.24
+Pillow>=10.0
+pyzbar>=0.1.9
+numpy>=1.24
+scipy>=1.10
+openpyxl>=3.1
+requests>=2.31
+gunicorn>=21.0
+matplotlib>=3.7
+# 阿里云 OSS 存储（可选，取消注释 settings.py 中 DEFAULT_FILE_STORAGE 后启用）
+django-storages>=1.14
+oss2>=2.18
+python-dotenv>=1.0
+django-redis>=5.4
+redis>=5.0

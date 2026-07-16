@@ -1,0 +1,28 @@
+{# Extend delivery form - ASCII + HTML entities only (encoding-safe) #}
+<button type="button" class="kb-action-btn kb-btn-secondary w-100 mb-2" onclick="toggleExtendPanel('extend-{{ order.id }}')">
+    <i class="fa-solid fa-calendar-plus"></i> &#24310;&#38271;&#20132;&#36135;
+</button>
+<div class="kb-extend-panel" id="extend-{{ order.id }}">
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="extend_delivery">
+        <input type="hidden" name="order_id" value="{{ order.id }}">
+        <div class="mb-2">
+            <label>&#21407;&#20132;&#36135;&#26102;&#38388;</label>
+            <input type="text" class="form-control form-control-sm" readonly
+                   value="{% if order.delivery_date %}{{ order.delivery_date|date:'Y-m-d H:i' }}{% else %}-{% endif %}">
+        </div>
+        <div class="mb-2">
+            <label>&#26032;&#20132;&#36135;&#26102;&#38388; <span class="text-danger">*</span></label>
+            <input type="datetime-local" name="new_date" class="form-control form-control-sm" required
+                   {% if order.delivery_date %}min="{{ order.delivery_date|date:'Y-m-d' }}T{{ order.delivery_date|date:'H:i' }}"{% endif %}>
+        </div>
+        <div class="mb-2">
+            <label>&#24310;&#38271;&#21407;&#22240; <span class="text-danger">*</span></label>
+            <textarea name="reason" class="form-control form-control-sm" rows="2" required placeholder="&#22914;&#65306;&#26448;&#26009;&#26410;&#21040;&#12289;&#35774;&#22791;&#25925;&#38556;"></textarea>
+        </div>
+        <button type="submit" class="btn btn-danger btn-sm w-100">
+            <i class="fa-solid fa-paper-plane"></i> &#25552;&#20132;&#24310;&#38271;&#30003;&#35831;
+        </button>
+    </form>
+</div>

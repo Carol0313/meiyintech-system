@@ -1,0 +1,18 @@
+<div class="mb-3">
+    <label class="form-label small fw-semibold">做版工厂 <span class="text-danger">*</span></label>
+    <select name="factory_id" class="form-select form-select-sm"{% if not optional_factory %} required{% endif %}>
+        <option value="">— 请选择工厂 —</option>
+        {% for f in factories %}
+        <option value="{{ f.id }}" {% if batch.factory_id == f.id %}selected{% endif %}>
+            {{ f.name }}{% if f.code %}（{{ f.get_code_display }}）{% endif %}
+        </option>
+        {% empty %}
+        <option value="" disabled>暂无可用工厂，请先在「工厂管理」中添加</option>
+        {% endfor %}
+    </select>
+    <div class="form-text">支持上海、南通、广州等已配置工厂</div>
+</div>
+<div class="mb-3">
+    <label class="form-label small fw-semibold">生产周期（小时）</label>
+    <input type="number" name="production_cycle" class="form-control form-control-sm" value="24" min="1" required>
+</div>

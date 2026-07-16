@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}客户要求{% endblock %}
+{% block page_title %}客户要求{% endblock %}
+{% block content %}
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="mb-1">{{ profile.real_name|default:profile.user.phone }}</h5>
+        <div class="text-muted small">{{ profile.company_name|default:"-" }} | {{ profile.user.phone }}</div>
+    </div>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+<div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong><i class="fa-solid fa-user-gear"></i> 客户档案（后续新订单自动带入）</strong>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">客户性质</label>
+                    <select name="customer_category" class="form-select">
+                        <option value="">— 请选择 —</option>
+                        {% for val, label in customer_category_choices %}
+                        <option value="{{ val }}" {% if profile.customer_category == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">默认寄送时间</label>
+                    <select name="default_ship_deadline" class="form-select">
+                        <option value="">— 请选择 —</option>
+                        {% for val, label in ship_deadline_choices %}
+                        <option value="{{ val }}" {% if profile.default_ship_deadline == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">默认特殊要求</label>
+                    <textarea name="default_special_requests" class="form-control" rows="3" placeholder="如：缩放只针对烫金版、压纹版；代加工图片文件不用改按照文件做版…">{{ profile.default_special_requests }}</textarea>
+                    <div class="form-text">审核通过后写入客户档案，仅对新订单生效。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 mt-2">
+        <button type="submit" class="btn btn-primary">保存</button>
+        <a href="{% url 'member_list' %}" class="btn btn-outline-secondary">返回列表</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,29 @@
+<div class="kb-product-row">
+    <div class="kb-product-preview" role="button" title="&#28857;&#20987;&#26597;&#30475;&#22823;&#22270;"
+         {% if order.board_preview_url %}onclick="showPreview('{{ order.board_preview_url|escapejs }}', '{{ order.sn|escapejs }}')"{% endif %}>
+        {% if order.board_preview_url %}
+        <img src="{{ order.board_preview_url }}" alt="&#21046;&#29256;&#39044;&#35272;" loading="lazy">
+        {% else %}
+        <i class="fa-solid fa-image"></i>
+        {% endif %}
+    </div>
+    <div class="kb-product-info">
+        {% for item in order.items.all|slice:":1" %}
+        <div class="kb-product-name">{{ item.get_product_name_display }}</div>
+        <div class="kb-product-spec">{{ item.get_material_display }} {{ item.thickness }}mm</div>
+        <div class="kb-product-size">{{ item.length_mm }} x {{ item.width_mm }}mm x {{ item.quantity }}</div>
+        {% endfor %}
+    </div>
+</div>
+{% if order.board_production_pdf_url %}
+<div class="kb-preview-actions">
+    <a href="{{ order.board_production_pdf_url }}" class="pdf-link" target="_blank">
+        <i class="fa-solid fa-file-pdf"></i> &#29983;&#20135; PDF
+    </a>
+    {% if order.board_layout_image_url %}
+    <a href="{{ order.board_layout_image_url }}" target="_blank">
+        <i class="fa-solid fa-table-cells"></i> &#25340;&#29256;&#22270;
+    </a>
+    {% endif %}
+</div>
+{% endif %}

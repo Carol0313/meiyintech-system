@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}客户管理{% endblock %}
+{% block page_title %}客户管理{% endblock %}
+{% block content %}
+<div class="card mb-3 border-primary">
+    <div class="card-body d-flex align-items-center justify-content-between">
+        <div>
+            <h5 class="card-title mb-1">我的商家邀请码</h5>
+            <p class="text-muted mb-0 small">
+                当前登录：<strong>{{ request.user.phone }}</strong> |
+                商家：<strong>{{ merchant.name }}</strong>
+            </p>
+            <p class="text-muted mb-0 small">客户注册时必须填写此邀请码才能关联到您的商家</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <code id="inviteCode" class="fs-4 text-primary bg-light px-3 py-2 rounded border">{{ merchant.invite_code }}</code>
+            <button class="btn btn-outline-primary btn-sm" onclick="copyInviteCode()" id="copyBtn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="fa-solid fa-clipboard" viewBox="0 0 16 16"><path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v-1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z"/></svg>
+                复制
+            </button>
+        </div>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="btn-group btn-group-sm">
+            <a href="?status=" class="btn btn-outline-secondary {% if not status_filter %}active{% endif %}">全部</a>
+            <a href="?status=pending" class="btn btn-outline-secondary {% if status_filter == 'pending' %}active{% endif %}">待审核</a>
+            <a href="?status=approved" class="btn btn-outline-secondary {% if status_filter == 'approved' %}active{% endif %}">已通过</a>
+            <a href="?status=rejected" class="btn btn-outline-secondary {% if status_filter == 'rejected' %}active{% endif %}">已拒绝</a>
+        </div>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr><th>姓名</th><th>手机号</th><th>公司</th><th>城市</th><th>制版数据</th><th>授信额度</th><th>未结清</th><th>未对账</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+                {% for m in members %}
+                <tr>
+                    <td>{{ m.real_name|default:"-" }}</td>
+                    <td>{{ m.user.phone }}</td>
+                    <td>{{ m.company_name|default:"-" }}</td>
+                    <td>{{ m.province|default:m.city|default:"-" }}</td>
+                    <td style="min-width: 240px;">
+                        {% if m.plate_item_count %}
+                        <div class="small fw-semibold">
+                            共 {{ m.plate_item_count }} 款 / {{ m.plate_total_quantity }} 块
+                        </div>
+                        <div class="small text-muted">
+                            面积 {{ m.plate_total_area|floatformat:2 }} cm² / ¥{{ m.plate_total_amount }}
+                        </div>
+                        <div class="mt-1 d-flex flex-column gap-1">
+                            {% for stat in m.plate_stats %}
+                            <div class="small">
+                                <span class="badge bg-light text-dark border">{{ stat.label }}</span>
+                                <span class="text-muted">{{ stat.item_count }}款 / {{ stat.quantity }}块</span>
+                            </div>
+                            {% endfor %}
+                            {% if m.plate_stats_more %}
+                            <div class="small text-muted">还有 {{ m.plate_stats_more }} 类</div>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted small">暂无制版数据</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="small">总额度: ¥{{ m.credit_limit }}</div>
+                        <div class="small text-danger">已占用: ¥{{ m.credit_used }}</div>
+                        <div class="small text-success">剩余: ¥{{ m.credit_remaining }}</div>
+                    </td>
+                    <td>
+                        <a href="{% url 'merchant_orders' %}?customer={{ m.user.phone }}" class="small text-decoration-none">
+                            {% if m.credit_used > 0 %}
+                            <span class="text-danger fw-bold">¥{{ m.credit_used }}</span>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </a>
+                    </td>
+                    <td>
+                        <a href="{% url 'merchant_orders' %}?customer={{ m.user.phone }}&statement_status=unsettled" class="small text-decoration-none">
+                            {% if m.unsettled_count > 0 %}
+                            <div><span class="text-warning fw-bold">¥{{ m.unsettled_amount }}</span></div>
+                            <div class="text-muted">{{ m.unsettled_count }}笔</div>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </a>
+                    </td>
+                    <td><span class="badge bg-{% if m.registration_status == 'approved' %}success{% elif m.registration_status == 'pending' %}warning{% else %}danger{% endif %}">{{ m.get_registration_status_display }}</span></td>
+                    <td>
+                        {% if m.registration_status == 'pending' %}
+                        <a href="{% url 'member_pricing' m.id %}" class="btn btn-sm btn-success">去报价</a>
+                        <button class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ m.id }}">拒绝</button>
+                        {% elif m.registration_status == 'approved' %}
+                        <a href="{% url 'member_profile_settings' m.id %}" class="btn btn-sm btn-outline-secondary">客户要求</a>
+                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#creditModal{{ m.id }}">调整额度</button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}<tr><td colspan="10" class="text-center text-muted py-3">暂无客户</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% for m in members %}
+{% if m.registration_status == 'pending' %}
+<div class="modal fade" id="rejectModal{{ m.id }}" tabindex="-1">
+    <div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'member_reject' m.id %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">拒绝注册</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label>拒绝原因</label>
+                <textarea name="rejection_reason" class="form-control" rows="3"></textarea>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-danger">确认拒绝</button></div>
+        </form>
+    </div></div>
+</div>
+{% elif m.registration_status == 'approved' %}
+<div class="modal fade" id="creditModal{{ m.id }}" tabindex="-1">
+    <div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="{% url 'member_adjust_credit' m.id %}">
+            {% csrf_token %}
+            <div class="modal-header"><h5 class="modal-title">调整信用额度</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label>新额度</label>
+                <input type="number" name="credit_limit" class="form-control" value="{{ m.credit_limit }}" step="0.01">
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">保存</button></div>
+        </form>
+    </div></div>
+</div>
+{% endif %}
+{% endfor %}
+<script>
+function copyInviteCode() {
+    const code = document.getElementById('inviteCode').innerText;
+    navigator.clipboard.writeText(code).then(function() {
+        const btn = document.getElementById('copyBtn');
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="fa-solid fa-check" viewBox="0 0 16 16"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></svg> 已复制';
+        btn.classList.remove('btn-outline-primary');
+        btn.classList.add('btn-success');
+        setTimeout(function() {
+            btn.innerHTML = originalHtml;
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-outline-primary');
+        }, 2000);
+    });
+}
+</script>
+{% endblock %}

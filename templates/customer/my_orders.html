@@ -1,0 +1,538 @@
+{% extends 'base.html' %}
+{% block title %}我的订单{% endblock %}
+{% block page_title %}我的订单{% endblock %}
+{% block page_subtitle %}查看和管理您的所有订单{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stat-card {
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: all 0.15s;
+    }
+    .stat-card:hover {
+        border-color: var(--primary);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .stat-icon {
+        width: 44px; height: 44px; border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 20px; flex-shrink: 0;
+    }
+    .stat-icon.blue { background: #E3F2FD; color: #1976D2; }
+    .stat-icon.green { background: #E8F5E9; color: #388E3C; }
+    .stat-icon.orange { background: #FFF3E0; color: #F57C00; }
+    .stat-icon.purple { background: #F3E5F5; color: #7B1FA2; }
+    .stat-value { font-size: 22px; font-weight: 700; color: var(--text-main); line-height: 1.2; }
+    .stat-label { font-size: 13px; color: var(--text-muted); }
+
+    .status-pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 6px 12px; border-radius: 20px; font-size: 13px;
+        background: #f5f5f5; border: 1px solid #e0e0e0;
+    }
+    .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .status-pill.pending { background: #FFF8E1; border-color: #FFE082; color: #F9A825; }
+    .status-pill.pending .dot { background: #F9A825; }
+    .status-pill.producing { background: #E3F2FD; border-color: #90CAF9; color: #1976D2; }
+    .status-pill.producing .dot { background: #1976D2; }
+    .status-pill.shipped { background: #E8F5E9; border-color: #A5D6A7; color: #388E3C; }
+    .status-pill.shipped .dot { background: #388E3C; }
+    .status-pill.completed { background: #F3E5F5; border-color: #CE93D8; color: #7B1FA2; }
+    .status-pill.completed .dot { background: #7B1FA2; }
+
+    /* 订单卡片 */
+    .order-card {
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        margin-bottom: 24px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        transition: box-shadow 0.2s;
+    }
+    .order-card:hover {
+        box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    }
+    .order-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        background: #f8f9fa;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .order-sn {
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--text-main);
+    }
+    .order-date {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-left: 10px;
+    }
+    .order-status {
+        font-size: 12px;
+        font-weight: 500;
+        padding: 3px 10px;
+        border-radius: 12px;
+    }
+
+    /* 订单项行 */
+    .order-item-row {
+        display: flex;
+        align-items: center;
+        padding: 14px 16px;
+        gap: 14px;
+        border-bottom: 1px solid #f0f0f0;
+    }
+    .order-item-row:last-child {
+        border-bottom: none;
+    }
+    .item-preview {
+        width: 72px;
+        height: 72px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f5f5f5;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .item-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .no-preview {
+        color: #bbb;
+        font-size: 24px;
+    }
+    .item-info {
+        flex: 1;
+        min-width: 0;
+    }
+    .item-name {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--text-main);
+        margin-bottom: 3px;
+    }
+    .item-spec {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 2px;
+    }
+    .item-size {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 2px;
+    }
+    .item-file {
+        font-size: 11px;
+        color: #999;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .item-meta {
+        text-align: right;
+        flex-shrink: 0;
+        min-width: 100px;
+    }
+    .item-price {
+        font-size: 12px;
+        color: #666;
+    }
+    .item-qty {
+        font-size: 13px;
+        color: #666;
+        margin: 2px 0;
+    }
+    .item-subtotal {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-main);
+    }
+
+    /* 订单底部 */
+    .order-card-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        border-top: 1px solid #f0f0f0;
+        background: #fafafa;
+    }
+    .order-total {
+        font-size: 13px;
+        color: #666;
+    }
+    .order-total strong {
+        font-size: 16px;
+        color: var(--text-main);
+        margin-left: 4px;
+    }
+    .order-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .product-bar {
+        display: flex; align-items: center; gap: 10px;
+        margin-bottom: 10px;
+    }
+    .product-bar:last-child { margin-bottom: 0; }
+    .product-bar-label {
+        font-size: 13px; color: var(--text-main);
+        width: 120px; white-space: nowrap;
+        overflow: hidden; text-overflow: ellipsis;
+    }
+    .product-bar-track {
+        flex: 1; height: 8px;
+        background: #f0f0f0; border-radius: 4px;
+        overflow: hidden;
+    }
+    .product-bar-fill {
+        height: 100%; background: var(--primary);
+        border-radius: 4px; transition: width 0.5s ease;
+    }
+    .product-bar-count {
+        font-size: 12px; color: var(--text-muted);
+        width: 50px; text-align: right;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 统计看板 -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="stat-icon blue"><i class="fa-solid fa-clipboard-list"></i></div>
+            <div>
+                <div class="stat-value">{{ total_orders }}</div>
+                <div class="stat-label">总订单数</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="stat-icon green"><i class="fa-solid fa-layer-group"></i></div>
+            <div>
+                <div class="stat-value">{{ total_plates }}</div>
+                <div class="stat-label">总版数（块）</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="stat-icon orange"><i class="fa-solid fa-yen-sign"></i></div>
+            <div>
+                <div class="stat-value">¥{{ total_amount|floatformat:0 }}</div>
+                <div class="stat-label">累计金额</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="stat-icon purple"><i class="fa-solid fa-hourglass-half"></i></div>
+            <div>
+                <div class="stat-value">{{ status_stats.pending }}</div>
+                <div class="stat-label">待处理</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 状态分布 + 产品类型 -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="section-title mb-3"><i class="fa-solid fa-chart-bar"></i> 订单状态分布</div>
+                <div class="d-flex flex-wrap gap-2">
+                    <div class="status-pill pending">
+                        <span class="dot"></span>
+                        <span>待处理 {{ status_stats.pending }}</span>
+                    </div>
+                    <div class="status-pill producing">
+                        <span class="dot"></span>
+                        <span>生产中 {{ status_stats.producing }}</span>
+                    </div>
+                    <div class="status-pill shipped">
+                        <span class="dot"></span>
+                        <span>已发货 {{ status_stats.shipped }}</span>
+                    </div>
+                    <div class="status-pill completed">
+                        <span class="dot"></span>
+                        <span>已完成 {{ status_stats.completed }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="section-title mb-3"><i class="fa-solid fa-chart-column"></i> 产品类型分布</div>
+                <div id="productTypeChart" style="width:100%;height:220px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 筛选 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small text-muted">订单状态</label>
+                <select name="status" class="form-select" onchange="this.form.submit()">
+                    <option value="">全部状态</option>
+                    {% for val, label in status_choices %}
+                    <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted">开始日期</label>
+                <input type="date" name="start_date" class="form-control" value="{{ start_date|default:'' }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted">结束日期</label>
+                <input type="date" name="end_date" class="form-control" value="{{ end_date|default:'' }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-2">
+                <a href="{% url 'my_orders' %}" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 订单卡片列表 -->
+{% for order in orders %}
+{% with progress=order.get_customer_progress %}
+<div class="order-card">
+    <!-- 头部 -->
+    <div class="order-card-header">
+        <div>
+            <span class="order-sn">订单号：{{ order.sn }}</span>
+            {% if order.order_type == 'remake' %}<span class="badge bg-warning text-dark ms-1" style="font-size:0.65rem;">补版</span>{% endif %}
+            <span class="order-date">{{ order.created_at|date:"Y-m-d H:i" }}</span>
+        </div>
+        <span class="badge
+            {% if progress.is_abnormal %}bg-secondary{% else %}bg-primary{% endif %}">
+            {{ progress.current_label }}
+        </span>
+    </div>
+
+    <!-- 主体：每个 OrderItem 一行 -->
+    <div class="order-items">
+        {% for item in order.items.all %}
+        <div class="order-item-row">
+            <div class="item-preview" style="cursor:pointer;" onclick="openFilePreview('{{ item.id }}', '{{ item.original_file_name|default:item.file.name|cut:"order_files/"|escapejs }}', '{{ item.get_product_name_display|escapejs }}', '{{ item.length_mm }}', '{{ item.width_mm }}', '{% if item.preview_url %}{{ item.preview_url }}{% endif %}', '{% url 'download_customer_file' order.id item.id %}')">
+                {% if item.preview_url %}
+                <img src="{{ item.preview_url }}" alt="预览" onerror="this.style.display='none'; this.parentElement.querySelector('.no-preview').style.display='flex';">
+                <div class="no-preview" style="display:none;"><i class="fa-solid fa-file"></i></div>
+                {% else %}
+                <div class="no-preview"><i class="fa-solid fa-file"></i></div>
+                {% endif %}
+            </div>
+            <div class="item-info">
+                <div class="item-name">{{ item.get_product_name_display }}</div>
+                <div class="item-spec">{{ item.get_material_display }} {{ item.thickness }}mm</div>
+                <div class="item-size">尺寸：{{ item.length_mm }}×{{ item.width_mm }}mm | 面积：{{ item.area }}cm²</div>
+                <div class="item-file">
+                    <i class="fa-solid fa-paperclip"></i> {{ item.file.name|default:"未上传文件"|cut:"order_files/" }}
+                </div>
+            </div>
+            <div class="item-meta">
+                <div class="item-price">单价 ¥{{ item.unit_price }}/cm²</div>
+                <div class="item-qty">数量 ×{{ item.quantity }}</div>
+                <div class="item-subtotal">¥{{ item.subtotal }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- 底部 -->
+    <div class="order-card-footer">
+        <div class="order-total">
+            共 {{ order.items.count }} 款
+            <strong>¥{{ order.total_amount }}</strong>
+            {% if order.status == 'shipped' and order.tracking_summary %}
+            <div class="mt-1 small">
+                <span class="badge {% if order.tracking_summary.is_signed %}bg-success{% else %}bg-info{% endif %}" style="font-size:0.7rem;">
+                    <i class="fa-solid fa-truck-fast"></i> {{ order.tracking_summary.status_label }}
+                </span>
+                <span class="text-muted ms-1" style="font-size:0.75rem;" title="{{ order.tracking_summary.last_context }}">
+                    {{ order.tracking_summary.last_context|truncatechars:20|default:"运输中" }}
+                </span>
+            </div>
+            {% endif %}
+        </div>
+        <div class="order-actions">
+            <a href="{% url 'order_detail' order.id %}" class="btn btn-sm btn-outline-primary">详情</a>
+            {% if order.can_cancel %}
+            <form method="post" action="{% url 'cancel_order' order.id %}" class="d-inline" onsubmit="return confirm('确定取消该订单吗？')">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-danger">取消</button></form>
+            {% endif %}
+            {% if order.status == 'cancelled' %}
+            <form method="post" action="{% url 'delete_cancelled_order' order.id %}" class="d-inline" onsubmit="return confirm('确定删除该已取消订单吗？删除后不可恢复。')">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-danger">删除</button></form>
+            {% endif %}
+            {% if order.status == 'shipped' %}
+            <form method="post" action="{% url 'confirm_receipt' order.id %}" class="d-inline" onsubmit="return confirm('确认已收到该订单的货物吗？')">{% csrf_token %}<button type="submit" class="btn btn-sm btn-success">确认收货</button></form>
+            {% endif %}
+            {% if order.complaints.exists %}
+            <a href="{% url 'complaint_detail' order.complaints.first.id %}" class="btn btn-sm btn-warning">
+                <i class="fa-solid fa-triangle-exclamation"></i> 查看投诉
+            </a>
+            {% else %}
+            <a href="{% url 'complaint_create' order.id %}" class="btn btn-sm btn-outline-warning">
+                <i class="fa-solid fa-triangle-exclamation"></i> 投诉
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endwith %}
+{% empty %}
+<div class="text-center text-muted py-5">
+    <i class="fa-solid fa-box-open fs-1 d-block mb-2" style="color:var(--border-light);"></i>
+    暂无订单
+</div>
+{% endfor %}
+
+<!-- 文件预览模态框 -->
+<div class="modal fade" id="filePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">文件预览</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center">
+                <div id="previewImageContainer" style="display:none;">
+                    <img id="previewImage" src="" alt="预览" style="max-width:100%; max-height:500px; border-radius:8px; border:1px solid #e0e0e0;">
+                </div>
+                <div id="previewFileInfo" class="py-4">
+                    <i class="fa-solid fa-file-pdf" style="font-size:64px; color:var(--primary);"></i>
+                    <div class="mt-3 fw-medium" id="previewFileName"></div>
+                    <div class="text-muted small mt-1" id="previewFileSpec"></div>
+                </div>
+                <a id="previewDownloadBtn" href="#" class="btn btn-primary mt-3">
+                    <i class="fa-solid fa-download"></i> 下载文件
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 列表汇总 -->
+{% if orders %}
+<div class="d-flex justify-content-between align-items-center p-3" style="background:#f8f9fa;border-radius:var(--radius-md);border:1px solid var(--border-color);">
+    <span class="text-muted small">共 {{ list_count }} 笔订单</span>
+    <span class="fw-semibold">筛选合计：<span class="text-primary">¥{{ list_amount|floatformat:2 }}</span></span>
+</div>
+{% endif %}
+
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<nav class="mt-3" aria-label="订单分页">
+    <ul class="pagination pagination-sm justify-content-center">
+        {% if page_obj.has_previous %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">上一页</a>
+        </li>
+        {% endif %}
+        <li class="page-item disabled">
+            <span class="page-link">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页</span>
+        </li>
+        {% if page_obj.has_next %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if start_date %}&start_date={{ start_date }}{% endif %}{% if end_date %}&end_date={{ end_date }}{% endif %}">下一页</a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script>
+function openFilePreview(itemId, fileName, productName, length, width, previewUrl, downloadUrl) {
+    const modal = new bootstrap.Modal(document.getElementById('filePreviewModal'));
+    document.getElementById('previewFileName').textContent = fileName || '未命名文件';
+    document.getElementById('previewFileSpec').textContent = productName + ' | ' + length + '×' + width + 'mm';
+    document.getElementById('previewDownloadBtn').href = downloadUrl;
+
+    const imgContainer = document.getElementById('previewImageContainer');
+    const img = document.getElementById('previewImage');
+    if (previewUrl) {
+        img.src = previewUrl;
+        imgContainer.style.display = 'block';
+        img.onerror = function() {
+            imgContainer.style.display = 'none';
+        };
+    } else {
+        imgContainer.style.display = 'none';
+    }
+    modal.show();
+}
+
+(function() {
+    const chartData = {{ product_stats_json|safe }};
+    if (!chartData || chartData.length === 0) {
+        document.getElementById('productTypeChart').innerHTML = '<div class="text-muted small text-center py-5">暂无数据</div>';
+        return;
+    }
+    const labels = chartData.map(d => d.label);
+    const values = chartData.map(d => d.total_qty);
+    const chart = echarts.init(document.getElementById('productTypeChart'));
+    const option = {
+        tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'shadow' },
+            formatter: '{b}: {c}块'
+        },
+        grid: {
+            left: '3%', right: '4%', bottom: '3%', top: '10%',
+            containLabel: true
+        },
+        xAxis: {
+            type: 'category', data: labels,
+            axisLabel: {
+                interval: 0, rotate: labels.length > 3 ? 20 : 0,
+                fontSize: 11, color: '#666'
+            },
+            axisTick: { alignWithLabel: true },
+            axisLine: { lineStyle: { color: '#ddd' } }
+        },
+        yAxis: {
+            type: 'value', name: '块数',
+            nameTextStyle: { color: '#999', fontSize: 11 },
+            axisLine: { show: false }, axisTick: { show: false },
+            splitLine: { lineStyle: { color: '#f0f0f0' } },
+            axisLabel: { color: '#999', fontSize: 11 }
+        },
+        series: [{
+            type: 'bar', data: values, barWidth: '40%',
+            itemStyle: {
+                color: '#1976D2', borderRadius: [4, 4, 0, 0]
+            },
+            label: {
+                show: true, position: 'top',
+                formatter: '{c}块', fontSize: 12, color: '#333'
+            }
+        }]
+    };
+    chart.setOption(option);
+    window.addEventListener('resize', () => chart.resize());
+})();
+</script>
+{% endblock %}

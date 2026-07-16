@@ -1,0 +1,570 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}拼版 {{ batch.short_id }}{% endblock %}
+{% block page_title %}拼版详情 {{ batch.short_id }}{% endblock %}
+{% block page_subtitle %}{{ batch.plate_spec_name }}{% if batch.usage_rate is not None %} · 利用率 {{ batch.usage_rate|floatformat:1 }}%{% endif %} · {{ batch.item_count }} 件{% endblock %}
+
+{% block content %}
+<style>
+    .prod-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 14px 18px;
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+    }
+    .prod-toolbar .info-line { font-size: 13px; color: var(--text-secondary); }
+    .prod-toolbar .info-line strong { color: var(--text-main); }
+    .prod-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .preview-panel {
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        margin-bottom: 16px;
+    }
+    .preview-panel-header {
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-color);
+        background: #f8fafc;
+        font-size: 13px;
+        font-weight: 500;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .preview-panel-body { background: #525659; min-height: 520px; }
+    .preview-panel-body iframe {
+        width: 100%;
+        height: 600px;
+        border: none;
+        display: block;
+    }
+    .preview-panel-body .layout-img-wrap {
+        padding: 16px;
+        background: #e8e8e8;
+        text-align: center;
+    }
+    .preview-panel-body .layout-img-wrap img {
+        max-width: 100%;
+        max-height: 560px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+    .preview-empty {
+        min-height: 400px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #94a3b8;
+        background: #f8fafc;
+        padding: 40px;
+        text-align: center;
+    }
+
+    .side-card { margin-bottom: 12px; }
+    .side-card .card-header { font-size: 13px; font-weight: 500; padding: 8px 12px; }
+    .side-card .card-body { padding: 10px 12px; font-size: 12px; }
+    .order-line {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .order-line:last-child { border-bottom: none; }
+
+    /* 高级微调区域 */
+    .advanced-section { margin-top: 16px; }
+    .advanced-section summary {
+        cursor: pointer;
+        padding: 10px 14px;
+        background: #fff;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        font-size: 13px;
+        color: var(--text-muted);
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .advanced-section summary::-webkit-details-marker { display: none; }
+    .advanced-section[open] summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    .advanced-inner {
+        border: 1px solid var(--border-color);
+        border-top: none;
+        border-radius: 0 0 var(--radius-md) var(--radius-md);
+        background: #fff;
+        padding: 16px;
+    }
+
+    .plate-canvas-wrap {
+        background: #e8e8e8;
+        border-radius: var(--radius-sm);
+        padding: 16px;
+        overflow: auto;
+        max-height: 700px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .plate-canvas {
+        background-color: #fafafa;
+        background-image:
+            linear-gradient(rgba(0,0,0,0.04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0,0,0,0.04) 1px, transparent 1px);
+        background-size: 20px 20px;
+        position: relative;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+        flex-shrink: 0;
+    }
+    .plate-rect {
+        position: absolute;
+        border: 1px solid rgba(0,0,0,0.5);
+        overflow: hidden;
+        cursor: grab;
+        user-select: none;
+    }
+    .plate-rect-img {
+        position: absolute; top: 0; left: 0;
+        width: 100%; height: 100%;
+        object-fit: contain;
+        pointer-events: none;
+        background: #fff;
+    }
+    .plate-rect-label {
+        position: absolute; top: 2px; left: 2px;
+        font-size: 9px; font-weight: 600;
+        background: rgba(255,255,255,0.92);
+        padding: 1px 4px; border-radius: 2px; z-index: 3;
+    }
+    .plate-rect-rotate {
+        position: absolute; top: 2px; right: 2px;
+        width: 20px; height: 20px; border: none; border-radius: 3px;
+        background: rgba(255,255,255,0.85); font-size: 12px;
+        cursor: pointer; display: none; z-index: 10;
+    }
+    .plate-rect:hover .plate-rect-rotate { display: flex; align-items: center; justify-content: center; }
+    .plate-rect.dragging { opacity: 0.85; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+
+    .btn-confirm-plate {
+        background: var(--green); border: 1px solid var(--green); color: white;
+        padding: 8px 18px; border-radius: var(--radius-sm); font-weight: 500;
+    }
+    .btn-confirm-plate:hover { background: var(--green-hover); border-color: var(--green-hover); color: #fff; }
+</style>
+
+<!-- 顶部工具栏 -->
+<div class="prod-toolbar">
+    <div class="info-line">
+        <strong>{{ batch.spec_summary }}</strong>
+        &nbsp;|&nbsp; {{ batch.plate_width|floatformat:0 }}×{{ batch.plate_height|floatformat:0 }}mm
+        &nbsp;|&nbsp;
+        <span class="badge
+            {% if batch.status == 'auto_generated' %}bg-primary
+            {% elif batch.status == 'confirmed' %}bg-success
+            {% elif batch.status == 'in_production' %}bg-warning text-dark
+            {% elif batch.status == 'rejected' %}bg-danger
+            {% else %}bg-secondary{% endif %}">{{ batch.get_status_display }}</span>
+    </div>
+    <div class="prod-actions">
+        {% if batch.has_production_pdf %}
+        <a href="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" class="btn btn-danger btn-sm">
+            <i class="fa-solid fa-download"></i> 下载生产 PDF
+        </a>
+        {% endif %}
+        {% if batch.status == 'auto_generated' or batch.status == 'confirmed' %}
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+            <i class="fa-solid fa-upload"></i> {% if batch.has_production_pdf %}更换拼版 PDF{% else %}上传拼版 PDF{% endif %}
+        </button>
+        {% endif %}
+        {% if batch.status == 'auto_generated' and not batch.is_manual_layout %}
+        <form method="post" action="{% url 'plate_batch_detail' batch.id %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="repack">
+            <input type="hidden" name="algorithm" value="maxrects">
+            <button type="submit" class="btn btn-outline-primary btn-sm" onclick="return confirm('重新运行二维拼版算法？将覆盖当前布局坐标。')">
+                <i class="fa-solid fa-table-cells"></i> 重新自动拼版
+            </button>
+        </form>
+        {% endif %}
+        {% if not batch.is_manual_layout %}
+        <form method="post" action="{% url 'plate_batch_detail' batch.id %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="regenerate_files">
+            <button type="submit" class="btn btn-outline-secondary btn-sm" onclick="return confirm('重新从制版文件生成生产 PDF 和预览？')">
+                <i class="fa-solid fa-rotate"></i> 重新生成
+            </button>
+        </form>
+        {% endif %}
+        {% if batch.status == 'confirmed' %}
+        <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#dispatchModal">
+            <i class="fa-solid fa-industry"></i> 下发工厂
+        </button>
+        {% elif batch.status == 'auto_generated' and not batch.is_manual_layout and batch.has_production_pdf %}
+        <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#confirmModal">
+            <i class="fa-solid fa-check"></i> 确认并下发工厂
+        </button>
+        {% endif %}
+        <a href="{% url 'plate_batch_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="fa-solid fa-arrow-left"></i> 返回列表
+        </a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <!-- 主预览区 -->
+    <div class="col-lg-9">
+        <div class="preview-panel">
+            <div class="preview-panel-header">
+                <span><i class="fa-solid fa-eye"></i> 生产文件预览</span>
+                {% if batch.has_production_pdf %}
+                <span class="text-muted small">矢量 PDF · 可直接用于制版生产</span>
+                {% endif %}
+            </div>
+            <div class="preview-panel-body">
+                {% if batch.has_production_pdf %}
+                <iframe src="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" title="生产 PDF 预览"></iframe>
+                {% elif batch.has_layout_image %}
+                <div class="layout-img-wrap">
+                    <img src="{% url 'download_plate_batch_file' batch.id 'layout_image' %}" alt="拼版效果图">
+                </div>
+                {% else %}
+                <div class="preview-empty">
+                    <i class="fa-solid fa-file-pdf" style="font-size:48px;opacity:0.3;"></i>
+                    {% if batch.is_manual_layout %}
+                    <p class="mt-3 mb-2 fw-semibold">线下手动拼版批次</p>
+                    <p class="small text-muted mb-3">请上传在外部软件（如 AI / 拼版软件）中已完成拼版的生产 PDF</p>
+                    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+                        <i class="fa-solid fa-upload"></i> 上传拼版 PDF
+                    </button>
+                    {% else %}
+                    <p class="mt-3 mb-2">暂无生产文件</p>
+                    <p class="small">可点击上方「上传拼版 PDF」手动上传，或「重新生成」自动拼版</p>
+                    <form method="post" action="{% url 'plate_batch_detail' batch.id %}" class="mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="regenerate_files">
+                        <button type="submit" class="btn btn-outline-primary btn-sm me-2">自动重新生成</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">手动上传 PDF</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 高级：布局微调（折叠） -->
+        {% if batch.status == 'auto_generated' and scaled_rectangles %}
+        <details class="advanced-section">
+            <summary><i class="fa-solid fa-sliders"></i> 高级：拖拽微调布局（可选）</summary>
+            <div class="advanced-inner">
+                <form method="post" id="plateForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="layout_data" id="layoutData" value='{{ batch.layout_data|default:"{}"|safe }}'>
+                    <div class="plate-canvas-wrap">
+                        <div id="plateCanvas" class="plate-canvas border"
+                             style="width:{{ scaled_plate_width }}px; height:{{ scaled_plate_height }}px;"
+                             data-pwidth="{{ batch.plate_width }}" data-pheight="{{ batch.plate_height }}"
+                             data-scale="{{ scale }}">
+                            {% for rect in scaled_rectangles %}
+                            <div class="plate-rect" id="rect-{{ rect.id }}"
+                                 style="left:{{ rect.x }}px; top:{{ rect.y }}px; width:{{ rect.width }}px; height:{{ rect.height }}px; background: hsl({{ rect.color_hue }}deg 70% 85%);"
+                                 data-rid="{{ rect.id }}"
+                                 data-mm-width="{{ rect.mm_width }}"
+                                 data-mm-height="{{ rect.mm_height }}"
+                                 data-rotation="{{ rect.rotation }}">
+                                {% if rect.preview_url %}
+                                <img class="plate-rect-img" src="{{ rect.preview_url }}" alt="" draggable="false">
+                                {% endif %}
+                                <span class="plate-rect-label">{{ rect.order_sn }}</span>
+                                <button type="button" class="plate-rect-rotate" title="旋转90°" onclick="event.stopPropagation(); rotateRect(this.parentElement);">↻</button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="mt-3 d-flex gap-2 flex-wrap align-items-center">
+                        <button type="submit" name="action" value="save" class="btn btn-primary btn-sm">
+                            <i class="fa-solid fa-floppy-disk"></i> 保存布局
+                        </button>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label small">设计师备注</label>
+                        <textarea name="designer_note" class="form-control form-control-sm" rows="2">{{ batch.designer_note|default:'' }}</textarea>
+                    </div>
+                </form>
+                {% if batch.status == 'auto_generated' %}
+                <form method="get" class="mt-2 d-flex align-items-center gap-2">
+                    <input type="hidden" name="recalculate" value="1">
+                    <label class="small text-muted mb-0">重算算法：</label>
+                    <select name="algorithm" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit();">
+                        {% for key, label in algorithms %}
+                        <option value="{{ key }}" {% if algorithm == key %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                {% endif %}
+            </div>
+        </details>
+        {% endif %}
+    </div>
+
+    <!-- 侧边栏 -->
+    <div class="col-lg-3">
+        <div class="card side-card">
+            <div class="card-header">批次信息</div>
+            <div class="card-body">
+                <div class="mb-1"><strong>批次号：</strong>{{ batch.short_id }}</div>
+                <div class="mb-1"><strong>板材：</strong>{{ batch.plate_spec_name }}</div>
+                <div class="mb-1"><strong>利用率：</strong>{% if batch.usage_rate is not None %}<span class="text-success fw-semibold">{{ batch.usage_rate|floatformat:1 }}%</span>{% else %}<span class="text-muted">—</span>{% endif %}</div>
+                <div class="mb-1"><strong>件数：</strong>{{ batch.item_count }} 件 / {{ batch.customer_count }} 客户</div>
+                {% if batch.designer_note %}
+                <div class="mt-2 pt-2 border-top"><strong>备注：</strong>{{ batch.designer_note }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card side-card">
+            <div class="card-header">包含订单（{{ sidebar_items|length }}）</div>
+            <div class="card-body" style="max-height:320px;overflow-y:auto;">
+                {% for sitem in sidebar_items %}
+                <div class="order-line">
+                    <span>{{ sitem.order_sn }}</span>
+                    <span class="text-muted">{{ sitem.length_mm }}×{{ sitem.width_mm }}mm</span>
+                </div>
+                {% empty %}
+                <span class="text-muted">无订单</span>
+                {% endfor %}
+            </div>
+        </div>
+
+        {% if batch.status == 'auto_generated' or batch.status == 'confirmed' %}
+        <div class="card side-card">
+            <div class="card-header">拼版文件</div>
+            <div class="card-body d-grid gap-2">
+                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+                    <i class="fa-solid fa-upload"></i> {% if batch.has_production_pdf %}更换拼版 PDF{% else %}上传拼版 PDF{% endif %}
+                </button>
+                {% if batch.is_manual_layout %}
+                <p class="small text-muted mb-0">线下拼版完成后上传 PDF，上传后自动确认批次。</p>
+                {% endif %}
+                {% if batch.status == 'auto_generated' and not batch.is_manual_layout %}
+                <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#rejectModal">
+                    <i class="fa-solid fa-xmark"></i> 驳回
+                </button>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 确认弹窗 -->
+{% if batch.status == 'auto_generated' %}
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">确认拼版并下发工厂</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="confirmForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="confirm">
+                <input type="hidden" name="layout_data" id="confirmLayoutData" value='{{ batch.layout_data|default:"{}"|safe }}'>
+                <div class="modal-body">
+                    <p>确认后将：</p>
+                    <ul class="small">
+                        <li>重新生成矢量生产 PDF（可直接用于制版）</li>
+                        <li>批次状态变为「已确认」并下发至所选工厂</li>
+                        <li>关联订单进入<strong>生产看板</strong>，工厂可下载 PDF</li>
+                    </ul>
+                    {% include 'merchant/partials/plate_batch_factory_fields.html' %}
+                    <div class="mb-0">
+                        <label class="form-label small">备注（可选）</label>
+                        <textarea name="designer_note" class="form-control form-control-sm" rows="2">{{ batch.designer_note|default:'' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-success">确认下发</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if batch.status == 'confirmed' %}
+<div class="modal fade" id="dispatchModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">下发至生产工厂</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="dispatch_factory">
+                <div class="modal-body">
+                    <p class="small text-muted">拼版已确认，选择工厂后订单将进入<strong>生产看板</strong>。</p>
+                    {% include 'merchant/partials/plate_batch_factory_fields.html' %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-success">确认下发</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- 手动上传 -->
+{% if batch.status == 'auto_generated' or batch.status == 'confirmed' %}
+<div class="modal fade" id="uploadModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{% if batch.has_production_pdf %}更换拼版 PDF{% else %}上传拼版 PDF{% endif %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="upload_manual">
+                <div class="modal-body">
+                    <p class="small text-muted">在外部软件完成拼版后，直接上传生产用 PDF。{% if batch.status == 'auto_generated' %}上传后将自动确认批次。{% else %}将替换当前生产 PDF。{% endif %}</p>
+                    <input type="file" name="manual_plate_file" class="form-control" accept=".pdf" required>
+                    {% if batch.status == 'auto_generated' %}
+                    {% include 'merchant/partials/plate_batch_factory_fields.html' %}
+                    {% elif batch.status == 'confirmed' %}
+                    {% include 'merchant/partials/plate_batch_factory_fields.html' with optional_factory=True %}
+                    {% endif %}
+                    <textarea name="manual_note" class="form-control form-control-sm mt-2" rows="2" placeholder="备注（可选）">{{ batch.designer_note|default:'' }}</textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">{% if batch.has_production_pdf %}保存{% else %}上传并确认{% endif %}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if batch.status == 'auto_generated' and not batch.is_manual_layout %}
+<div class="modal fade" id="rejectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">驳回拼版</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reject">
+                <div class="modal-body">
+                    <textarea name="reject_reason" class="form-control" rows="3" placeholder="驳回原因" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-danger">确认驳回</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function() {
+    const canvas = document.getElementById('plateCanvas');
+    if (!canvas) return;
+
+    const scale = parseFloat(canvas.dataset.scale) || 1;
+    let isDragging = false, currentRect = null;
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+    const snapPx = Math.max(1, 5 * scale);
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: cx - rect.left, y: cy - rect.top };
+    }
+    function snap(v) { return Math.round(v / snapPx) * snapPx; }
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    function onDown(e) {
+        if (e.target.closest('.plate-rect-rotate')) return;
+        const el = e.target.closest('.plate-rect');
+        if (!el) return;
+        e.preventDefault();
+        isDragging = true;
+        currentRect = el;
+        currentRect.classList.add('dragging');
+        const pos = getPos(e);
+        startX = pos.x; startY = pos.y;
+        origLeft = parseFloat(el.style.left);
+        origTop = parseFloat(el.style.top);
+    }
+    function onMove(e) {
+        if (!isDragging || !currentRect) return;
+        e.preventDefault();
+        const pos = getPos(e);
+        const rw = parseFloat(currentRect.style.width);
+        const rh = parseFloat(currentRect.style.height);
+        const maxL = parseFloat(canvas.style.width) - rw;
+        const maxT = parseFloat(canvas.style.height) - rh;
+        currentRect.style.left = snap(clamp(origLeft + pos.x - startX, 0, Math.max(0, maxL))) + 'px';
+        currentRect.style.top = snap(clamp(origTop + pos.y - startY, 0, Math.max(0, maxT))) + 'px';
+    }
+    function onUp() {
+        if (!isDragging || !currentRect) return;
+        isDragging = false;
+        currentRect.classList.remove('dragging');
+        updateLayout(currentRect);
+        currentRect = null;
+    }
+
+    window.rotateRect = function(el) {
+        let rot = (parseInt(el.dataset.rotation || 0) + 90) % 360;
+        el.dataset.rotation = rot;
+        const ow = parseFloat(el.style.width), oh = parseFloat(el.style.height);
+        el.style.width = oh + 'px'; el.style.height = ow + 'px';
+        const mmW = parseFloat(el.dataset.mmWidth), mmH = parseFloat(el.dataset.mmHeight);
+        el.dataset.mmWidth = mmH; el.dataset.mmHeight = mmW;
+        updateLayout(el, { rotation: rot, swapSize: true });
+    };
+
+    function updateLayout(el, opts) {
+        opts = opts || {};
+        const input = document.getElementById('layoutData');
+        const confirmInput = document.getElementById('confirmLayoutData');
+        let data = {};
+        try { data = JSON.parse(input.value || '{}'); } catch(e) {}
+        const rid = el.dataset.rid;
+        const mmX = Math.round((parseFloat(el.style.left) / scale) * 100) / 100;
+        const mmY = Math.round((parseFloat(el.style.top) / scale) * 100) / 100;
+        const found = (data.rectangles || []).find(r => r.id === rid);
+        if (found) {
+            found.x = mmX; found.y = mmY;
+            if (opts.swapSize) { const t = found.width; found.width = found.height; found.height = t; }
+            if (opts.rotation !== undefined) found.rotation = opts.rotation;
+        }
+        const json = JSON.stringify(data);
+        input.value = json;
+        if (confirmInput) confirmInput.value = json;
+    }
+
+    canvas.addEventListener('mousedown', onDown);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+})();
+</script>
+{% endblock %}

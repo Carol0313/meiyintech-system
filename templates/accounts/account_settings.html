@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}个人设置{% endblock %}
+{% block page_title %}个人设置{% endblock %}
+{% block page_subtitle %}上传头像、查看账号身份{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+        <div class="card">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <div class="account-avatar-preview mx-auto mb-3">
+                        {% if user.avatar %}
+                        <img src="{{ user.avatar.url }}" alt="当前头像">
+                        {% else %}
+                        <span class="account-avatar-letter">{{ user_avatar_letter }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="fw-medium">{{ user_display_name|default:user.phone|default:user.username }}</div>
+                    <div class="text-muted small mt-1">
+                        <span class="badge bg-light text-secondary border">{{ user_role_badge|default:user_type_display }}</span>
+                    </div>
+                </div>
+
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label" for="id_avatar">{{ form.avatar.label }}</label>
+                        {{ form.avatar }}
+                        {% if form.avatar.errors %}
+                        <div class="text-danger small mt-1">{{ form.avatar.errors.0 }}</div>
+                        {% endif %}
+                        <div class="form-text">支持 JPG / PNG / WebP，不超过 2MB。上传后左侧栏将显示您的头像。</div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="submit" class="btn btn-primary">保存头像</button>
+                        {% if user.avatar %}
+                        <button type="submit" name="action" value="remove_avatar" class="btn btn-outline-secondary"
+                                onclick="return confirm('确定移除当前头像？');">移除头像</button>
+                        {% endif %}
+                    </div>
+                </form>
+
+                <hr class="my-4">
+                <div class="small text-muted">
+                    <p class="mb-1"><strong>手机号：</strong>{{ user.phone|default:'—' }}</p>
+                    <p class="mb-1"><strong>用户名：</strong>{{ user.username|default:'—' }}</p>
+                    <p class="mb-0"><strong>账号类型：</strong>{{ user_type_display }}</p>
+                    {% if user.user_type == 'merchant_staff' and staff_role_label %}
+                    <p class="mb-0 mt-1"><strong>岗位：</strong>{{ staff_role_label }}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.account-avatar-preview {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--primary-light);
+    border: 2px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.account-avatar-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.account-avatar-letter {
+    font-size: 36px;
+    font-weight: 600;
+    color: var(--primary);
+}
+</style>
+{% endblock %}

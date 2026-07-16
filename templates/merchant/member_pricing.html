@@ -1,0 +1,299 @@
+{% extends 'base.html' %}
+{% block title %}客户报价单{% endblock %}
+{% block page_title %}客户报价单{% endblock %}
+
+{% block extra_css %}
+<style>
+    .pricing-matrix { width: 100%; border-collapse: collapse; }
+    .pricing-matrix th, .pricing-matrix td {
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--bs-border-color, #dee2e6);
+        text-align: center;
+        vertical-align: middle;
+    }
+    .pricing-matrix th { background: #f8f9fa; font-weight: 600; }
+    .pricing-matrix .row-label {
+        text-align: left;
+        font-weight: 500;
+        white-space: nowrap;
+        background: #fafbfc;
+    }
+    .pricing-matrix .ref-cell { color: #6c757d; font-size: 0.875rem; }
+    .pricing-matrix input[type="number"] {
+        max-width: 6rem;
+        margin: 0 auto;
+        text-align: center;
+    }
+    .pricing-product-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .pricing-product-tags .badge { font-weight: normal; }
+    .pricing-section-hint { font-size: 0.875rem; color: #6c757d; margin-top: 0.25rem; }
+    .pricing-simple-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.75rem 0;
+        border-bottom: 1px solid #eee;
+    }
+    .pricing-simple-row:last-child { border-bottom: none; }
+    .pricing-simple-row .title { min-width: 12rem; font-weight: 500; }
+    .pricing-diff { font-size: 0.8125rem; min-height: 1.25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- 客户信息卡 -->
+<div class="card mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <h5 class="mb-1">{{ profile.real_name|default:profile.user.phone }}</h5>
+            <div class="text-muted small">
+                {{ profile.company_name|default:"-" }} &nbsp;|&nbsp;
+                {{ profile.province|default:"-" }} {{ profile.city|default:"" }} &nbsp;|&nbsp;
+                手机 {{ profile.user.phone }}
+            </div>
+        </div>
+        <div class="text-md-end">
+            {% if show_platform_reference %}
+            <div class="badge bg-primary fs-6">腐蚀版 {{ etching.tier }} 档</div>
+            <div class="small text-muted mt-1">
+                系统参考：1.5mm ¥{{ etching.tier_ref.1.5 }} ·
+                2.0mm ¥{{ etching.tier_ref.2.0 }} ·
+                3.0mm ¥{{ etching.tier_ref.3.0 }}
+            </div>
+            {% else %}
+            <div class="badge bg-secondary fs-6">商家自定报价</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<form method="post" action="{% url 'member_pricing' profile.id %}">
+    {% csrf_token %}
+
+    <!-- 腐蚀版：三档厚度矩阵 -->
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong>腐蚀版</strong>
+            <span class="badge bg-info ms-2">按客户地域档位定价</span>
+        </div>
+        <div class="card-body">
+            <p class="pricing-section-hint mb-2">以下产品共用本表价格（镁材）：</p>
+            <div class="pricing-product-tags mb-3">
+                {% for label in etching.product_labels %}
+                <span class="badge bg-light text-dark border">{{ label }}</span>
+                {% endfor %}
+            </div>
+            <div class="table-responsive">
+                <table class="pricing-matrix">
+                    <thead>
+                        <tr>
+                            <th style="width:10rem"></th>
+                            {% for col in etching.columns %}
+                            <th>{{ col.thickness_label }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if show_platform_reference %}
+                            <tr>
+                                <td class="row-label">系统参考 (¥/cm²)</td>
+                                {% for col in etching.columns %}
+                                <td class="ref-cell">¥{{ col.ref_price }}</td>
+                                {% endfor %}
+                            </tr>
+                        {% endif %}
+                        <tr>
+                            <td class="row-label">商户定价 (¥/cm²)</td>
+                            {% for col in etching.columns %}
+                            <td>
+                                <input type="number" name="{{ col.input_name }}"
+                                    class="form-control form-control-sm price-input"
+                                    value="{{ col.current_price }}"
+                                    step="0.01" min="0"
+                                    {% if show_platform_reference %}data-ref-price="{{ col.ref_price }}"{% endif %}>
+                                {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 雕刻版：分块矩阵 -->
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong>雕刻版</strong>
+            {% if show_platform_reference %}
+            <span class="badge bg-secondary ms-2">平台固定参考价</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            {% for section in carving_sections %}
+            <div class="{% if not forloop.last %}mb-4 pb-4 border-bottom{% endif %}">
+                <h6 class="mb-1">{{ section.title }}</h6>
+                {% if section.hint %}
+                <p class="pricing-section-hint mb-2">{{ section.hint }}</p>
+                {% endif %}
+                {% for row in section.rows %}
+                <div class="table-responsive {% if not forloop.last %}mb-3{% endif %}">
+                    <table class="pricing-matrix">
+                        <thead>
+                            <tr>
+                                <th style="width:5rem">材质</th>
+                                {% for cell in row.cells %}
+                                <th>{{ cell.thickness_label }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="row-label">{{ row.material_label }}</td>
+                                {% for cell in row.cells %}
+                                <td>
+                                    {% if show_platform_reference %}
+                                    <div class="ref-cell mb-1">参考 ¥{{ cell.ref_price }}</div>
+                                    {% endif %}
+                                    <input type="number" name="{{ cell.input_name }}"
+                                        class="form-control form-control-sm price-input"
+                                        value="{{ cell.current_price }}"
+                                        step="0.01" min="0"
+                                        {% if show_platform_reference %}data-ref-price="{{ cell.ref_price }}"{% endif %}>
+                                    {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 树脂 / 菲林：统一价 -->
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong>树脂版 / 菲林</strong>
+            <span class="badge bg-secondary ms-2">品类统一价</span>
+        </div>
+        <div class="card-body">
+            {% for key, item in simple.items %}
+            <div class="pricing-simple-row">
+                <span class="title">{{ item.title }}</span>
+                {% if show_platform_reference %}
+                <span class="ref-cell">参考 ¥{{ item.ref_price }}/cm²</span>
+                {% endif %}
+                <input type="number" name="{{ item.input_name }}"
+                    class="form-control form-control-sm price-input"
+                    style="max-width:6rem"
+                    value="{{ item.current_price }}"
+                    step="0.01" min="0"
+                    {% if show_platform_reference %}data-ref-price="{{ item.ref_price }}"{% endif %}>
+                {% if show_platform_reference %}<div class="pricing-diff diff-cell"></div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong><i class="fa-solid fa-user-gear"></i> 客户档案（后续新订单自动带入）</strong>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">客户性质</label>
+                    <select name="customer_category" class="form-select">
+                        <option value="">— 请选择 —</option>
+                        {% for val, label in customer_category_choices %}
+                        <option value="{{ val }}" {% if profile.customer_category == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">默认寄送时间</label>
+                    <select name="default_ship_deadline" class="form-select">
+                        <option value="">— 请选择 —</option>
+                        {% for val, label in ship_deadline_choices %}
+                        <option value="{{ val }}" {% if profile.default_ship_deadline == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">默认特殊要求</label>
+                    <textarea name="default_special_requests" class="form-control" rows="3" placeholder="如：缩放只针对烫金版、压纹版…">{{ profile.default_special_requests }}</textarea>
+                    <div class="form-text">审核通过后写入客户档案，仅对新订单生效。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-4">
+                    <label class="form-label">初始信用额度</label>
+                    <input type="number" name="credit_limit" class="form-control" value="10000" step="0.01">
+                </div>
+                <div class="col-md-8 text-md-end mt-3 mt-md-0">
+                    {% if show_platform_reference %}
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="fillRefPricesBtn">
+                        一键按参考价填充
+                    </button>
+                    {% endif %}
+                    <a href="{% url 'member_list' %}" class="btn btn-outline-secondary ms-2">返回列表</a>
+                    <button type="submit" class="btn btn-success ms-2">保存报价并审核通过</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<script>
+(function() {
+    function checkDiff(input) {
+        if (!input.dataset.refPrice) return;
+        var ref = parseFloat(input.dataset.refPrice);
+        var val = parseFloat(input.value);
+        var cell = input.parentElement.querySelector('.diff-cell')
+            || input.closest('.pricing-simple-row')?.querySelector('.diff-cell');
+        if (!cell) return;
+        if (isNaN(val)) {
+            cell.innerHTML = '';
+            return;
+        }
+        var diff = val - ref;
+        var diffAbs = Math.abs(diff);
+        if (diffAbs < 0.001) {
+            cell.innerHTML = '<span class="text-success">✓ 与参考价一致</span>';
+        } else if (diff > 0) {
+            cell.innerHTML = '<span class="text-danger">⚠ 高于参考 ¥' + diff.toFixed(2) + '</span>';
+        } else {
+            cell.innerHTML = '<span class="text-warning">⚠ 低于参考 ¥' + diffAbs.toFixed(2) + '</span>';
+        }
+    }
+
+    document.querySelectorAll('.price-input').forEach(function(input) {
+        input.addEventListener('blur', function() { checkDiff(this); });
+        input.addEventListener('input', function() { checkDiff(this); });
+        checkDiff(input);
+    });
+
+    var fillBtn = document.getElementById('fillRefPricesBtn');
+    if (fillBtn) {
+        fillBtn.addEventListener('click', function() {
+            document.querySelectorAll('.price-input').forEach(function(input) {
+                input.value = input.dataset.refPrice;
+                checkDiff(input);
+            });
+        });
+    }
+})();
+</script>
+
+{% endblock %}

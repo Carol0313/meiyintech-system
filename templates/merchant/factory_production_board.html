@@ -1,0 +1,769 @@
+{% extends 'base.html' %}
+{% block title %}工厂生产看板{% endblock %}
+{% block page_title %}工厂生产看板{% endblock %}
+{% block page_subtitle %}待生产 → 生产中 → 发货，一站式操作{% endblock %}
+
+{% block content %}
+<style>
+    :root {
+        --c-pending: #f59e0b;
+        --c-active: #3b82f6;
+        --c-completed: #10b981;
+        --c-overdue: #ef4444;
+    }
+
+    /* 流程步骤条 */
+    .workflow-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+        padding: 14px 18px;
+        background: linear-gradient(135deg, #f8fafc, #eff6ff);
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        flex-wrap: wrap;
+    }
+    .wf-step {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 8px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        font-size: 13px;
+        font-weight: 600;
+        color: #64748b;
+    }
+    .wf-step .wf-num {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 100px;
+        background: #f1f5f9;
+    }
+    .wf-step.pending { border-color: #fcd34d; color: #92400e; }
+    .wf-step.pending .wf-num { background: #fef3c7; }
+    .wf-step.active { border-color: #93c5fd; color: #1e40af; }
+    .wf-step.active .wf-num { background: #dbeafe; }
+    .wf-step.completed { border-color: #6ee7b7; color: #065f46; }
+    .wf-step.completed .wf-num { background: #d1fae5; }
+    .wf-arrow { color: #cbd5e1; font-size: 18px; }
+
+    .board-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+    .board-header .refresh-info { font-size: 13px; color: #94a3b8; }
+
+    .kanban-board {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+        align-items: start;
+    }
+    .kanban-col {
+        background: #f8fafc;
+        border-radius: 12px;
+        padding: 16px;
+        min-height: 320px;
+    }
+    .kanban-col.pending { border-top: 3px solid var(--c-pending); }
+    .kanban-col.active { border-top: 3px solid var(--c-active); }
+    .kanban-col.completed { border-top: 3px solid var(--c-completed); }
+
+    .col-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+    }
+    .col-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        font-size: 15px;
+    }
+    .col-title::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+    .col-title.pending::before { background: var(--c-pending); }
+    .col-title.active::before { background: var(--c-active); }
+    .col-title.completed::before { background: var(--c-completed); }
+    .col-count {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 2px 10px;
+        border-radius: 100px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+    }
+
+    .kb-card {
+        background: white;
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 12px;
+        border: 1px solid #e2e8f0;
+        transition: box-shadow 0.2s;
+    }
+    .kb-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .kb-card.overdue-card { border-left: 3px solid var(--c-overdue); }
+
+    .kb-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 8px;
+    }
+    .kb-sn { font-weight: 700; font-size: 14px; font-family: monospace; }
+    .kb-sn a { color: inherit; text-decoration: none; }
+    .kb-sn a:hover { color: var(--primary); }
+
+    .kb-download-sla {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 100px;
+        font-weight: 500;
+    }
+    .kb-download-sla.normal { background: #dcfce7; color: #166534; }
+    .kb-download-sla.warning { background: #fef3c7; color: #92400e; }
+    .kb-download-sla.overdue { background: #fee2e2; color: #991b1b; }
+    .kb-download-sla.done { background: #f1f5f9; color: #64748b; }
+
+    .kb-status-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .kb-status-dot.normal { background: #22c55e; }
+    .kb-status-dot.warning { background: #f59e0b; }
+    .kb-status-dot.overdue { background: var(--c-overdue); }
+
+    .kb-customer { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+
+    .kb-product-row { display: flex; gap: 10px; margin-bottom: 8px; }
+    .kb-product-preview {
+        width: 72px; height: 72px; border-radius: 6px; border: 1px solid #e2e8f0;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0; overflow: hidden; cursor: pointer; background: #fff;
+    }
+    .kb-product-preview img { width: 100%; height: 100%; object-fit: contain; }
+    .kb-product-preview i { font-size: 20px; color: #cbd5e1; }
+    .kb-product-name { font-size: 13px; font-weight: 600; }
+    .kb-product-spec, .kb-product-size { font-size: 12px; color: #64748b; }
+
+    .kb-preview-actions { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .kb-preview-actions a {
+        font-size: 11px; padding: 3px 8px; border-radius: 4px;
+        text-decoration: none; border: 1px solid #e2e8f0; color: #475569; background: #f8fafc;
+    }
+    .kb-preview-actions a.pdf-link { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+
+    .kb-delivery { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+    .kb-delivery.overdue { color: var(--c-overdue); font-weight: 600; }
+    .kb-delivery.warning { color: #d97706; font-weight: 600; }
+
+    .kb-action-btn {
+        width: 100%; border: none; padding: 9px 14px; border-radius: 8px;
+        font-weight: 600; font-size: 13px; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .kb-btn-start { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
+    .kb-btn-complete { background: linear-gradient(135deg, #10b981, #059669); color: white; }
+    .kb-btn-ship { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+    .kb-btn-secondary {
+        background: white; color: #64748b; border: 1px solid #e2e8f0;
+        font-size: 12px; padding: 6px 10px; width: auto;
+    }
+
+    .kb-photo-btn {
+        font-size: 12px; padding: 4px 10px; border: 1px dashed #cbd5e1;
+        border-radius: 6px; background: white; color: #64748b; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 4px;
+    }
+
+    .kb-empty { text-align: center; padding: 40px 16px; color: #94a3b8; }
+    .kb-empty i { font-size: 2rem; margin-bottom: 8px; display: block; opacity: 0.4; }
+
+    /* 延长交货 - 左下角固定展开 */
+    .kanban-col.pending {
+        display: flex;
+        flex-direction: column;
+    }
+    .kanban-col.pending .col-orders {
+        flex: 1;
+    }
+    .extend-dock {
+        margin-top: 12px;
+        padding: 10px 12px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 10px;
+        font-size: 12px;
+    }
+    .extend-dock-title {
+        font-weight: 700;
+        font-size: 13px;
+        color: #b91c1c;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .extend-dock label {
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 2px;
+        color: #64748b;
+    }
+    .extend-dock .form-control,
+    .extend-dock .form-select {
+        font-size: 12px;
+        padding: 4px 8px;
+    }
+    .extend-dock-empty {
+        color: #94a3b8;
+        text-align: center;
+        padding: 16px 8px;
+        font-size: 12px;
+    }
+
+    /* 发货表单 */
+    .kb-ship-panel {
+        margin-top: 10px;
+        padding: 12px;
+        background: #f0f9ff;
+        border: 1px solid #bae6fd;
+        border-radius: 8px;
+    }
+    .ship-mode-tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+    }
+    .ship-mode-tabs label {
+        flex: 1;
+        min-width: 90px;
+        font-size: 11px;
+        padding: 6px 4px;
+        text-align: center;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        background: white;
+        cursor: pointer;
+        margin: 0;
+    }
+    .ship-mode-tabs input { display: none; }
+    .ship-mode-tabs input:checked + span {
+        display: block;
+    }
+    .ship-mode-tabs label:has(input:checked) {
+        border-color: #3b82f6;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 600;
+    }
+    .ship-fields { display: none; }
+    .ship-fields.active { display: block; }
+    .ship-fields label { font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 2px; }
+    .ship-fields .form-control, .ship-fields .form-select { font-size: 12px; }
+    .ship-hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+
+    .batch-bar {
+        display: flex; align-items: center; gap: 10px;
+        margin-bottom: 12px; padding: 10px 12px;
+        background: white; border-radius: 8px; border: 1px solid #a7f3d0;
+    }
+
+    .stats-drawer {
+        margin-top: 40px;
+        background: white;
+        border-top: 1px solid #e2e8f0;
+        border-radius: 12px 12px 0 0;
+        box-shadow: 0 -2px 8px rgba(0,0,0,0.04);
+    }
+    .stats-drawer.collapsed .stats-content { display: none; }
+    .stats-drawer-toggle {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 10px; cursor: pointer; font-size: 13px; color: #64748b;
+    }
+    .stats-content { padding: 16px; display: flex; gap: 24px; justify-content: center; }
+    .stats-item .number { font-size: 20px; font-weight: 700; }
+    .stats-item .label { font-size: 12px; color: #94a3b8; }
+
+    @media (max-width: 991px) {
+        .kanban-board { grid-template-columns: 1fr; }
+        .workflow-bar { flex-direction: column; align-items: stretch; }
+        .wf-arrow { display: none; }
+    }
+</style>
+
+<!-- 流程步骤 -->
+<div class="workflow-bar">
+    <div class="wf-step pending">
+        <span>① 待生产</span>
+        <span class="wf-num">{{ stats.pending }} 单</span>
+    </div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step active">
+        <span>② 生产中</span>
+        <span class="wf-num">{{ stats.active }} 单</span>
+    </div>
+    <div class="wf-arrow">→</div>
+    <div class="wf-step completed">
+        <span>③ 待发货</span>
+        <span class="wf-num">{{ stats.completed }} 单</span>
+    </div>
+    {% if stats.overdue %}
+    <div class="ms-auto">
+        <span class="badge bg-danger"><i class="fa-solid fa-triangle-exclamation"></i> {{ stats.overdue }} 单即将/已逾期</span>
+    </div>
+    {% endif %}
+</div>
+
+<div class="board-header">
+    <div class="refresh-info">
+        <i class="fa-solid fa-clock"></i> 每小时整点自动刷新
+        <span class="ms-2">下次: <span id="countdown">--:--</span></span>
+    </div>
+</div>
+
+<div class="kanban-board">
+
+    <!-- ========== 待生产 ========== -->
+    <div class="kanban-col pending">
+        <div class="col-header">
+            <div class="col-title pending">待生产</div>
+            <span class="col-count">{{ stats.pending }}</span>
+        </div>
+        <div class="col-orders">
+        {% for order in pending_orders %}
+        <div class="kb-card {% if order.is_overdue %}overdue-card{% endif %}">
+            {% include 'merchant/partials/board_order_card_header.html' with order=order %}
+            {% include 'merchant/partials/board_order_product.html' with order=order %}
+            {% if order.delivery_date %}
+            <div class="kb-delivery {% if order.is_overdue %}overdue{% elif order.is_warning %}warning{% endif %}">
+                <i class="fa-solid fa-clock"></i> 交货 {{ order.delivery_date|date:"m-d H:i" }}
+            </div>
+            {% endif %}
+            <form method="post" class="mb-2">
+                {% csrf_token %}
+                <input type="hidden" name="order_id" value="{{ order.id }}">
+                <input type="hidden" name="action" value="start">
+                <button type="submit" class="kb-action-btn kb-btn-start">
+                    <i class="fa-solid fa-circle-play"></i> 开始生产
+                </button>
+            </form>
+        </div>
+        {% empty %}
+        <div class="kb-empty"><i class="fa-solid fa-box-open"></i><p>暂无待生产订单</p></div>
+        {% endfor %}
+        </div>
+
+        {% if extendable_orders %}
+        <div class="extend-dock">
+            <div class="extend-dock-title">
+                <i class="fa-solid fa-calendar-plus"></i> 延长交货
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="extend_delivery">
+                <div class="mb-2">
+                    <label>选择订单</label>
+                    <select name="order_id" class="form-select form-select-sm" required id="extendOrderSelect">
+                        <option value="">请选择订单</option>
+                        {% for order in extendable_orders %}
+                        <option value="{{ order.id }}" data-date="{{ order.delivery_date|date:'Y-m-d H:i'|default:'' }}">
+                            {{ order.sn }} · 交货 {{ order.delivery_date|date:'m-d H:i'|default:'未设置' }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label>原交货时间</label>
+                    <input type="text" class="form-control form-control-sm" id="originalDateDisplay" readonly value="-">
+                </div>
+                <div class="mb-2">
+                    <label>新交货时间 <span class="text-danger">*</span></label>
+                    <input type="datetime-local" name="new_date" class="form-control form-control-sm" required id="newDateInput">
+                </div>
+                <div class="mb-2">
+                    <label>延长原因 <span class="text-danger">*</span></label>
+                    <textarea name="reason" class="form-control form-control-sm" rows="2" required placeholder="如：材料未到、设备故障…"></textarea>
+                </div>
+                <button type="submit" class="btn btn-danger btn-sm w-100">
+                    <i class="fa-solid fa-paper-plane"></i> 提交延长申请
+                </button>
+            </form>
+        </div>
+        {% else %}
+        <div class="extend-dock extend-dock-empty">
+            <i class="fa-solid fa-calendar"></i> 当前无可延长交货的订单
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- ========== 生产中 ========== -->
+    <div class="kanban-col active">
+        <div class="col-header">
+            <div class="col-title active">生产中</div>
+            <span class="col-count">{{ stats.active }}</span>
+        </div>
+        {% for order in active_orders %}
+        <div class="kb-card {% if order.is_overdue %}overdue-card{% endif %}">
+            {% include 'merchant/partials/board_order_card_header.html' with order=order %}
+            {% include 'merchant/partials/board_order_product.html' with order=order %}
+            {% if order.delivery_date %}
+            <div class="kb-delivery {% if order.is_overdue %}overdue{% elif order.is_warning %}warning{% endif %}">
+                <i class="fa-solid fa-clock"></i> 交货 {{ order.delivery_date|date:"m-d H:i" }}
+            </div>
+            {% endif %}
+            <form method="post" enctype="multipart/form-data" class="mb-2">
+                {% csrf_token %}
+                <input type="hidden" name="order_id" value="{{ order.id }}">
+                <input type="hidden" name="action" value="complete">
+                <div class="d-flex gap-2 mb-2">
+                    <label class="kb-photo-btn flex-fill">
+                        <i class="fa-solid fa-camera"></i> 质检照片
+                        <input type="file" name="photo" accept="image/*" style="display:none;" onchange="this.form.submit()">
+                    </label>
+                </div>
+                <button type="submit" class="kb-action-btn kb-btn-complete">
+                    <i class="fa-solid fa-check"></i> 完成生产 → 待发货
+                </button>
+            </form>
+        </div>
+        {% empty %}
+        <div class="kb-empty"><i class="fa-solid fa-box-open"></i><p>暂无生产中订单</p></div>
+        {% endfor %}
+    </div>
+
+    <!-- ========== 已完成待发货 ========== -->
+    <div class="kanban-col completed">
+        <div class="col-header">
+            <div class="col-title completed">已完成 · 待发货</div>
+            <span class="col-count">{{ stats.completed }}</span>
+        </div>
+
+        {% if completed_orders %}
+        <div class="batch-bar">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selectAllShip" onchange="toggleAllShip(this.checked)">
+                <label class="form-check-label" for="selectAllShip" style="font-size:13px;">全选</label>
+            </div>
+            <button type="button" class="kb-action-btn kb-btn-ship ms-auto" style="width:auto;padding:6px 14px;font-size:12px;"
+                    onclick="batchShipSelf()">
+                <i class="fa-solid fa-truck-fast"></i> 批量自行派送
+            </button>
+        </div>
+        {% endif %}
+
+        {% for order in completed_orders %}
+        <div class="kb-card" id="ship-card-{{ order.id }}">
+            <div class="kb-card-header">
+                <div class="d-flex align-items-center gap-2">
+                    <input class="form-check-input ship-check" type="checkbox" data-order-id="{{ order.id }}" style="margin-top:0;">
+                    <div class="kb-sn">
+                        <a href="{% url 'merchant_order_detail' order.id %}">{{ order.sn }}</a>
+                    </div>
+                </div>
+                {% if order.download_sla_status != 'none' %}
+                <span class="kb-download-sla {{ order.download_sla_class }}">
+                    <i class="fa-solid fa-download"></i> {{ order.download_sla_title }}
+                </span>
+                {% endif %}
+            </div>
+            <div class="kb-customer">
+                <i class="fa-solid fa-user"></i> {{ order.customer.phone|slice:":3" }}****{{ order.customer.phone|slice:"-4:" }}
+            </div>
+            {% include 'merchant/partials/board_order_product.html' with order=order %}
+            <div class="kb-delivery">
+                <i class="fa-solid fa-check-circle text-success"></i> 生产完成 {{ order.production_completed_at|date:"m-d H:i" }}
+            </div>
+
+            <!-- 发货表单 -->
+            <div class="kb-ship-panel">
+                <div class="small fw-bold mb-2"><i class="fa-solid fa-truck"></i> 发货操作</div>
+                <form method="post" enctype="multipart/form-data" class="ship-form" data-order-id="{{ order.id }}"
+                      onsubmit="return validateShipForm(this)">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="ship">
+                    <input type="hidden" name="order_id" value="{{ order.id }}">
+
+                    <div class="ship-mode-tabs">
+                        <label>
+                            <input type="radio" name="ship_mode" value="normal" onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-box"></i> 常规快递</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="ship_mode" value="private" checked onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-qrcode"></i> 顺丰扫码填地址</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="ship_mode" value="self" onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-person-walking"></i> 自行派送</span>
+                        </label>
+                    </div>
+
+                    <div class="ship-fields ship-fields-normal">
+                        <div class="mb-2">
+                            <label>快递单号 <span class="text-danger">*</span></label>
+                            <input type="text" name="tracking_number" class="form-control form-control-sm" placeholder="输入快递单号" disabled>
+                        </div>
+                        <div class="mb-2">
+                            <label>快递公司</label>
+                            <select name="tracking_company" class="form-select form-select-sm" disabled>
+                                <option value="顺丰速运" selected>顺丰速运</option>
+                                <option value="中通快递">中通快递</option>
+                                <option value="圆通速递">圆通速递</option>
+                                <option value="韵达快递">韵达快递</option>
+                                <option value="申通快递">申通快递</option>
+                            </select>
+                        </div>
+                        {% if order.delivery_address %}
+                        <div class="ship-hint mb-2">
+                            <i class="fa-solid fa-location-dot"></i>
+                            {{ order.delivery_address.contact_name }} {{ order.delivery_address.phone }}
+                            {{ order.delivery_address.province }}{{ order.delivery_address.city }}{{ order.delivery_address.detail|truncatechars:30 }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="ship-fields ship-fields-private active">
+                        <div class="alert alert-warning py-2 px-2 mb-2" style="font-size:11px;">
+                            <i class="fa-solid fa-circle-info"></i>
+                            上传顺丰预打印单照片，系统将自动识别单号；客户扫码后自行填写收货地址
+                        </div>
+                        <div class="mb-2">
+                            <label>快递单照片（含条码/二维码） <span class="text-danger">*</span></label>
+                            <input type="file" name="express_label_image" class="form-control form-control-sm express-label-input" accept="image/*" onchange="scanExpressLabel(this)">
+                            <div class="ship-hint">拍照上传贴好的顺丰面单，单号可自动识别</div>
+                            <div class="express-scan-status ship-hint mt-1" style="display:none;"></div>
+                        </div>
+                        <div class="mb-2">
+                            <label>顺丰预打印单号 <span class="text-danger">*</span></label>
+                            <input type="text" name="tracking_number" class="form-control form-control-sm express-tracking-input" placeholder="上传照片后自动填入，也可手动修改">
+                        </div>
+                        <input type="hidden" name="tracking_company" value="顺丰速运" class="private-company-field">
+                    </div>
+
+                    <div class="ship-fields ship-fields-self">
+                        <div class="ship-hint mb-2">
+                            <i class="fa-solid fa-info-circle"></i> 自行派送无需填单号，可上传送达照片（可选）
+                        </div>
+                        <div class="mb-2">
+                            <label>送达照片（可选）</label>
+                            <input type="file" name="photo" class="form-control form-control-sm" accept="image/*" disabled>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="kb-action-btn kb-btn-ship mt-2">
+                        <i class="fa-solid fa-paper-plane"></i> 确认发货
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <div class="kb-empty"><i class="fa-solid fa-box-open"></i><p>暂无待发货订单</p></div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- 批量自行派送隐藏表单 -->
+<form method="post" id="batchShipForm" style="display:none;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="batch_ship">
+</form>
+
+<!-- 底部统计 -->
+<div class="stats-drawer collapsed" id="statsDrawer">
+    <div class="stats-drawer-toggle" onclick="toggleDrawer()">
+        <i class="fa-solid fa-chevron-up" id="drawerIcon"></i>
+        <span>今日统计</span>
+        <span class="badge bg-secondary">{{ today_stats.completed_count }} 完成 / {{ today_stats.started_count }} 开始 / {{ today_stats.shipped_count }} 发货</span>
+    </div>
+    <div class="stats-content">
+        <div class="stats-item">
+            <div class="number" style="color:#059669;">{{ today_stats.completed_count }}</div>
+            <div class="label">已完成 ({{ today_stats.completed_area|floatformat:0 }}cm²)</div>
+        </div>
+        <div class="stats-item">
+            <div class="number" style="color:#2563eb;">{{ today_stats.started_count }}</div>
+            <div class="label">开始生产 ({{ today_stats.started_area|floatformat:0 }}cm²)</div>
+        </div>
+        <div class="stats-item">
+            <div class="number" style="color:#d97706;">{{ today_stats.shipped_count }}</div>
+            <div class="label">已发货 ({{ today_stats.shipped_area|floatformat:0 }}cm²)</div>
+        </div>
+    </div>
+</div>
+
+<!-- 预览 Modal -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title" id="previewModalTitle">制版预览</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-2 text-center" style="background:#525659;">
+                <img id="previewModalImg" src="" alt="预览" style="max-width:100%;max-height:70vh;background:#fff;border-radius:4px;">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function showPreview(url, sn) {
+    if (!url) return;
+    document.getElementById('previewModalTitle').textContent = '制版预览 · ' + sn;
+    document.getElementById('previewModalImg').src = url;
+    new bootstrap.Modal(document.getElementById('previewModal')).show();
+}
+
+(function() {
+    var extendSelect = document.getElementById('extendOrderSelect');
+    var originalDisplay = document.getElementById('originalDateDisplay');
+    var newDateInput = document.getElementById('newDateInput');
+    if (!extendSelect) return;
+    extendSelect.addEventListener('change', function() {
+        var opt = this.options[this.selectedIndex];
+        var dateVal = opt.getAttribute('data-date');
+        if (dateVal) {
+            originalDisplay.value = dateVal;
+            newDateInput.min = dateVal.replace(' ', 'T');
+        } else {
+            originalDisplay.value = '未设置';
+            newDateInput.min = '';
+        }
+    });
+})();
+
+function switchShipMode(radio) {
+    var form = radio.closest('.ship-form');
+    if (!form) return;
+    var mode = radio.value;
+    form.querySelectorAll('.ship-fields').forEach(function(el) { el.classList.remove('active'); });
+    var panel = form.querySelector('.ship-fields-' + mode);
+    if (panel) panel.classList.add('active');
+    // 启用/禁用字段，避免隐藏字段提交空值干扰
+    form.querySelectorAll('.ship-fields input, .ship-fields select, .ship-fields textarea').forEach(function(el) {
+        el.disabled = true;
+    });
+    if (panel) {
+        panel.querySelectorAll('input, select, textarea').forEach(function(el) {
+            if (el.type !== 'radio') el.disabled = false;
+        });
+    }
+    // private 模式的 hidden tracking_company 需随模式提交
+    form.querySelectorAll('.private-company-field').forEach(function(el) {
+        el.disabled = (mode !== 'private');
+    });
+}
+
+function validateShipForm(form) {
+    var mode = form.querySelector('input[name="ship_mode"]:checked');
+    if (!mode) return false;
+    if (mode.value === 'normal') {
+        var tn = form.querySelector('.ship-fields-normal input[name="tracking_number"]');
+        if (!tn || !tn.value.trim()) { alert('请填写快递单号'); return false; }
+    } else if (mode.value === 'private') {
+        var tn = form.querySelector('.ship-fields-private input[name="tracking_number"]');
+        var img = form.querySelector('.ship-fields-private input[name="express_label_image"]');
+        if (!img || !img.files.length) { alert('请上传顺丰快递单照片'); return false; }
+        if (!tn || !tn.value.trim()) {
+            if (!confirm('单号尚未识别，系统将尝试从照片自动识别。若失败请手动填写。确认发货？')) return false;
+        }
+    }
+    return confirm('确认发货此订单？');
+}
+
+function scanExpressLabel(input) {
+    var form = input.closest('.ship-form');
+    if (!form || !input.files || !input.files.length) return;
+    var statusEl = form.querySelector('.express-scan-status');
+    var tnInput = form.querySelector('.express-tracking-input');
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在识别单号…';
+        statusEl.className = 'express-scan-status ship-hint mt-1 text-info';
+    }
+    var fd = new FormData();
+    fd.append('image', input.files[0]);
+    var csrf = form.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (csrf) fd.append('csrfmiddlewaretoken', csrf.value);
+    fetch('{% url "recognize_express_label" %}', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (!statusEl) return;
+            if (data.ok && data.tracking_number) {
+                if (tnInput) tnInput.value = data.tracking_number;
+                statusEl.className = 'express-scan-status ship-hint mt-1 text-success';
+                statusEl.innerHTML = '<i class="fa-solid fa-check"></i> 已识别单号：' + data.tracking_number;
+            } else {
+                statusEl.className = 'express-scan-status ship-hint mt-1 text-warning';
+                statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> 未能自动识别，请手动填写单号（或重新拍照）';
+            }
+        })
+        .catch(function() {
+            if (statusEl) {
+                statusEl.className = 'express-scan-status ship-hint mt-1 text-warning';
+                statusEl.innerHTML = '识别请求失败，请手动填写单号';
+            }
+        });
+}
+
+function toggleAllShip(checked) {
+    document.querySelectorAll('.ship-check').forEach(function(cb) { cb.checked = checked; });
+}
+
+function batchShipSelf() {
+    var checked = document.querySelectorAll('.ship-check:checked');
+    if (!checked.length) { alert('请先勾选需要发货的订单'); return; }
+    if (!confirm('确认将选中的 ' + checked.length + ' 个订单批量标记为自行派送？')) return;
+    var form = document.getElementById('batchShipForm');
+    form.querySelectorAll('input[name^="ship_order_"]').forEach(function(el) { el.remove(); });
+    checked.forEach(function(cb) {
+        var id = cb.getAttribute('data-order-id');
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = 'ship_order_' + id; inp.value = '1';
+        form.appendChild(inp);
+        var mode = document.createElement('input');
+        mode.type = 'hidden'; mode.name = 'ship_mode_' + id; mode.value = 'self';
+        form.appendChild(mode);
+    });
+    form.submit();
+}
+
+function toggleDrawer() {
+    var drawer = document.getElementById('statsDrawer');
+    var icon = document.getElementById('drawerIcon');
+    drawer.classList.toggle('collapsed');
+    icon.classList.toggle('fa-chevron-up');
+    icon.classList.toggle('fa-chevron-down');
+}
+
+// 初始化所有发货表单的字段启用状态
+document.querySelectorAll('.ship-form').forEach(function(form) {
+    var checked = form.querySelector('input[name="ship_mode"]:checked');
+    if (checked) switchShipMode(checked);
+});
+
+(function() {
+    var secondsUntilRefresh = {{ seconds_until_refresh }};
+    function pad(n) { return n < 10 ? '0' + n : n; }
+    function updateCountdown() {
+        var el = document.getElementById('countdown');
+        if (el) el.textContent = pad(Math.floor(secondsUntilRefresh / 60)) + ':' + pad(secondsUntilRefresh % 60);
+        if (secondsUntilRefresh <= 0) location.reload();
+        else secondsUntilRefresh--;
+    }
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+})();
+</script>
+{% endblock %}

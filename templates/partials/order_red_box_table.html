@@ -1,0 +1,17 @@
+{# 红框识别明细（与产品明细共用 parse_red_boxes 数据源） #}
+{% if item.parse_red_boxes %}
+<table class="table table-sm table-bordered mb-0 red-box-sync-table">
+    <thead class="table-light">
+        <tr><th>框</th><th>长×宽(mm)</th><th>数量</th></tr>
+    </thead>
+    <tbody>
+        {% for box in item.parse_red_boxes %}
+        <tr>
+            <td>{{ forloop.counter }}</td>
+            <td>{{ box.length_mm|floatformat:1 }}×{{ box.width_mm|floatformat:1 }}</td>
+            <td>{{ box.quantity }}块</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}

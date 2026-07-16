@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block title %}免责声明 - {{ app_name }}{% endblock %}
+{% block page_title %}{% endblock %}
+{% block page_subtitle %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sidebar { display: none !important; }
+    .main-content { margin-left: 0 !important; }
+    .topbar { display: none !important; }
+    .legal-page {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 48px 24px 80px;
+        background: #fff;
+        min-height: 100vh;
+    }
+    .legal-header {
+        text-align: center;
+        margin-bottom: 40px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .legal-header h1 {
+        font-size: 28px;
+        font-weight: 600;
+        margin-bottom: 12px;
+    }
+    .legal-meta {
+        color: var(--text-muted);
+        font-size: 13px;
+    }
+    .legal-section {
+        margin-bottom: 28px;
+    }
+    .legal-section h2 {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 12px;
+        color: var(--text-main);
+    }
+    .legal-section p,
+    .legal-section li {
+        font-size: 14px;
+        line-height: 1.8;
+        color: var(--text-secondary);
+        margin-bottom: 8px;
+    }
+    .legal-section ol,
+    .legal-section ul {
+        padding-left: 24px;
+        margin-bottom: 12px;
+    }
+    .legal-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--primary);
+        text-decoration: none;
+        font-size: 14px;
+        margin-bottom: 24px;
+    }
+    .legal-back:hover { text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="legal-page">
+    <a href="{% url 'login' %}" class="legal-back"><i class="fa-solid fa-arrow-left"></i> 返回登录</a>
+    <div class="legal-header">
+        <h1>免责声明</h1>
+        <div class="legal-meta">最后更新日期：2026年07月01日</div>
+    </div>
+
+    <div class="legal-section">
+        <h2>一、文件内容责任</h2>
+        <ol>
+            <li>用户应保证上传的 PDF 文件、图片及其他资料不侵犯任何第三方的知识产权、肖像权、商标权或其他合法权益。</li>
+            <li>因用户上传的文件本身存在错误、缺字、漏图、颜色模式不符、分辨率不足、内容违法违规等问题导致的印刷质量问题或法律纠纷，由用户自行承担全部责任。</li>
+            <li>平台及商家仅根据用户上传的文件及订单参数进行生产，不对文件内容的合法性、准确性、完整性负责。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>二、印刷效果差异</h2>
+        <ol>
+            <li>不同批次材料、油墨、环境温湿度、设备状态可能导致颜色、光泽、厚度等存在合理差异，此类差异属于行业正常现象，不属于质量问题。</li>
+            <li>屏幕显示效果与实物印刷效果可能存在色差，建议用户在下大单前与商家确认实物样张。</li>
+            <li>腐蚀版、雕刻版、树脂版、菲林等不同工艺有其固有的物理特性与公差范围，用户应在下单前充分了解并接受。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>三、交货周期说明</h2>
+        <ol>
+            <li>平台展示的交货周期为参考时间，实际交货时间受订单量、材料库存、生产工艺、物流等因素影响。</li>
+            <li>因用户补充资料、确认样稿延迟、文件修改、地址信息错误等原因导致的交货延迟，平台及商家不承担责任。</li>
+            <li>遇法定节假日、大型促销活动、不可抗力等情况，交货周期可能顺延。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>四、物流风险</h2>
+        <ol>
+            <li>平台提供物流查询服务，但物流运输过程中可能产生延误、损坏、丢失等风险。</li>
+            <li>收货时请务必当面验收，如发现外包装破损或货物短缺，请当场拍照并联系商家处理。</li>
+            <li>因用户提供的收货地址、联系方式不准确导致无法送达或退回的，相关费用由用户承担。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>五、不可抗力</h2>
+        <p>因地震、台风、洪水、火灾、战争、政府行为、公共卫生事件、网络攻击、电力中断等不可抗力或第三方原因导致平台无法提供服务、订单无法履行或数据丢失的，平台及商家不承担责任，但将尽力及时通知用户并采取合理措施减少损失。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>六、第三方服务链接</h2>
+        <p>平台可能提供指向第三方网站或服务的链接（如物流查询、在线客服等）。这些第三方服务由其各自运营方独立提供，平台不对其内容、安全性、准确性承担责任。您访问第三方服务时应遵守其相关条款。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>七、赔偿限制</h2>
+        <p>在法律允许的最大范围内，平台及商家对因使用本平台服务而产生的任何间接、附带、特殊或惩罚性损害不承担责任。平台对单次订单承担的赔偿金额不超过该订单实际交易金额。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>八、联系我们</h2>
+        <p>如您对本免责声明有任何疑问，请联系：</p>
+        <ul>
+            <li>客服电话：暂无</li>
+            <li>客服微信：暂无</li>
+            <li>电子邮箱：sales@meiyintech.com</li>
+            <li>公司地址：暂无</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

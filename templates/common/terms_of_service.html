@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}用户协议 - {{ app_name }}{% endblock %}
+{% block page_title %}{% endblock %}
+{% block page_subtitle %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sidebar { display: none !important; }
+    .main-content { margin-left: 0 !important; }
+    .topbar { display: none !important; }
+    .legal-page {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 48px 24px 80px;
+        background: #fff;
+        min-height: 100vh;
+    }
+    .legal-header {
+        text-align: center;
+        margin-bottom: 40px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .legal-header h1 {
+        font-size: 28px;
+        font-weight: 600;
+        margin-bottom: 12px;
+    }
+    .legal-meta {
+        color: var(--text-muted);
+        font-size: 13px;
+    }
+    .legal-section {
+        margin-bottom: 28px;
+    }
+    .legal-section h2 {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 12px;
+        color: var(--text-main);
+    }
+    .legal-section p,
+    .legal-section li {
+        font-size: 14px;
+        line-height: 1.8;
+        color: var(--text-secondary);
+        margin-bottom: 8px;
+    }
+    .legal-section ol,
+    .legal-section ul {
+        padding-left: 24px;
+        margin-bottom: 12px;
+    }
+    .legal-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--primary);
+        text-decoration: none;
+        font-size: 14px;
+        margin-bottom: 24px;
+    }
+    .legal-back:hover { text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="legal-page">
+    <a href="{% url 'login' %}" class="legal-back"><i class="fa-solid fa-arrow-left"></i> 返回登录</a>
+    <div class="legal-header">
+        <h1>用户协议</h1>
+        <div class="legal-meta">最后更新日期：2026年07月01日</div>
+    </div>
+
+    <div class="legal-section">
+        <h2>一、特别提示</h2>
+        <p>欢迎使用闪电制版 / 制版家（以下简称"本平台"）。本平台由上海镁印科技有限公司（以下简称"我们"）运营。您在使用本平台服务之前，请仔细阅读本协议。一旦您注册、登录或使用本平台服务，即视为您已充分阅读、理解并同意接受本协议全部条款的约束。</p>
+        <p>如您不同意本协议任何条款，请立即停止注册或使用本平台服务。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>二、账户注册与使用</h2>
+        <ol>
+            <li>您须使用真实、有效的手机号码进行注册，并妥善保管账户密码及短信验证码。</li>
+            <li>您应对账户下的所有行为承担法律责任，包括但不限于下单、上传文件、确认收货、发起投诉等。</li>
+            <li>一个手机号仅可注册一个账户。如发现账户被盗用或存在异常，请立即联系客服处理。</li>
+            <li>商家入驻需提交真实企业资料，经平台审核通过后方可开展经营活动。</li>
+            <li>平台有权对虚假注册、冒用他人信息、违法违规使用账户的行为采取限制、冻结或注销措施。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>三、下单与支付</h2>
+        <ol>
+            <li>客户下单时应按页面提示准确选择产品规格、数量、材质、厚度、缩放比例等参数，并上传符合要求的 PDF 文件。</li>
+            <li>本平台当前采用"信用额度 + 月度对账"模式。订单金额计入客户月度对账单，客户应在约定的对账周期内完成付款。</li>
+            <li>如需在线支付功能，以平台后续公告及对应支付协议为准。</li>
+            <li>订单生成后，客户可在商家确认生产前申请取消；一旦进入生产环节，取消或变更可能产生相应费用。</li>
+            <li>商家应根据实际生产能力接单，不得恶意拒绝履行已确认的订单。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>四、文件上传与知识产权</h2>
+        <ol>
+            <li>您上传的 PDF 文件、图片及其他资料（以下简称"上传内容"）应合法、真实、完整，不得侵犯任何第三方的知识产权或其他合法权益。</li>
+            <li>您应确保上传内容不含有违反国家法律法规、公序良俗或平台规则的信息。</li>
+            <li>您授权平台及承接订单的商家为实现订单生产、发货、售后之目的使用、复制、存储、处理您的上传内容。</li>
+            <li>平台不对上传内容的合法性、准确性、完整性承担责任，由上传方自行承担全部责任。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>五、生产、发货与验收</h2>
+        <ol>
+            <li>商家应在约定时效内完成生产并安排发货。受材料、工艺、订单量等因素影响，实际交货周期以订单详情页及双方沟通为准。</li>
+            <li>平台提供运费估算及物流查询服务，实际运费由商家与客户协商确定。</li>
+            <li>客户收到货物后应及时验收。如发现质量问题，应在签收后 7 个自然日内通过平台提交投诉或联系商家处理。</li>
+            <li>超过验收期限未提出异议的，视为验收合格。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>六、售后服务与投诉</h2>
+        <ol>
+            <li>客户可通过订单详情页发起投诉，并上传相关凭证。</li>
+            <li>商家应在合理期限内处理投诉；如双方无法达成一致，平台将根据上传凭证、订单记录等进行协调。</li>
+            <li>因客户提供错误参数、文件问题导致的重做、返工，相关费用由客户承担。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>七、责任限制</h2>
+        <ol>
+            <li>平台尽力保障服务稳定，但不保证服务绝对无中断、无错误。因网络、设备、第三方服务、不可抗力等原因导致的服务异常，平台不承担责任。</li>
+            <li>平台作为信息发布和交易撮合平台，不对商家与客户之间的交易行为承担担保责任，但将依据本协议及平台规则对违规行为进行处理。</li>
+            <li>在任何情况下，平台对您承担的赔偿责任不超过您就该争议订单实际支付的金额。</li>
+        </ol>
+    </div>
+
+    <div class="legal-section">
+        <h2>八、协议修改</h2>
+        <p>平台有权根据法律法规变化及业务发展需要，适时修订本协议。修订后的协议将在本平台显著位置公布，公布后即生效。如您继续使用本平台服务，视为同意修订后的协议。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>九、争议解决</h2>
+        <p>本协议的签订、履行、解释及争议解决均适用中华人民共和国法律。因本协议引起的或与本协议有关的任何争议，双方应友好协商解决；协商不成的，任何一方均可向平台运营方所在地有管辖权的人民法院提起诉讼。</p>
+    </div>
+
+    <div class="legal-section">
+        <h2>十、联系我们</h2>
+        <p>如您对本协议有任何疑问，请联系：</p>
+        <ul>
+            <li>客服电话：暂无</li>
+            <li>客服微信：暂无</li>
+            <li>电子邮箱：sales@meiyintech.com</li>
+            <li>公司地址：暂无</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

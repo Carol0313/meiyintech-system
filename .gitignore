@@ -1,0 +1,86 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.kimi/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+*.pot
+
+# Media / Static uploads
+media/order_files/
+media/previews/
+media/avatars/
+media/plate_layouts/
+media/production_photos/
+media/customer_previews/
+media/plate_previews/
+staticfiles/
+
+# Environment variables & secrets
+.env
+*.env
+
+# Excel temp files
+~$*.xlsx
+~$*.xls
+~$*.docx
+~$*.doc
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.bak
+*.backup
+*_备份_*.xlsx
+*.patch
+
+# Temp scripts
+generate_progress_excel.py
+scripts/build_system_evaluation.py
+scripts/build_meiying_audit_report.py
+
+# Sensitive business data
+投诉*.xlsx
+
+# Test generated files
+media/test_effects/
+media/test_red_box.pdf
+test_red_box.pdf
+demo.mp4

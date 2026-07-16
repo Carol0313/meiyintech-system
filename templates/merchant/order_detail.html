@@ -1,0 +1,1057 @@
+{% extends 'base.html' %}
+{% load common_extras %}
+{% block title %}订单详情 {{ order.sn }}{% endblock %}
+{% block page_title %}订单详情 {{ order.sn }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-md-9">
+        <!-- 物流轨迹 -->
+        {% if order.tracking_number %}
+        <div class="card mb-3" id="trackingCard">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-truck-fast"></i> 物流信息（快递100）</span>
+                <div class="d-flex align-items-center gap-2">
+                    {% if tracking_data %}
+                    <span class="badge {% if tracking_data.is_signed %}bg-success{% else %}bg-primary{% endif %}" id="trackingStatusBadge">
+                        {{ tracking_data.state_label }}
+                    </span>
+                    {% endif %}
+                    <button class="btn btn-sm btn-outline-secondary" onclick="refreshMerchantTracking()" id="refreshTrackingBtn" title="刷新物流">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div class="small text-muted">
+                        {% if tracking_data %}{{ tracking_data.company|default:order.tracking_company }} | {% elif order.tracking_company %}{{ order.tracking_company }} | {% endif %}
+                        单号：<span id="trackingNumber">{{ order.tracking_number }}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="loadMerchantTracking(false)" id="loadTrackingBtn">
+                        <i class="fa-solid fa-location-dot"></i> 查看快递位置
+                    </button>
+                </div>
+                {% if tracking_data %}
+                <div class="tracking-timeline" id="trackingTimeline">
+                    {% for t in tracking_data.tracks %}
+                    <div class="tracking-item {% if forloop.first %}latest{% endif %}">
+                        <div class="tracking-time">{{ t.time }}</div>
+                        <div class="tracking-context">{{ t.context }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-muted small mb-2" id="trackingPlaceholder">
+                    {% if tracking_query_error %}
+                    暂未查到物流轨迹：{{ tracking_query_error }}。请点击「查看快递位置」重试。
+                    {% else %}
+                    点击「查看快递位置」通过快递100查询最新物流节点。
+                    {% endif %}
+                </div>
+                <div class="tracking-timeline" id="trackingTimeline" style="display:none;"></div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 文件预览：找到第一个有文件的 item -->
+        {% with item=order.first_item_with_file %}
+        {% if item %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-file"></i> 文件预览</span>
+                {% if source_file_count > 1 %}
+                <a href="{% url 'download_order_files' order.id %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-file-zipper"></i> 下载全部源文件（{{ source_file_count }}个）
+                </a>
+                {% else %}
+                <a href="{% url 'download_order_file' order.id item.id %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-download"></i> 下载源文件
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if item.file.name|lower|slice:"-4:" == '.pdf' %}
+                <div class="text-center py-3">
+                    <!-- PDF 预览图 -->
+                    {% if item.preview_image %}
+                    <img src="{{ item.preview_image.url }}" class="img-fluid rounded border mb-2" style="max-height:200px;" alt="PDF预览">
+                    {% else %}
+                    <i class="fa-solid fa-file-pdf" style="font-size:48px; color:var(--primary);"></i>
+                    <div class="mt-2 text-muted small">PDF 文件</div>
+                    {% endif %}
+                    <div class="mt-2">
+                        {% if source_file_count > 1 %}
+                        <a href="{% url 'download_order_files' order.id %}" class="btn btn-sm btn-primary">
+                            <i class="fa-solid fa-file-zipper"></i> 下载全部源文件（{{ source_file_count }}个）
+                        </a>
+                        {% else %}
+                        <a href="{% url 'download_order_file' order.id item.id %}" class="btn btn-sm btn-primary">
+                            <i class="fa-solid fa-download"></i> 下载源文件
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="text-center py-3">
+                    <i class="fa-solid fa-file-image" style="font-size:48px; color:var(--primary);"></i>
+                    <div class="mt-2 text-muted small">{{ item.file.name|cut:"order_files/" }}</div>
+                    <div class="mt-1 text-muted small">AI文件请在设计软件中打开预览</div>
+                    {% if source_file_count > 1 %}
+                    <a href="{% url 'download_order_files' order.id %}" class="btn btn-sm btn-primary mt-2">
+                        <i class="fa-solid fa-file-zipper"></i> 下载全部源文件（{{ source_file_count }}个）
+                    </a>
+                    {% else %}
+                    <a href="{% url 'download_order_file' order.id item.id %}" class="btn btn-sm btn-primary mt-2">
+                        <i class="fa-solid fa-download"></i> 下载源文件
+                    </a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% if order.status == 'pending_payment' %}
+        <div class="card mb-3 border-warning">
+            <div class="card-header bg-warning bg-opacity-10">
+                <i class="fa-solid fa-wallet text-warning"></i> 待支付 · 额度放行
+            </div>
+            <div class="card-body small">
+                <p class="mb-2">客户下单时信用额度不足，订单停留在「待支付」。若已通过对账单/单笔<strong>确认收款</strong>释放额度，可在此重新扣款，订单将进入「已支付」并可在「待上传制版 / 待拼版」继续处理。</p>
+                {% if customer_billing %}
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <span class="text-muted">信用额度</span>
+                        <div class="fw-semibold">¥{{ customer_billing.credit_limit }}</div>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="text-muted">已用额度</span>
+                        <div class="fw-semibold">¥{{ customer_billing.credit_used }}</div>
+                    </div>
+                    <div class="col-md-4">
+                        <span class="text-muted">剩余额度</span>
+                        <div class="fw-semibold {% if customer_billing.credit_remaining >= order.total_amount %}text-success{% else %}text-danger{% endif %}">
+                            ¥{{ customer_billing.credit_remaining }}
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-2">本单金额：<strong>¥{{ order.total_amount }}</strong></div>
+                {% endif %}
+                {% if can_finance_manage %}
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}" onsubmit="return confirm('确认对该订单重新扣款并进入生产流程吗？');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="retry_credit_payment">
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="fa-solid fa-unlock"></i> 重新扣款并进入生产
+                    </button>
+                </form>
+                {% else %}
+                <p class="text-muted mb-0">请联系财务人员执行「重新扣款并进入生产」。</p>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    订单信息
+                    {% if order.order_type == 'remake' %}
+                    <span class="badge bg-warning text-dark ms-2">补版单</span>
+                    {% endif %}
+                </span>
+                <span class="badge badge-status status-{{ order.status }}">{{ order.get_status_display }}</span>
+                {% if order.status == 'paid' or order.status == 'received' or order.status == 'shipped' or order.status == 'in_production' %}
+                    {% if not order.is_settled %}
+                        {% if not order.statement or order.statement.status == 'settled' %}
+                        <form method="post" class="d-inline" onsubmit="return confirm('确认已收到客户付款？此操作将释放该订单占用的信用额度。')">
+                            {% csrf_token %}<input type="hidden" name="action" value="confirm_payment">
+                            <button type="submit" class="btn btn-success btn-sm">
+                                <i class="fa-solid fa-coins"></i> 确认收款
+                            </button>
+                        </form>
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <!-- 【新增】时效追踪面板 -->
+                {% if order.file_uploaded_at or order.factory_notified_at %}
+                <div class="alert alert-light border mb-3" style="background:#f8fafc;">
+                    <div class="fw-bold mb-2"><i class="fa-solid fa-stopwatch"></i> 时效追踪</div>
+                    <div class="row small">
+                        {% if order.file_uploaded_at %}
+                        <div class="col-md-6">
+                            <span class="text-muted">客服处理：</span>
+                            {% if order.customer_service_processed_at %}
+                                <span class="text-success"><i class="fa-solid fa-check"></i> 已处理（{{ order.file_uploaded_at|timesince:order.customer_service_processed_at }}）</span>
+                            {% else %}
+                                {% if cs_elapsed is not None %}
+                                <span class="{% if cs_elapsed > 30 %}text-danger{% elif cs_elapsed > 15 %}text-warning{% else %}text-success{% endif %}">
+                                    <i class="fa-solid fa-clock"></i> 
+                                    {% if cs_elapsed > 30 %}已超{{ cs_overdue }}分钟
+                                    {% elif cs_elapsed > 15 %}剩{{ cs_remaining }}分钟
+                                    {% else %}正常{% endif %}
+                                </span>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        {% if order.factory_notified_at %}
+                        <div class="col-md-6">
+                            <span class="text-muted">工厂下载：</span>
+                            {% if order.factory_downloaded_at %}
+                                <span class="text-success"><i class="fa-solid fa-check"></i> 已下载（{{ order.factory_notified_at|timesince:order.factory_downloaded_at }}）</span>
+                            {% else %}
+                                {% if fd_elapsed is not None %}
+                                <span class="{% if fd_elapsed > 30 %}text-danger{% elif fd_elapsed > 15 %}text-warning{% else %}text-success{% endif %}">
+                                    <i class="fa-solid fa-clock"></i> 
+                                    {% if fd_elapsed > 30 %}已超{{ fd_overdue }}分钟
+                                    {% elif fd_elapsed > 15 %}剩{{ fd_remaining }}分钟
+                                    {% else %}正常{% endif %}
+                                </span>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="row mb-3">
+                    <div class="col-md-6"><strong>客户：</strong>{{ order.customer.phone }}</div>
+                    <div class="col-md-6"><strong>创建时间：</strong>{{ order.created_at|date:"Y-m-d H:i" }}</div>
+                    <div class="col-md-6"><strong>加急：</strong>{% if order.urgent %}是 (+10%){% else %}否{% endif %}</div>
+                    <div class="col-md-6"><strong>配送：</strong>{{ order.get_delivery_type_display|default:"-" }}</div>
+                    {% if order.get_customer_category_display_label %}
+                    <div class="col-md-6"><strong>客户性质：</strong>{{ order.get_customer_category_display_label }}</div>
+                    {% endif %}
+                    {% if order.get_ship_deadline_display %}
+                    <div class="col-md-6"><strong>寄送时间：</strong>{{ order.get_ship_deadline_display }}</div>
+                    {% endif %}
+                    {% if order.factory %}
+                    <div class="col-md-6"><strong>做版工厂：</strong>{{ order.factory.name }}</div>
+                    {% endif %}
+                    {% if order.order_type == 'remake' %}
+                    <div class="col-md-6"><strong>原订单：</strong><a href="{% url 'merchant_order_detail' order.original_order.id %}">{{ order.original_order.sn }}</a></div>
+                    <div class="col-md-6"><strong>补版原因：</strong>{{ order.remake_reason }}</div>
+                    <div class="col-md-6"><strong>发起人：</strong>{{ order.remake_initiator.username|default:order.remake_initiator.phone }}</div>
+                    {% endif %}
+                </div>
+
+                {% if has_file_issues %}
+                <div class="alert alert-warning d-flex align-items-center mb-3">
+                    <i class="fa-solid fa-triangle-exclamation fs-4 me-3"></i>
+                    <div>
+                        <div class="fw-bold">文件需处理</div>
+                        <div class="small">该订单包含的PDF/AI文件预检未通过（单黑检测或线条粗细不符合标准），请设计师处理后重新上传。</div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% include 'partials/order_product_details.html' with show_file_download=True show_item_count=True %}
+            </div>
+        </div>
+
+        <!-- 投诉信息 -->
+        {% if order.complaints.exists %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-triangle-exclamation"></i> 客户投诉</span>
+                <span class="badge 
+                    {% if order.complaints.first.status == 'pending' %}bg-warning text-dark
+                    {% elif order.complaints.first.status == 'processing' %}bg-primary
+                    {% elif order.complaints.first.status == 'resolved' %}bg-success
+                    {% else %}bg-secondary{% endif %}">
+                    {{ order.complaints.first.get_status_display }}
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="row mb-2">
+                    <div class="col-md-6">
+                        <span class="small text-muted">投诉类型：</span>
+                        <span>{{ order.complaints.first.get_complaint_type_display|default:"质量问题" }}</span>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="small text-muted">提交时间：</span>
+                        <span>{{ order.complaints.first.created_at|date:"Y-m-d H:i" }}</span>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <span class="small text-muted">投诉描述：</span>
+                    <div class="p-2 bg-light rounded small">{{ order.complaints.first.description|linebreaks }}</div>
+                </div>
+                {% if order.complaints.first.merchant_remark %}
+                <div class="mb-2">
+                    <span class="small text-muted">处理备注：</span>
+                    <div class="p-2 bg-light rounded small">{{ order.complaints.first.merchant_remark|linebreaks }}</div>
+                </div>
+                {% endif %}
+                <a href="{% url 'merchant_complaint_detail' order.complaints.first.id %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-arrow-right"></i> 查看投诉详情
+                </a>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- PDF预检报告 -->
+        {% if preflight_reports %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-clipboard-check"></i> PDF预检报告</span>
+                <span class="badge bg-primary">{{ preflight_reports|length }}</span>
+            </div>
+            <div class="card-body">
+                {% for pr in preflight_reports %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-medium small">{{ pr.item_label }}</span>
+                        {% if pr.pass %}
+                        <span class="badge bg-success">通过</span>
+                        {% else %}
+                        <span class="badge bg-danger">需处理</span>
+                        {% endif %}
+                    </div>
+                    {{ pr.report_html|safe }}
+                    {% if not pr.pass %}
+                    <form method="post" action="{% url 'merchant_order_detail' order.id %}" enctype="multipart/form-data" class="mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="reupload_file">
+                        <input type="hidden" name="item_id" value="{{ pr.item_id }}">
+                        <div class="input-group input-group-sm">
+                            <input type="file" name="pdf_file" class="form-control" accept=".pdf,.ai" required>
+                            <button type="submit" class="btn btn-outline-primary">重新上传处理后的文件</button>
+                        </div>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <!-- 沟通记录移至右侧订单留言区域 -->
+        <!-- 生产照片 -->
+        {% if order.production_photos.all %}
+        <div class="card mb-3">
+            <div class="card-header">生产/质检照片</div>
+            <div class="card-body d-flex gap-2">
+                {% for p in order.production_photos.all %}
+                <div class="border rounded p-1 text-center">
+                    <img src="{{ p.image.url }}" style="max-height:120px;" class="img-fluid">
+                    <div class="small text-muted">{{ p.get_photo_type_display }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <!-- 源文件详情 -->
+        {% with item=order.first_item_with_file %}
+        {% if item %}
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-file-lines"></i> 源文件详情</div>
+            <div class="card-body small">
+                <div class="mb-2"><strong>文件名：</strong>{{ item.original_file_name|default:item.file.name|cut:"order_files/" }}</div>
+                <div class="mb-2"><strong>文件类型：</strong>{% if item.is_image_file %}图片{% else %}PDF/AI{% endif %}</div>
+                <div class="mb-2"><strong>文件处理：</strong>{% if item.file_processed %}<span class="text-success">已处理</span>{% else %}<span class="text-warning">待处理</span>{% endif %}</div>
+                <div class="mb-2"><strong>标准检查：</strong>{% if item.file_standard_checked %}<span class="text-success">通过</span>{% else %}<span class="text-muted">未检查</span>{% endif %}</div>
+                {% if item.red_box_data %}
+                <div class="mt-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <strong><i class="fa-solid fa-vector-square"></i> 红框识别数据</strong>
+                        <span class="badge bg-light text-muted border">与产品明细联动</span>
+                    </div>
+                    <div id="redBoxDisplay-{{ item.id }}">
+                        {% include 'partials/order_red_box_table.html' %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- 拍照对比 -->
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-camera"></i> 拍照对比（成品 vs 源文件）</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-6 text-center border-end">
+                        <div class="text-muted small mb-2">源文件预览</div>
+                        {% with item=order.first_item_with_file %}
+                        {% if item %}
+                            {% if item.preview_image %}
+                            <img src="{{ item.preview_image.url }}" style="max-height:150px;" class="img-fluid rounded border">
+                            {% else %}
+                            <p class="small"><a href="{% url 'download_order_file' order.id item.id %}">查看PDF</a></p>
+                            {% endif %}
+                        {% else %}<span class="text-muted">无源文件</span>{% endif %}
+                        {% endwith %}
+                    </div>
+                    <div class="col-6 text-center">
+                        <div class="text-muted small mb-2">成品照片</div>
+                        {% with photo=order.production_photos.first %}
+                        {% if photo %}<img src="{{ photo.image.url }}" style="max-height:150px;" class="img-fluid rounded border">{% else %}<span class="text-muted">尚未上传</span>{% endif %}
+                        {% endwith %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <!-- 拼版信息 -->
+        {% if order.plate_batch_items.all %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-border-all"></i> 拼版信息</span>
+                <span class="badge bg-info">已拼版</span>
+            </div>
+            <div class="card-body small">
+                {% with pb=order.plate_batch_items.first.plate_batch %}
+                <div class="mb-2">
+                    <strong>批次：</strong><a href="{% url 'plate_batch_detail' pb.id %}">{{ pb.id.hex|slice:":8" }}</a>
+                </div>
+                <div class="mb-2">
+                    <strong>板材：</strong>{{ pb.plate_spec_name }} ({{ pb.plate_width }}×{{ pb.plate_height }}mm)
+                </div>
+                <div class="mb-2">
+                    <strong>利用率：</strong><span style="color:var(--green);font-weight:600;">{{ pb.usage_rate|floatformat:1 }}%</span>
+                </div>
+                <div class="mb-2">
+                    <strong>状态：</strong><span class="badge
+                        {% if pb.status == 'auto_generated' %}bg-primary
+                        {% elif pb.status == 'confirmed' %}bg-success
+                        {% elif pb.status == 'in_production' %}bg-warning text-dark
+                        {% elif pb.status == 'rejected' %}bg-danger
+                        {% else %}bg-secondary{% endif %}">{{ pb.get_status_display }}</span>
+                </div>
+                {% if pb.layout_image %}
+                <a href="{% url 'plate_batch_detail' pb.id %}">
+                    <img src="{{ pb.layout_image.url }}" class="img-fluid rounded border" style="max-height:120px;object-fit:cover;width:100%;">
+                </a>
+                {% endif %}
+                {% endwith %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 安排生产（拼版已确认、尚未进入生产） -->
+        {% if can_order_production and order.plate_status == 'confirmed' and order.status != 'in_production' %}
+        <div class="card mb-3 border-success">
+            <div class="card-header bg-success bg-opacity-10">
+                <i class="fa-solid fa-industry text-success"></i> 安排生产
+            </div>
+            <div class="card-body small">
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="arrange_production">
+                    <div class="mb-2">
+                        <label class="form-label fw-bold">做版工厂 <span class="text-danger">*</span></label>
+                        <select name="factory_id" class="form-select form-select-sm" required>
+                            <option value="">— 请选择工厂 —</option>
+                            {% for f in factories %}
+                            <option value="{{ f.id }}" {% if order.factory_id == f.id %}selected{% endif %}>{{ f.name }}{% if f.code %}（{{ f.get_code_display }}）{% endif %}</option>
+                            {% empty %}
+                            <option value="" disabled>暂无可用工厂，请联系管理员配置</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold">生产周期（小时） <span class="text-danger">*</span></label>
+                        <input type="number" name="production_cycle" class="form-control form-control-sm" value="{{ order.production_cycle|default:24 }}" min="1" required>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-sm w-100">
+                        <i class="fa-solid fa-paper-plane"></i> 确认安排生产
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 对账信息卡片 -->
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa-solid fa-receipt"></i> 对账信息</div>
+            <div class="card-body small">
+                {% if order.is_settled %}
+                    <div class="d-flex align-items-center mb-2">
+                        <span class="badge bg-success me-2">已结清</span>
+                        <span class="text-muted">额度已释放</span>
+                    </div>
+                    {% if order.statement %}
+                    <div class="mb-1"><strong>对账单号：</strong><a href="{% url 'statement_detail' order.statement.id %}">{{ order.statement.sn }}</a></div>
+                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
+                    <div class="mb-1"><strong>结清时间：</strong>{{ order.statement.settled_at|date:"Y-m-d H:i"|default:"-" }}</div>
+                    {% endif %}
+                {% elif order.statement %}
+                    <div class="d-flex align-items-center mb-2">
+                        {% if order.statement.status == 'pending' %}
+                            <span class="badge bg-warning text-dark me-2">待确认</span>
+                        {% elif order.statement.status == 'confirmed' %}
+                            <span class="badge bg-info me-2">已确认</span>
+                        {% elif order.statement.status == 'paid' %}
+                            <span class="badge bg-primary me-2">已付款</span>
+                        {% endif %}
+                        <span class="text-muted">{{ order.statement.get_status_display }}</span>
+                    </div>
+                    <div class="mb-1"><strong>对账单号：</strong><a href="{% url 'statement_detail' order.statement.id %}">{{ order.statement.sn }}</a></div>
+                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
+                    <div class="mb-1"><strong>账单周期：</strong>{{ order.statement.period_start|date:"m.d" }} ~ {{ order.statement.period_end|date:"m.d" }}</div>
+                    <div class="mt-2">
+                        <a href="{% url 'statement_export' order.statement.id %}" class="btn btn-sm btn-outline-primary w-100">
+                            <i class="fa-solid fa-file-excel"></i> 导出对账单
+                        </a>
+                    </div>
+                {% elif order.status == 'received' %}
+                    <div class="d-flex align-items-center mb-2">
+                        <span class="badge bg-secondary me-2">未对账</span>
+                        <span class="text-muted">该订单尚未纳入对账单</span>
+                    </div>
+                    <div class="text-muted small mb-2">在订单列表中勾选该订单，可批量生成对账单</div>
+                {% else %}
+                    <div class="text-muted">订单未完成，暂不可对账</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 订单留言 -->
+        {% if can_order_message or order.communications.all %}
+        <div class="card mb-3 border-primary">
+            <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-comments text-primary"></i> 订单留言</span>
+                <span class="badge bg-light text-primary">{{ order.communications.count|default:0 }} 条</span>
+            </div>
+            <div class="card-body small">
+                <div class="order-message-list mb-3" style="max-height: 260px; overflow-y: auto;">
+                    {% for comm in order.communications.all %}
+                    <div class="mb-2 pb-2 border-bottom">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-medium">
+                                {% if comm.sender == order.customer %}客户{% else %}商家{% endif %}
+                                · {{ comm.sender.username|default:comm.sender.phone }}
+                            </span>
+                            <span class="text-muted">{{ comm.created_at|date:"m-d H:i" }}</span>
+                        </div>
+                        <div class="text-break">{{ comm.content|linebreaksbr }}</div>
+                    </div>
+                    {% empty %}
+                    <div class="text-muted py-2">暂无留言</div>
+                    {% endfor %}
+                </div>
+
+                {% if can_order_message %}
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="communicate">
+                    <label class="form-label small fw-bold">给客户留言</label>
+                    <textarea name="content" class="form-control form-control-sm mb-2" rows="3" required placeholder="例如：已按电话沟通调整深度，请客户确认。"></textarea>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="fa-solid fa-paper-plane"></i> 发送留言
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 客服改单（需 order_edit 权限） -->
+        {% if can_order_edit and edit_policy.can_edit_any %}
+        <div class="card mb-3 border-warning">
+            <div class="card-header bg-warning bg-opacity-10">
+                <i class="fa-solid fa-pen-to-square text-warning"></i> 客服改单
+            </div>
+            <div class="card-body small">
+                <p class="text-muted mb-3">{{ edit_policy.stage_label }}</p>
+
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_order_info">
+
+                    {% if edit_policy.can_edit_order_notes %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">订单特殊要求</label>
+                        <textarea name="special_requests" class="form-control form-control-sm" rows="2">{{ order.special_requests }}</textarea>
+                    </div>
+                    {% endif %}
+
+                    {% if edit_policy.can_edit_delivery %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">配送方式</label>
+                        <select name="delivery_type" class="form-select form-select-sm">
+                            <option value="express" {% if order.delivery_type == 'express' %}selected{% endif %}>快递</option>
+                            <option value="flash" {% if order.delivery_type == 'flash' %}selected{% endif %}>跑腿</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">收货地址</label>
+                        <select name="delivery_address_id" class="form-select form-select-sm">
+                            {% for addr in customer_addresses %}
+                            <option value="{{ addr.id }}" {% if order.delivery_address_id == addr.id %}selected{% endif %}>
+                                {{ addr.contact_name }} {{ addr.phone }} — {{ addr.province }}{{ addr.city }}{{ addr.detail|truncatechars:30 }}
+                            </option>
+                            {% empty %}
+                            <option value="">客户暂无地址</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+
+                    {% if edit_policy.can_edit_urgent %}
+                    <div class="mb-2 form-check">
+                        <input type="checkbox" class="form-check-input" name="urgent" id="editUrgent" {% if order.urgent %}checked{% endif %}>
+                        <label class="form-check-label small" for="editUrgent">加急（+10%）</label>
+                    </div>
+                    {% endif %}
+
+                    {% for item in order.items.all %}
+                    {% if edit_policy.can_edit_item_notes or edit_policy.can_edit_depth %}
+                    <div class="border rounded p-2 mb-2 bg-light">
+                        <div class="fw-medium small mb-1">{{ item.get_product_name_display }} · {{ item.get_material_display }} {{ item.thickness }}mm</div>
+                        {% if edit_policy.can_edit_item_notes %}
+                        <div class="mb-1">
+                            <label class="form-label small mb-0">规格备注</label>
+                            <textarea name="item_special_{{ item.id }}" class="form-control form-control-sm" rows="1">{{ item.special_requests }}</textarea>
+                        </div>
+                        {% endif %}
+                        {% if edit_policy.can_edit_depth %}
+                        <div>
+                            <label class="form-label small mb-0">深度要求</label>
+                            <input type="text" name="item_depth_{{ item.id }}" class="form-control form-control-sm" value="{{ item.depth }}">
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">给客户的改单说明</label>
+                        <textarea name="customer_message" class="form-control form-control-sm" rows="2" placeholder="可写明修改原因或需要客户确认的事项"></textarea>
+                        <div class="form-text small">保存后会同步到订单留言；不填写也会自动记录已修改字段。</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-warning btn-sm w-100">
+                        <i class="fa-solid fa-check"></i> 保存修改
+                    </button>
+                </form>
+
+                {% if edit_policy.can_cancel %}
+                <hr class="my-3">
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}" onsubmit="return confirm('确定取消该订单吗？如已扣额度将自动退回。');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="merchant_cancel">
+                    <label class="form-label small fw-bold text-danger">取消订单</label>
+                    <textarea name="cancel_reason" class="form-control form-control-sm mb-2" rows="2" required placeholder="请填写取消原因（客户可见于状态记录）"></textarea>
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">确认取消订单</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 发货操作卡片（生产中状态显示，逻辑与生产看板一致） -->
+        {% if order.status == 'in_production' %}
+        <div class="card mb-3 border-primary">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-truck-fast"></i> 发货操作</span>
+                <span class="badge bg-light text-primary">{{ order.get_status_display }}</span>
+            </div>
+            <div class="card-body">
+                {% if not order.production_completed_at %}
+                <div class="alert alert-info py-2 small mb-3">
+                    <i class="fa-solid fa-circle-info"></i> 建议先在<a href="{% url 'factory_production_board' %}">生产看板</a>点击「完成生产」后再发货；此处也可直接发货。
+                </div>
+                {% endif %}
+                <form method="post" action="{% url 'merchant_order_detail' order.id %}" enctype="multipart/form-data" class="ship-form" onsubmit="return validateShipForm(this)">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="ship">
+
+                    <div class="ship-mode-tabs mb-3">
+                        <label>
+                            <input type="radio" name="ship_mode" value="normal" onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-box"></i> 常规快递</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="ship_mode" value="private" checked onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-qrcode"></i> 顺丰扫码填地址</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="ship_mode" value="self" onchange="switchShipMode(this)">
+                            <span><i class="fa-solid fa-person-walking"></i> 自行派送</span>
+                        </label>
+                    </div>
+
+                    <div class="ship-fields ship-fields-normal">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">快递单号 <span class="text-danger">*</span></label>
+                                <input type="text" name="tracking_number" class="form-control form-control-sm" placeholder="输入快递单号" disabled>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">快递公司</label>
+                                <select name="tracking_company" class="form-select form-select-sm" disabled>
+                                    <option value="顺丰速运" selected>顺丰速运</option>
+                                    <option value="中通快递">中通快递</option>
+                                    <option value="圆通速递">圆通速递</option>
+                                    <option value="韵达快递">韵达快递</option>
+                                    <option value="申通快递">申通快递</option>
+                                    <option value="EMS">EMS</option>
+                                    <option value="京东物流">京东物流</option>
+                                    <option value="德邦快递">德邦快递</option>
+                                </select>
+                            </div>
+                        </div>
+                        {% if order.delivery_address %}
+                        <div class="mt-2 small text-muted">
+                            <i class="fa-solid fa-location-dot"></i>
+                            {{ order.delivery_address.contact_name }} {{ order.delivery_address.phone }}
+                            {{ order.delivery_address.province }}{{ order.delivery_address.city }}{{ order.delivery_address.district }}{{ order.delivery_address.detail }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="ship-fields ship-fields-private active">
+                        <div class="alert alert-warning py-2 small mb-2">
+                            <i class="fa-solid fa-circle-info"></i>
+                            上传顺丰预打印单照片，系统将自动识别单号；客户扫码后自行填写收货地址
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted">快递单照片（含条码/二维码） <span class="text-danger">*</span></label>
+                            <input type="file" name="express_label_image" class="form-control form-control-sm express-label-input" accept="image/*" onchange="scanExpressLabel(this)">
+                            <div class="form-text">拍照上传贴好的顺丰面单，单号可自动识别</div>
+                            <div class="express-scan-status form-text mt-1" style="display:none;"></div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted">顺丰预打印单号 <span class="text-danger">*</span></label>
+                            <input type="text" name="tracking_number" class="form-control form-control-sm express-tracking-input" placeholder="上传照片后自动填入，也可手动修改">
+                        </div>
+                        <input type="hidden" name="tracking_company" value="顺丰速运" class="private-company-field">
+                    </div>
+
+                    <div class="ship-fields ship-fields-self">
+                        <div class="alert alert-secondary py-2 small mb-2">
+                            <i class="fa-solid fa-info-circle"></i> 自行派送无需填单号，可上传送达照片（可选）
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted">送达照片（可选）</label>
+                            <input type="file" name="photo" class="form-control form-control-sm" accept="image/*" disabled>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 mt-2">
+                        <i class="fa-solid fa-paper-plane"></i> 确认发货
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-header">状态流转</div>
+            <div class="card-body small">
+                {% for log in order.status_logs.all %}
+                <div class="mb-2"><span class="text-muted">{{ log.created_at|date:"m-d H:i" }}</span><br>{{ log.get_from_status_display|default:"-" }} → {{ log.get_to_status_display }}</div>
+                {% empty %}<div class="text-muted">暂无记录</div>{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* 物流时间线 */
+.tracking-timeline {
+    position: relative;
+    padding-left: 16px;
+    border-left: 2px solid #e0e0e0;
+}
+.tracking-item {
+    position: relative;
+    padding-bottom: 14px;
+    padding-left: 16px;
+}
+.tracking-item::before {
+    content: '';
+    position: absolute;
+    left: -21px;
+    top: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ccc;
+    border: 2px solid #fff;
+}
+.tracking-item.latest::before {
+    background: var(--primary);
+    box-shadow: 0 0 0 3px rgba(25,118,210,0.2);
+}
+.tracking-item.latest .tracking-context {
+    color: var(--primary);
+    font-weight: 500;
+}
+.tracking-time {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+}
+.tracking-context {
+    font-size: 13px;
+    color: var(--text-main);
+    line-height: 1.4;
+}
+/* 发货表单（与生产看板一致） */
+.ship-mode-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.ship-mode-tabs label {
+    flex: 1;
+    min-width: 100px;
+    font-size: 12px;
+    padding: 8px 6px;
+    text-align: center;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    margin: 0;
+}
+.ship-mode-tabs input { display: none; }
+.ship-mode-tabs label:has(input:checked) {
+    border-color: var(--primary);
+    background: var(--primary-light, #eff6ff);
+    color: var(--primary);
+    font-weight: 600;
+}
+.ship-fields { display: none; }
+.ship-fields.active { display: block; }
+</style>
+
+<script>
+function renderMerchantTrackingTimeline(tracks) {
+    const timeline = document.getElementById('trackingTimeline');
+    const placeholder = document.getElementById('trackingPlaceholder');
+    if (!timeline) return;
+    timeline.innerHTML = '';
+    (tracks || []).forEach(function(t, idx) {
+        const item = document.createElement('div');
+        item.className = 'tracking-item' + (idx === 0 ? ' latest' : '');
+        item.innerHTML = '<div class="tracking-time">' + (t.time || '') + '</div>'
+            + '<div class="tracking-context">' + (t.context || '') + '</div>';
+        timeline.appendChild(item);
+    });
+    timeline.style.display = tracks && tracks.length ? '' : 'none';
+    if (placeholder) placeholder.style.display = tracks && tracks.length ? 'none' : '';
+}
+
+function updateMerchantTrackingBadge(data) {
+    const badge = document.getElementById('trackingStatusBadge');
+    if (!badge || !data) return;
+    badge.textContent = data.state_label || '运输中';
+    badge.className = 'badge ' + (data.is_signed ? 'bg-success' : 'bg-primary');
+    badge.style.display = '';
+}
+
+function loadMerchantTracking(forceRefresh) {
+    const btn = document.getElementById('loadTrackingBtn');
+    const refreshBtn = document.getElementById('refreshTrackingBtn');
+    if (btn) btn.disabled = true;
+    if (refreshBtn) refreshBtn.disabled = true;
+
+    fetch('{% url "merchant_api_tracking_query" order.id %}', {
+        method: forceRefresh ? 'POST' : 'GET',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.success && data.data) {
+            renderMerchantTrackingTimeline(data.data.tracks);
+            updateMerchantTrackingBadge(data.data);
+        } else {
+            alert(data.message || '查询失败，请稍后再试');
+        }
+    })
+    .catch(function(err) { alert('网络错误：' + err); })
+    .finally(function() {
+        if (btn) btn.disabled = false;
+        if (refreshBtn) refreshBtn.disabled = false;
+    });
+}
+
+function refreshMerchantTracking() {
+    loadMerchantTracking(true);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    {% if order.tracking_number and not tracking_data %}
+    loadMerchantTracking(false);
+    {% endif %}
+});
+
+function switchShipMode(radio) {
+    var form = radio.closest('.ship-form');
+    if (!form) return;
+    var mode = radio.value;
+    form.querySelectorAll('.ship-fields').forEach(function(el) { el.classList.remove('active'); });
+    var panel = form.querySelector('.ship-fields-' + mode);
+    if (panel) panel.classList.add('active');
+    form.querySelectorAll('.ship-fields input, .ship-fields select, .ship-fields textarea').forEach(function(el) {
+        el.disabled = true;
+    });
+    if (panel) {
+        panel.querySelectorAll('input, select, textarea').forEach(function(el) {
+            if (el.type !== 'radio') el.disabled = false;
+        });
+    }
+    form.querySelectorAll('.private-company-field').forEach(function(el) {
+        el.disabled = (mode !== 'private');
+    });
+}
+
+function validateShipForm(form) {
+    var mode = form.querySelector('input[name="ship_mode"]:checked');
+    if (!mode) return false;
+    if (mode.value === 'normal') {
+        var tn = form.querySelector('.ship-fields-normal input[name="tracking_number"]');
+        if (!tn || !tn.value.trim()) { alert('请填写快递单号'); return false; }
+    } else if (mode.value === 'private') {
+        var tn = form.querySelector('.ship-fields-private input[name="tracking_number"]');
+        var img = form.querySelector('.ship-fields-private input[name="express_label_image"]');
+        if (!img || !img.files.length) { alert('请上传顺丰快递单照片'); return false; }
+        if (!tn || !tn.value.trim()) {
+            if (!confirm('单号尚未识别，系统将尝试从照片自动识别。若失败请手动填写。确认发货？')) return false;
+        }
+    }
+    return confirm('确认发货此订单？');
+}
+
+function scanExpressLabel(input) {
+    var form = input.closest('.ship-form');
+    if (!form || !input.files || !input.files.length) return;
+    var statusEl = form.querySelector('.express-scan-status');
+    var tnInput = form.querySelector('.express-tracking-input');
+    if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在识别单号…';
+        statusEl.className = 'express-scan-status form-text mt-1 text-info';
+    }
+    var fd = new FormData();
+    fd.append('image', input.files[0]);
+    var csrf = form.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (csrf) fd.append('csrfmiddlewaretoken', csrf.value);
+    fetch('{% url "recognize_express_label" %}', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (!statusEl) return;
+            if (data.ok && data.tracking_number) {
+                if (tnInput) tnInput.value = data.tracking_number;
+                statusEl.className = 'express-scan-status form-text mt-1 text-success';
+                statusEl.innerHTML = '<i class="fa-solid fa-check"></i> 已识别单号：' + data.tracking_number;
+            } else {
+                statusEl.className = 'express-scan-status form-text mt-1 text-warning';
+                statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> 未能自动识别，请手动填写单号（或重新拍照）';
+            }
+        })
+        .catch(function() {
+            if (statusEl) {
+                statusEl.className = 'express-scan-status form-text mt-1 text-warning';
+                statusEl.innerHTML = '识别请求失败，请手动填写单号';
+            }
+        });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.ship-form').forEach(function(form) {
+        var checked = form.querySelector('input[name="ship_mode"]:checked');
+        if (checked) switchShipMode(checked);
+    });
+});
+
+// 红框编辑功能
+function toggleRedBoxEdit(itemId) {
+    const displayEl = document.getElementById('redBoxDisplay-' + itemId);
+    const editEl = document.getElementById('redBoxEdit-' + itemId);
+    if (displayEl && editEl) {
+        if (editEl.style.display === 'none') {
+            displayEl.style.display = 'none';
+            editEl.style.display = 'block';
+        } else {
+            displayEl.style.display = 'block';
+            editEl.style.display = 'none';
+        }
+    }
+}
+
+function addRedBoxRow(itemId) {
+    const container = document.getElementById('redBoxFields-' + itemId);
+    const rows = container.querySelectorAll('.red-box-row');
+    const index = rows.length;
+    const newRow = document.createElement('div');
+    newRow.className = 'row g-2 mb-2 red-box-row';
+    newRow.dataset.index = index;
+    newRow.innerHTML = `
+        <div class="col-1 d-flex align-items-center">
+            <span class="badge bg-secondary box-num">${index + 1}</span>
+        </div>
+        <div class="col-3">
+            <input type="number" step="0.01" class="form-control form-control-sm" name="box_length_${index}" placeholder="长(mm)" required>
+        </div>
+        <div class="col-3">
+            <input type="number" step="0.01" class="form-control form-control-sm" name="box_width_${index}" placeholder="宽(mm)" required>
+        </div>
+        <div class="col-3">
+            <input type="number" min="1" class="form-control form-control-sm" name="box_qty_${index}" value="1" placeholder="数量" required>
+        </div>
+        <div class="col-2">
+            <button type="button" class="btn btn-sm btn-outline-danger w-100" onclick="removeRedBoxRow(this)">
+                <i class="fa-solid fa-trash-can"></i>
+            </button>
+        </div>
+    `;
+    container.appendChild(newRow);
+    updateBoxNumbers(container);
+    updateBoxCount(itemId);
+}
+
+function removeRedBoxRow(btn) {
+    const row = btn.closest('.red-box-row');
+    const container = row.parentElement;
+    const itemId = container.id.replace('redBoxFields-', '');
+    row.remove();
+    updateBoxNumbers(container);
+    updateBoxCount(itemId);
+}
+
+function updateBoxCount(itemId) {
+    const container = document.getElementById('redBoxFields-' + itemId);
+    const countInput = document.getElementById('boxCount-' + itemId);
+    if (container && countInput) {
+        const rows = container.querySelectorAll('.red-box-row');
+        countInput.value = rows.length;
+    }
+}
+
+function updateBoxNumbers(container) {
+    const rows = container.querySelectorAll('.red-box-row');
+    rows.forEach((row, idx) => {
+        row.dataset.index = idx;
+        const numBadge = row.querySelector('.box-num');
+        if (numBadge) numBadge.textContent = idx + 1;
+        const inputs = row.querySelectorAll('input');
+        inputs.forEach(input => {
+            const name = input.name;
+            if (name.startsWith('box_length_')) input.name = `box_length_${idx}`;
+            if (name.startsWith('box_width_')) input.name = `box_width_${idx}`;
+            if (name.startsWith('box_qty_')) input.name = `box_qty_${idx}`;
+        });
+    });
+}
+</script>
+{% endblock %}
