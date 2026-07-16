@@ -767,6 +767,50 @@ def generate_normal_map(img, effect_type='relief', strength=3.0):
     return Image.fromarray(rgb, 'RGB')
 
 
+
+def _crop_to_box_area(img, boxes, zoom):
+    """
+    根据红框区域裁剪图片，只保留红框包围的内容区域，保持原始尺寸和间距。
+    参考 demo/main.py 的做法：计算所有红框的最小包围盒，然后裁剪。
+    
+    :param img: PIL Image 对象（完整页面渲染图）
+    :param boxes: 红框列表，每个框包含 {'x', 'y', 'width', 'height'}（PDF点坐标）
+    :param zoom: 渲染缩放比例（dpi/72）
+    :return: 裁剪后的 PIL Image，如果没有红框则返回原图
+    """
+    if not boxes:
+        return img
+    
+    min_x = min(b['x'] for b in boxes)
+    min_y = min(b['y'] for b in boxes)
+    max_x = max(b['x'] + b['width'] for b in boxes)
+    max_y = max(b['y'] + b['height'] for b in boxes)
+    
+    box_width = max_x - min_x
+    box_height = max_y - min_y
+    pad = min(box_width, box_height) * 0.02
+    
+    min_x = max(0, min_x - pad)
+    min_y = max(0, min_y - pad)
+    max_x = max_x + pad
+    max_y = max_y + pad
+    
+    x1 = int(round(min_x * zoom))
+    y1 = int(round(min_y * zoom))
+    x2 = int(round(max_x * zoom))
+    y2 = int(round(max_y * zoom))
+    
+    x1 = max(0, x1)
+    y1 = max(0, y1)
+    x2 = min(img.width, x2)
+    y2 = min(img.height, y2)
+    
+    if x2 <= x1 or y2 <= y1:
+        return img
+    
+    return img.crop((x1, y1, x2, y2))
+
+
 def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=None,
                              dpi=72, emboss_direction='up', emboss_strength=1.5):
     """
