@@ -8,6 +8,8 @@ import io
 import logging
 import tempfile
 import fitz
+import cv2
+import numpy as np
 from PIL import Image
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -249,3 +251,161 @@ def generate_pdf_preview(pdf_path, output_filename, dpi=150, black_only=False, r
     except Exception as e:
         logger.exception("[generate_pdf_preview] 生成预览图失败: %s", e)
         return None
+
+
+
+def generate_pdf_preview2(
+    input_path,
+    output_path,
+    dpi=120,
+    output_type="path",
+    color_mode="color",  # color | gray | binary
+):
+    mat = fitz.Matrix(dpi / 72, dpi / 72)
+    doc = fitz.open(input_path)
+
+    try:
+        result_pages = []
+
+        for page in doc:
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+
+            img = np.frombuffer(
+                pix.samples,
+                dtype=np.uint8
+            ).reshape(pix.height, pix.width, pix.n)
+
+            if pix.n == 4:
+                img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+            else:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+            h, w = img.shape[:2]
+            
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+
+            lower1 = np.array([0, 80, 80])
+            upper1 = np.array([10, 255, 255])
+
+            lower2 = np.array([160, 80, 80])
+            upper2 = np.array([180, 255, 255])
+
+            mask1 = cv2.inRange(hsv, lower1, upper1)
+            mask2 = cv2.inRange(hsv, lower2, upper2)
+
+            mask = cv2.bitwise_or(mask1, mask2)
+
+            kernel = np.ones((5, 5), np.uint8)
+
+            mask = cv2.dilate(mask, kernel, iterations=2)
+            mask = cv2.morphologyEx(
+                mask,
+                cv2.MORPH_CLOSE,
+                kernel,
+                iterations=2
+            )
+
+            contours, _ = cv2.findContours(
+                mask,
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE
+            )
+
+            filled_mask = np.zeros_like(mask)
+
+            cv2.drawContours(
+                filled_mask,
+                contours,
+                -1,
+                255,
+                thickness=cv2.FILLED
+            )
+
+            contours, _ = cv2.findContours(
+                filled_mask,
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE
+            )
+
+            boxes = []
+
+            for c in contours:
+                x, y, bw, bh = cv2.boundingRect(c)
+
+                if bw * bh < 1500:
+                    continue
+
+                pad = 10
+
+                x1 = max(x + pad, 0)
+                y1 = max(y + pad, 0)
+                x2 = min(x + bw - pad, w)
+                y2 = min(y + bh - pad, h)
+
+                if x2 <= x1 or y2 <= y1:
+                    continue
+
+                boxes.append((x1, y1, x2, y2))
+
+            if not boxes:
+                continue
+
+            min_x = min(i[0] for i in boxes)
+            min_y = min(i[1] for i in boxes)
+            max_x = max(i[2] for i in boxes)
+            max_y = max(i[3] for i in boxes)
+
+            canvas = np.full(
+                (max_y - min_y, max_x - min_x, 3),
+                255,
+                dtype=np.uint8
+            )
+
+            for x1, y1, x2, y2 in boxes:
+                crop = img[y1:y2, x1:x2]
+
+                xx = x1 - min_x
+                yy = y1 - min_y
+
+                canvas[
+                    yy:yy + crop.shape[0],
+                    xx:xx + crop.shape[1]
+                ] = crop
+
+            result_pages.append(canvas)
+
+        if len(result_pages) == 0:
+            return None
+
+        result = result_pages[0]
+        
+        if color_mode == "gray":
+            result = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
+
+        elif color_mode == "binary":
+            gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
+            _, result = cv2.threshold(
+                gray,
+                0,
+                255,
+                cv2.THRESH_BINARY + cv2.THRESH_OTSU
+            )
+
+        elif color_mode != "color":
+            raise ValueError("color_mode 必须是 'color'、'gray' 或 'binary'")
+            
+        if color_mode == "color":
+            pil = Image.fromarray(
+                cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
+            )
+        else:
+            pil = Image.fromarray(result)
+            
+        if output_type == "path":
+            pil.save(output_path, "PNG")
+            return output_path
+
+        return pil
+
+    finally:
+        doc.close()

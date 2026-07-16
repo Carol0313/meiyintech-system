@@ -11,55 +11,18 @@ from django.contrib import messages
 from django.http import JsonResponse
 from django.db import transaction, models
 from django.views.decorators.http import require_POST
-from django.views.decorators.cache import never_cache
 from django.db.models import Sum, Count
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.http import HttpResponse
 from django.utils import timezone
 from apps.accounts.models import User, CustomerProfile, Address
-from apps.orders.models import Order, OrderItem, OrderStatusLog, CommunicationLog, Statement, OrderComplaint, OrderUploadTask
+from apps.orders.models import Order, OrderItem, OrderStatusLog, CommunicationLog, Statement, OrderComplaint
 from apps.products.models import ProductSpec
 from apps.merchant_platform.models import Factory
-from utils.delivery_fee import (
-    calculate_delivery_fee,
-    estimate_order_delivery_fee,
-    resolve_address_province,
-)
-from utils.customer_defaults import apply_customer_defaults_to_order, get_place_order_default_note
-from utils.upload_tasks import (
-    process_upload_task as _process_upload_task,
-    calculate_pdf_area as _calculate_pdf_area,
-    get_pdf_page_dimensions as _get_pdf_page_dimensions,
-)
-from utils.upload_queue import schedule_upload_tasks, queue_upload_task
+from utils.delivery_fee import calculate_delivery_fee, estimate_order_delivery_fee
 
 logger = logging.getLogger(__name__)
-
-
-def _safe_order_quantity(value, default=1):
-    """Parse quantity from client payload; avoid ValueError on submit."""
-    try:
-        qty = int(float(value))
-    except (TypeError, ValueError):
-        return default
-    return max(1, min(qty, 99999))
-
-
-def _sanitize_order_depth(value):
-    """Truncate depth note to OrderItem.depth max_length."""
-    text = str(value or '').strip()
-    return text[:100] if text else '常规深度'
-
-
-def _parse_thickness_decimal(thickness):
-    """Safe thickness for pricing border logic in OrderItem.save."""
-    if thickness is None or thickness == '':
-        return Decimal('0')
-    try:
-        return Decimal(str(thickness))
-    except Exception:
-        return Decimal('0')
 
 
 def customer_required(view_func):
@@ -134,160 +97,63 @@ def customer_dashboard(request):
 
 # ==================== 下单流程 ====================
 
-PLACE_ORDER_UI_VERSION = '20260708-draft'
-
-
-@never_cache
-def api_place_order_build_info(request):
-    """Same-origin ping: browser can verify it hits the live Django app."""
-    import subprocess
-    from django.conf import settings as dj_settings
-    git_head = 'unknown'
-    try:
-        git_head = subprocess.check_output(
-            ['git', 'rev-parse', '--short', 'HEAD'],
-            cwd=str(dj_settings.BASE_DIR),
-            stderr=subprocess.DEVNULL,
-        ).decode().strip()
-    except Exception:
-        pass
-    return JsonResponse({
-        'ui_version': PLACE_ORDER_UI_VERSION,
-        'git_head': git_head,
-        'canonical_host': getattr(dj_settings, 'CANONICAL_HOST', ''),
-        'host': request.get_host(),
-        'authenticated': request.user.is_authenticated,
-        'user_id': str(request.user.pk) if request.user.is_authenticated else None,
-        'upload_max_file_mb': getattr(dj_settings, 'UPLOAD_MAX_FILE_MB', 200),
-    })
-
-
-@never_cache
-@login_required
-@customer_required
-def api_place_order_draft(request):
-    """GET: 读取下单草稿；POST: 保存；DELETE: 清除"""
-    from utils.place_order_draft import (
-        clear_place_order_draft,
-        get_place_order_draft,
-        save_place_order_draft,
-    )
-
-    if request.method == 'GET':
-        draft = get_place_order_draft(request.user)
-        if not draft:
-            return JsonResponse({'success': True, 'draft': None})
-        return JsonResponse({
-            'success': True,
-            'draft': draft.payload,
-            'updated_at': draft.updated_at.strftime('%Y-%m-%d %H:%M'),
-        })
-
-    if request.method == 'DELETE':
-        clear_place_order_draft(request.user)
-        return JsonResponse({'success': True})
-
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-
-    try:
-        payload = json.loads(request.body.decode('utf-8') or '{}')
-    except json.JSONDecodeError:
-        return JsonResponse({'success': False, 'error': 'JSON 格式错误'}, status=400)
-
-    if not isinstance(payload, dict):
-        return JsonResponse({'success': False, 'error': '数据格式错误'}, status=400)
-
-    draft = save_place_order_draft(request.user, payload)
-    if draft is None:
-        return JsonResponse({'success': True, 'saved': False, 'message': '无有效内容，已清除草稿'})
-    return JsonResponse({
-        'success': True,
-        'saved': True,
-        'updated_at': draft.updated_at.strftime('%Y-%m-%d %H:%M'),
-    })
-
-
-@never_cache
 @login_required
 @customer_required
 def place_order(request):
     """单页下单：产品选择 -> 上传文件 -> 自动识别尺寸 -> 确认提交"""
-    try:
-        return _place_order_impl(request)
-    except Exception:
-        logger.exception(
-            'place_order fatal user=%s method=%s host=%s',
-            getattr(request.user, 'pk', None),
-            request.method,
-            request.get_host(),
-        )
-        messages.error(request, '下单页异常，请刷新后重试；若仍失败请联系客服并告知时间。')
-        if request.method == 'POST':
-            return redirect('place_order')
-        return redirect('customer_dashboard')
-
-
-def _place_order_impl(request):
     profile = request.user.get_effective_customer_profile()
-    if not profile:
-        messages.error(request, '客户资料异常，请联系客服。')
-        return redirect('customer_dashboard')
+    from utils.pricing_tiers import get_customer_price, is_etching_product, get_product_category
+    tier = profile.pricing_tier
 
     if request.method == 'POST':
-        try:
-            return _handle_quick_order_post(request, profile, profile.pricing_tier)
-        except Exception:
-            logger.exception('客户下单提交失败 user=%s', request.user.pk)
-            messages.error(request, '订单提交失败，请检查规格与文件后重试；若仍失败请联系客服。')
-            return redirect('place_order')
-
-    merchant = getattr(profile, 'merchant', None)
-    if not profile.merchant_id or merchant is None:
-        messages.error(request, '账号未关联商家，无法下单，请联系客服。')
-        return redirect('customer_dashboard')
+        return _handle_quick_order_post(request, profile, tier)
 
     # GET: 构建规格数据
-    try:
-        import json
-        from utils.depth_standards import DEPTH_BY_THICKNESS
-        from utils.order_spec_catalog import build_order_spec_data
-        from utils.pricing_tiers import ETCHING_PRODUCTS
-        from utils.product_help_text import PRODUCT_HELP_TEXT
-        spec_data = build_order_spec_data(profile)
-        etching_category_keys = [
-            cat_key for cat_key, cat_val in spec_data.items()
-            if any(
-                str(prod_key).startswith('etching_')
-                for prod_key in (cat_val.get('products') or {})
-            )
-        ]
-
-        addresses = request.user.addresses.all()
-        default_address = addresses.filter(is_default=True).first()
-
-        def _json_default(obj):
-            if isinstance(obj, Decimal):
-                return str(obj)
-            raise TypeError(f'Object of type {type(obj).__name__} is not JSON serializable')
-
-        response = render(request, 'customer/place_order.html', {
-            'spec_data_json': json.dumps(spec_data, ensure_ascii=False, default=_json_default),
-            'depth_standards_json': json.dumps(DEPTH_BY_THICKNESS, ensure_ascii=False),
-            'etching_products_json': json.dumps(list(ETCHING_PRODUCTS), ensure_ascii=False),
-            'etching_category_keys_json': json.dumps(etching_category_keys, ensure_ascii=False),
-            'product_help_text_json': json.dumps(PRODUCT_HELP_TEXT, ensure_ascii=False),
-            'addresses': addresses,
-            'default_address': default_address,
-            'last_note': get_place_order_default_note(profile),
-            'upload_max_file_mb': getattr(settings, 'UPLOAD_MAX_FILE_MB', 200),
+    specs = ProductSpec.objects.filter(is_platform_preset=True, is_active=True).order_by('product_name', 'material', 'thickness')
+    spec_data = {}
+    for s in specs:
+        category = get_product_category(s.product_name)
+        # 腐蚀版只保留"镁"材质
+        if category == '腐蚀版' and s.material != 'magnesium':
+            continue
+        if category not in spec_data:
+            spec_data[category] = {'label': category, 'products': {}}
+        prod_key = s.product_name
+        if prod_key not in spec_data[category]['products']:
+            spec_data[category]['products'][prod_key] = {
+                'label': s.get_product_name_display(),
+                'materials': {}
+            }
+        mat_key = s.material
+        if mat_key not in spec_data[category]['products'][prod_key]['materials']:
+            spec_data[category]['products'][prod_key]['materials'][mat_key] = {
+                'label': s.get_material_display(),
+                'thicknesses': []
+            }
+        price = str(get_customer_price(profile, s.product_name, s.material, s.thickness))
+        spec_data[category]['products'][prod_key]['materials'][mat_key]['thicknesses'].append({
+            'value': s.thickness,
+            'label': s.get_thickness_display(),
+            'price': price,
         })
-        response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
-        return response
-    except Exception:
-        logger.exception('下单页 GET 加载失败 user=%s', request.user.pk)
-        messages.error(request, '下单页暂时无法打开，请稍后重试或联系客服。')
-        return redirect('customer_dashboard')
+
+    # 排序：腐蚀版 → 雕刻版 → 树脂版 → 菲林
+    ordered = {}
+    for key in ['腐蚀版', '雕刻版', '树脂版', '菲林']:
+        if key in spec_data:
+            ordered[key] = spec_data.pop(key)
+    ordered.update(spec_data)
+    spec_data = ordered
+
+    addresses = request.user.addresses.all()
+    default_address = addresses.filter(is_default=True).first()
+    import json
+    return render(request, 'customer/place_order.html', {
+        'spec_data_json': json.dumps(spec_data),
+        'addresses': addresses,
+        'default_address': default_address,
+        'last_note': profile.last_order_note,
+    })
 
 
 @login_required
@@ -309,9 +175,43 @@ def order_step1(request):
         request.session[f"draft_{draft['id']}"] = draft
         return redirect('order_step2', draft_id=draft['id'])
     # 按【产品大类→细分产品→材质→厚度】构建两级规格数据
-    from utils.order_spec_catalog import build_order_spec_data
+    from utils.pricing_tiers import get_customer_price, is_etching_product, get_product_category
     profile = request.user.get_effective_customer_profile()
-    spec_data = build_order_spec_data(profile)
+    tier = profile.pricing_tier
+    specs = ProductSpec.objects.filter(is_platform_preset=True, is_active=True).order_by('product_name', 'material', 'thickness')
+    spec_data = {}
+    for s in specs:
+        category = get_product_category(s.product_name)
+        # 腐蚀版只保留"镁"材质
+        if category == '腐蚀版' and s.material != 'magnesium':
+            continue
+        if category not in spec_data:
+            spec_data[category] = {'label': category, 'products': {}}
+        prod_key = s.product_name
+        if prod_key not in spec_data[category]['products']:
+            spec_data[category]['products'][prod_key] = {
+                'label': s.get_product_name_display(),
+                'materials': {}
+            }
+        mat_key = s.material
+        if mat_key not in spec_data[category]['products'][prod_key]['materials']:
+            spec_data[category]['products'][prod_key]['materials'][mat_key] = {
+                'label': s.get_material_display(),
+                'thicknesses': []
+            }
+        price = str(get_customer_price(profile, s.product_name, s.material, s.thickness))
+        spec_data[category]['products'][prod_key]['materials'][mat_key]['thicknesses'].append({
+            'value': s.thickness,
+            'label': s.get_thickness_display(),
+            'price': price,
+        })
+    # 排序：腐蚀版 → 雕刻版 → 树脂版 → 菲林
+    ordered = {}
+    for key in ['腐蚀版', '雕刻版', '树脂版', '菲林']:
+        if key in spec_data:
+            ordered[key] = spec_data.pop(key)
+    ordered.update(spec_data)
+    spec_data = ordered
     import json
     return render(request, 'customer/order_step1.html', {'spec_data_json': json.dumps(spec_data)})
 
@@ -441,16 +341,14 @@ def order_step5(request, draft_id):
         return redirect('place_order')
     profile = request.user.get_effective_customer_profile()
     preset_options = [
+        ('urgent', '加急'),
         ('no_cut', '不需要裁切'),
         ('double_check', '要求复检'),
         ('special_pack', '特殊包装'),
     ]
     if request.method == 'POST':
         draft['special_requests'] = request.POST.get('special_requests', '')
-        draft['preset_options'] = [
-            opt for opt in request.POST.getlist('preset_options')
-            if opt != 'urgent'
-        ]
+        draft['preset_options'] = request.POST.getlist('preset_options')
         # 保存最后备注
         if draft['special_requests']:
             profile.last_order_note = draft['special_requests']
@@ -460,7 +358,7 @@ def order_step5(request, draft_id):
     return render(request, 'customer/order_step5.html', {
         'draft': draft,
         'preset_options': preset_options,
-        'last_note': get_place_order_default_note(profile),
+        'last_note': profile.last_order_note,
     })
 
 
@@ -473,7 +371,7 @@ def order_step6(request, draft_id):
         messages.error(request, '订单草稿已过期')
         return redirect('place_order')
     if request.method == 'POST':
-        draft['urgent'] = False
+        draft['urgent'] = request.POST.get('urgent') == 'on'
         request.session[f"draft_{draft_id}"] = draft
         return redirect('order_step7', draft_id=draft_id)
     return render(request, 'customer/order_step6.html', {'draft': draft})
@@ -539,7 +437,6 @@ def submit_orders(request):
     merchant = profile.merchant
     created_orders = []
     total_amount = Decimal('0')
-    has_unpriced_items = False
     for meta in drafts_meta:
         draft = request.session.get(f"draft_{meta['id']}")
         if not draft:
@@ -547,22 +444,17 @@ def submit_orders(request):
         # 获取定价（优先使用商户自定义价格，否则按标准规则）
         from utils.pricing_tiers import get_customer_price
         unit_price = get_customer_price(profile, draft.get('product_name'), draft.get('material'), draft.get('thickness'))
-        if unit_price <= 0:
-            has_unpriced_items = True
         # 创建订单
         order = Order.objects.create(
             customer=request.user,
             merchant=merchant,
             status='pending_confirm',
-            urgent=False,
+            urgent=draft.get('urgent', False),
             delivery_type=draft.get('delivery_type', 'express'),
-            preset_options=json.dumps(draft.get('preset_options', []), ensure_ascii=False) if isinstance(draft.get('preset_options'), list) else (draft.get('preset_options') or ''),
+            special_requests=draft.get('special_requests', ''),
+            preset_options=draft.get('preset_options', []),
             is_submitted=True,
         )
-        apply_customer_defaults_to_order(
-            order, profile, posted_special_requests=draft.get('special_requests', ''),
-        )
-        order.save(update_fields=['special_requests', 'ship_deadline', 'customer_category'])
         # 设置地址
         addr_id = draft.get('address_id')
         if addr_id:
@@ -579,27 +471,24 @@ def submit_orders(request):
             thickness=draft.get('thickness'),
             length_mm=Decimal(draft.get('length_mm', 0)),
             width_mm=Decimal(draft.get('width_mm', 0)),
-            quantity=_safe_order_quantity(draft.get('quantity', 1)),
+            quantity=int(draft.get('quantity', 1)),
             unit_price=unit_price,
             file=draft.get('file_path', ''),
             original_file_name=draft.get('file_name', ''),
             file_processed=draft.get('file_processed', False),
             file_standard_checked=draft.get('file_standard_checked', False),
             is_image_file=draft.get('is_image_file', False),
-            preview_image=None,
+            preview_image=draft.get('preview_url', ''),
             red_box_data=draft.get('boxes_json', ''),
-            scale_ratio=Decimal(str(draft.get('scale_ratio', 100) or 100)),
-            depth=_sanitize_order_depth(draft.get('depth', '常规深度')),
         )
         order.update_total()
         total_amount += order.total_amount
         created_orders.append(order)
     # 信用额度支付
     if created_orders:
-        from utils.credit import try_charge_credit
-        if has_unpriced_items or total_amount <= 0:
-            messages.success(request, f'成功提交 {len(created_orders)} 个订单，等待商家确认报价。')
-        elif try_charge_credit(request.user, total_amount)[0]:
+        if total_amount <= profile.credit_remaining:
+            profile.credit_used += total_amount
+            profile.save(update_fields=['credit_used'])
             for o in created_orders:
                 o.transition_status('paid', operator=request.user, remark='信用额度支付')
                 # 自动拼版：订单支付成功后立即生成拼版建议
@@ -626,6 +515,57 @@ def _draft_summary(draft):
     return f"{products.get(draft.get('product_name'), '')} {materials.get(draft.get('material'), '')} {draft.get('thickness', '')}mm × {draft.get('quantity', 1)}"
 
 
+def _calculate_pdf_area(file_path, box_info=None):
+    """
+    计算PDF参考面积（cm²）
+    优先使用框识别的内容区域尺寸，没有框时回退到PDF页面尺寸
+    :param box_info: 已识别的框信息（可选，避免重复识别）
+    """
+    try:
+        # 先尝试使用已识别的框信息
+        if box_info:
+            return box_info['total_area_cm2']
+
+        # 【优化】极速模式：不识别红框，直接用PDF页面尺寸计算面积
+        # 红框识别移到用户点击"开始识别"后再处理
+        doc = fitz.open(file_path)
+        page = doc[0]
+        rect = page.rect
+        # 点转mm: 1点 = 1/72英寸 = 25.4/72 mm
+        width_mm = rect.width * 25.4 / 72
+        height_mm = rect.height * 25.4 / 72
+        area_cm2 = (width_mm * height_mm) / 100.0
+        doc.close()
+        return round(area_cm2, 2)
+    except Exception as e:
+        return 0
+
+
+def _get_pdf_page_dimensions(file_path):
+    """获取PDF页面尺寸（mm），用于与用户填写尺寸对比"""
+    from utils.pdf_processor import _get_pdf_local_path
+    try:
+        local_path = _get_pdf_local_path(file_path)
+        if not local_path:
+            return None, None
+        doc = fitz.open(local_path)
+        page = doc[0]
+        rect = page.rect
+        pt_to_mm = 25.4 / 72.0
+        width_mm = round(rect.width * pt_to_mm, 1)
+        height_mm = round(rect.height * pt_to_mm, 1)
+        doc.close()
+        # 清理临时文件
+        if local_path != file_path and not local_path.startswith(str(settings.MEDIA_ROOT)):
+            try:
+                os.unlink(local_path)
+            except:
+                pass
+        return width_mm, height_mm
+    except Exception:
+        return None, None
+
+
 # ==================== 订单管理 ====================
 
 @login_required
@@ -634,13 +574,12 @@ def my_orders(request):
     """我的订单列表（带统计看板、日期筛选、自动确认收货）"""
     from django.utils import timezone
     from datetime import timedelta
-    from django.core.paginator import Paginator
 
     status_filter = request.GET.get('status')
     start_date = request.GET.get('start_date')
     end_date = request.GET.get('end_date')
 
-    orders = request.user.orders.filter(is_submitted=True).prefetch_related('items', 'complaints')
+    orders = request.user.orders.filter(is_submitted=True).prefetch_related('items')
     if status_filter:
         orders = orders.filter(status=status_filter)
     if start_date:
@@ -649,28 +588,18 @@ def my_orders(request):
         orders = orders.filter(created_at__date__lte=end_date)
     orders = orders.order_by('-created_at')
 
-    # ===== 当前列表汇总（基于筛选后的全部订单，但不遍历明细） =====
-    list_count = orders.count()
-    list_amount = orders.aggregate(s=Sum('total_amount'))['s'] or 0
-
-    paginator = Paginator(orders, 10)
-    page_obj = paginator.get_page(request.GET.get('page'))
-    page_orders = list(page_obj.object_list)
-
-    # 列表页只读缓存数据，不在请求内查外部物流或生成 PDF 缩略图，避免页面超时。
-    for order in page_orders:
+    # 列表页仅展示已有的预览与缓存的物流摘要，避免在请求页面时触发文件生成与外部接口调用
+    for order in orders:
+        # 仅使用已有缓存的物流信息，避免每次访问列表页都去请求快递100
         order.tracking_summary = None
         if order.status in ('shipped', 'received') and order.tracking_number:
             if order.tracking_status and order.tracking_last_context:
                 order.tracking_summary = order.get_tracking_summary()
+
         for item in order.items.all():
-            item.file_exists = bool(item.file)
             item.preview_url = None
-            if item.preview_image and item.preview_image.name:
-                try:
-                    item.preview_url = item.preview_image.url
-                except Exception:
-                    item.preview_url = None
+            if item.preview_image:
+                item.preview_url = item.preview_image.url
 
     # ===== 自动确认收货：已发货超过7天未确认的订单 =====
     seven_days_ago = timezone.now() - timedelta(days=7)
@@ -714,10 +643,13 @@ def my_orders(request):
         'completed': all_orders.filter(status='received').count(),
     }
 
+    # ===== 当前列表汇总 =====
+    list_count = orders.count()
+    list_amount = orders.aggregate(s=Sum('total_amount'))['s'] or 0
+
     import json
     return render(request, 'customer/my_orders.html', {
-        'orders': page_orders,
-        'page_obj': page_obj,
+        'orders': orders,
         'status_choices': Order.STATUS_CHOICES,
         'current_status': status_filter,
         'start_date': start_date,
@@ -737,56 +669,47 @@ def my_orders(request):
 @customer_required
 def order_detail(request, order_id):
     """订单详情（含物流轨迹）"""
-    order = get_object_or_404(
-        Order.objects.select_related('delivery_address', 'customer').prefetch_related('items', 'communications__sender'),
-        pk=order_id, customer=request.user, is_submitted=True,
-    )
+    order = get_object_or_404(Order, pk=order_id, customer=request.user, is_submitted=True)
 
-    if request.method != 'POST':
-        order.sync_items_pricing_with_red_boxes()
-
-    from utils.order_preview import enrich_customer_order_items
-    enrich_customer_order_items(order)
+    # 为每个 item 检查文件是否存在并生成预览图
+    from utils.pdf_processor import generate_pdf_preview
+    for item in order.items.all():
+        item.file_exists = False
+        item.preview_url = None
+        if item.file:
+            # 检查文件是否在存储后端（OSS 或本地）存在
+            item.file_exists = default_storage.exists(item.file.name)
+            if item.file_exists:
+                preview_rel = f"customer_previews/{item.id}.png"
+                preview_path = os.path.join(settings.MEDIA_ROOT, preview_rel)
+                if not os.path.exists(preview_path):
+                    generate_pdf_preview(item.file.name, preview_rel, dpi=72)
+                if os.path.exists(preview_path):
+                    item.preview_url = settings.MEDIA_URL + preview_rel
 
     # 查询快递100物流轨迹
     tracking_data = None
-    tracking_query_error = ''
     if order.tracking_number:
-        from utils.kuaidi100 import query_order_tracking, format_tracking_data
-        result = query_order_tracking(order)
+        from utils.kuaidi100 import query_tracking, format_tracking_data
+        result = query_tracking(order.tracking_number, company_code=order.tracking_company or None)
         if result['success']:
             tracking_data = format_tracking_data(result['data'])
-            if tracking_data:
-                order.update_tracking_cache(tracking_data)
-        else:
-            tracking_query_error = result.get('message', '查询失败')
+    # 同时检查商户端是否也有查询（兼容商户端已查询的数据）
+    if not tracking_data and order.tracking_number:
+        from utils.kuaidi100 import query_tracking, format_tracking_data
+        result = query_tracking(order.tracking_number, company_code=order.tracking_company or None)
+        if result['success']:
+            tracking_data = format_tracking_data(result['data'])
 
     return render(request, 'customer/order_detail.html', {
         'order': order,
         'tracking_data': tracking_data,
-        'tracking_query_error': tracking_query_error,
     })
 
 
 @login_required
 @customer_required
 @require_POST
-def add_order_message(request, order_id):
-    """客户在订单详情中回复商家留言。"""
-    order = get_object_or_404(Order, pk=order_id, customer=request.user, is_submitted=True)
-    content = request.POST.get('content', '').strip()
-    if content:
-        CommunicationLog.objects.create(order=order, sender=request.user, content=content)
-        messages.success(request, '订单留言已发送')
-    else:
-        messages.error(request, '请填写留言内容')
-    return redirect('order_detail', order_id=order_id)
-
-
-@login_required
-@customer_required
-@require_POST
-@transaction.atomic
 def cancel_order(request, order_id):
     """取消订单（生产前可取消）"""
     order = get_object_or_404(Order, pk=order_id, customer=request.user)
@@ -795,26 +718,13 @@ def cancel_order(request, order_id):
         return redirect('order_detail', order_id=order_id)
     # 退回信用额度（仅未结清的订单）
     if order.status == 'paid' and not order.is_settled:
-        from utils.credit import release_credit
-        release_credit(request.user, order.total_amount)
+        profile = request.user.get_effective_customer_profile()
+        profile.credit_used -= order.total_amount
+        if profile.credit_used < 0:
+            profile.credit_used = 0
+        profile.save(update_fields=['credit_used'])
     order.transition_status('cancelled', operator=request.user, remark='用户主动取消')
     messages.success(request, '订单已取消')
-    return redirect('my_orders')
-
-
-@login_required
-@customer_required
-@require_POST
-@transaction.atomic
-def delete_cancelled_order(request, order_id):
-    """客户仅可删除自己的已取消订单。"""
-    order = get_object_or_404(Order, pk=order_id, customer=request.user, is_submitted=True)
-    if order.status != 'cancelled':
-        messages.error(request, '只有已取消订单可以删除')
-        return redirect('order_detail', order_id=order_id)
-    order_sn = order.sn
-    order.delete()
-    messages.success(request, f'已删除订单 {order_sn}')
     return redirect('my_orders')
 
 
@@ -874,17 +784,12 @@ def quick_order_upload(request):
         # 预览图恢复生成
         preview_url = None
         try:
+            preview_filename = f"previews/{uuid.uuid4().hex}.png"
+            preview_path = os.path.join(settings.MEDIA_ROOT, preview_filename)
+            os.makedirs(os.path.dirname(preview_path), exist_ok=True)
             from utils.pdf_processor import generate_pdf_preview
-            from utils.customer_media_urls import (
-                customer_preview_storage_path,
-                customer_upload_asset_url,
-            )
-            preview_path = customer_preview_storage_path(request.user.id)
-            preview_result = generate_pdf_preview(
-                local_path, preview_path, dpi=72, black_only=True,
-            )
-            if preview_result:
-                preview_url = customer_upload_asset_url(request, preview_path)
+            # 【修复】降低DPI到72，减少处理时间和内存占用
+            preview_url = generate_pdf_preview(local_path, preview_filename, dpi=72, black_only=True)
             logger.info('预览图生成成功: %s, 文件: %s', preview_url, file.name)
         except Exception:
             logger.exception('预览图生成失败')
@@ -923,7 +828,9 @@ def quick_order_upload(request):
 @login_required
 @customer_required
 def batch_upload_files(request):
-    """AJAX：接收 PDF 上传，保存文件并创建后台处理任务，立即返回 task_id"""
+    """AJAX：批量上传PDF并返回每个文件的识别结果
+    上传时同步完成红框识别和预览图生成，避免前端二次调用失败
+    """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': '请使用POST请求'})
 
@@ -931,230 +838,119 @@ def batch_upload_files(request):
     if not files:
         return JsonResponse({'success': False, 'error': '请上传PDF文件'})
 
-    max_batch = getattr(settings, 'UPLOAD_MAX_FILES_PER_BATCH', 15)
-    max_file_mb = getattr(settings, 'UPLOAD_MAX_FILE_MB', 200)
-    max_file_bytes = max_file_mb * 1024 * 1024
-    if len(files) > max_batch:
-        return JsonResponse({
-            'success': False,
-            'error': f'单次最多上传 {max_batch} 个 PDF，请分批上传',
-        })
-
-    tasks = []
+    results = []
     for file in files:
         ext = os.path.splitext(file.name)[1].lower()
         if ext != '.pdf':
-            tasks.append({
-                'success': False,
-                'error': '仅支持PDF格式',
-                'file_name': file.name,
-            })
-            continue
-
-        if file.size > max_file_bytes:
-            tasks.append({
-                'success': False,
-                'error': f'文件超过 {max_file_mb}MB 上限（当前 {file.size // (1024 * 1024)}MB）',
-                'file_name': file.name,
-            })
+            results.append({'success': False, 'error': '仅支持PDF格式', 'file_name': file.name})
             continue
 
         try:
-            # 保存文件到 OSS/本地存储
+            # 保存文件
             filename = f"order_files/{request.user.id}/{uuid.uuid4().hex}{ext}"
             path = default_storage.save(filename, file)
 
-            # 创建后台处理任务
-            task = OrderUploadTask.objects.create(
-                user=request.user,
-                file_path=path,
-                original_name=file.name,
-                status='pending',
-            )
+            # 获取本地文件路径
+            from utils.pdf_processor import _get_pdf_local_path, generate_pdf_preview
+            from utils.pdf_red_box import smart_extract_boxes_for_order
+            local_path = _get_pdf_local_path(path)
+            if not local_path:
+                results.append({'success': False, 'error': '文件保存失败', 'file_name': file.name})
+                continue
 
-            queue_upload_task(task.id)
+            # 获取PDF页面尺寸
+            pdf_w_mm, pdf_h_mm = _get_pdf_page_dimensions(local_path)
 
-            tasks.append({
+            # 红框识别（恢复同步识别，避免前端二次调用失败）
+            box_info = None
+            try:
+                box_info = smart_extract_boxes_for_order(local_path)
+            except Exception:
+                logger.exception('批量上传红框识别失败')
+
+            # 计算面积（优先使用框尺寸）
+            area = _calculate_pdf_area(local_path, box_info)
+
+            # 生成预览图
+            preview_url = None
+            preview_filename = f"previews/{uuid.uuid4().hex}.png"
+            img_width, img_height = 0, 0
+            try:
+                preview_url = generate_pdf_preview(local_path, preview_filename, dpi=72, black_only=True)
+                # 读取预览图尺寸，用于计算像素坐标
+                from PIL import Image
+                abs_preview = os.path.join(settings.MEDIA_ROOT, preview_filename)
+                if os.path.exists(abs_preview):
+                    with Image.open(abs_preview) as im:
+                        img_width, img_height = im.size
+            except Exception:
+                logger.exception('批量上传预览图生成失败')
+
+            # 【修复】将框的PDF点坐标转换为预览图像素坐标
+            # 必须在清理临时文件前完成，因为需要读取PDF页面尺寸
+            boxes_pixel = []
+            if box_info and box_info.get('boxes'):
+                doc = fitz.open(local_path)
+                page = doc[0]
+                page_pt_width = page.rect.width
+                page_pt_height = page.rect.height
+                doc.close()
+
+                px_scale_x = img_width / page_pt_width if page_pt_width > 0 and img_width > 0 else 1
+                px_scale_y = img_height / page_pt_height if page_pt_height > 0 and img_height > 0 else px_scale_x
+
+                for idx_box, b in enumerate(box_info['boxes']):
+                    boxes_pixel.append({
+                        'id': idx_box,
+                        'x': round(b.get('x', 0) * px_scale_x, 2),
+                        'y': round(b.get('y', 0) * px_scale_y, 2),
+                        'width': round(b.get('width', b.get('length_mm', 0) * 72 / 25.4) * px_scale_x, 2),
+                        'height': round(b.get('height', b.get('width_mm', 0) * 72 / 25.4) * px_scale_y, 2),
+                        'length_mm': b.get('length_mm', 0),
+                        'width_mm': b.get('width_mm', 0),
+                        'quantity': b.get('quantity', 1),
+                    })
+
+            # 清理临时文件
+            if local_path != os.path.join(settings.MEDIA_ROOT, path):
+                try:
+                    os.unlink(local_path)
+                except Exception:
+                    logger.warning('批量上传清理临时PDF文件失败', exc_info=True)
+
+            # 组装返回结果
+            file_result = {
                 'success': True,
-                'task_id': str(task.id),
                 'file_path': path,
                 'file_name': file.name,
-                'status': 'pending',
-            })
+                'area': area,
+                'pdf_width_mm': pdf_w_mm,
+                'pdf_height_mm': pdf_h_mm,
+                'preview_url': preview_url,
+                'box_count': box_info.get('box_count', 0) if box_info else 0,
+                'first_length': box_info.get('first_length', 0) if box_info else 0,
+                'first_width': box_info.get('first_width', 0) if box_info else 0,
+                'first_quantity': box_info.get('first_quantity', 1) if box_info else 1,
+                'boxes': boxes_pixel,
+            }
+            results.append(file_result)
         except Exception:
-            logger.exception('创建上传任务失败: %s', file.name)
-            tasks.append({
-                'success': False,
-                'error': '文件保存失败，请稍后重试',
-                'file_name': file.name,
-            })
+            logger.exception('批量上传单文件处理失败: %s', file.name)
+            results.append({'success': False, 'error': '文件处理失败，请稍后重试', 'file_name': file.name})
 
-    return JsonResponse({'success': True, 'tasks': tasks})
-
-
-@login_required
-@customer_required
-def api_upload_task_status(request):
-    """AJAX：查询上传任务处理状态（用于前端轮询）"""
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'error': '请使用POST请求'})
-
-    task_id = request.POST.get('task_id', '').strip()
-    if not task_id:
-        return JsonResponse({'success': False, 'error': '缺少任务ID'})
-
-    try:
-        task = OrderUploadTask.objects.get(id=task_id, user=request.user)
-    except OrderUploadTask.DoesNotExist:
-        return JsonResponse({'success': False, 'error': '任务不存在'})
-
-    # 安全网：如果任务 pending/processing 超过 10 分钟，可能是 worker 重启导致线程丢失，自动重试
-    if task.status in ('pending', 'processing') and task.updated_at < timezone.now() - timezone.timedelta(minutes=10):
-        task.status = 'pending'
-        task.save(update_fields=['status', 'updated_at'])
-        queue_upload_task(task.id)
-
-    result = task.result
-    if isinstance(result, dict):
-        from utils.customer_media_urls import rewrite_preview_url
-        result = dict(result)
-        result['preview_url'] = rewrite_preview_url(
-            request,
-            preview_url=result.get('preview_url') or '',
-            preview_path=result.get('preview_path') or '',
-        )
-
-    return JsonResponse({
-        'success': True,
-        'task_id': str(task.id),
-        'status': task.status,
-        'file_name': task.original_name,
-        'file_path': task.file_path,
-        'result': result,
-        'error': task.error,
-    })
-
-
-@login_required
-@customer_required
-def api_customer_upload_asset(request):
-    """同源读取客户上传目录下的预览/PDF（避免 OSS 跨域导致 Canvas 失败）。"""
-    path = request.GET.get('path', '').strip().replace('\\', '/').lstrip('/')
-    from utils.file_access import assert_customer_file_path
-    ok, err = assert_customer_file_path(request.user, path)
-    if not ok:
-        return HttpResponse(status=404)
-    try:
-        if not default_storage.exists(path):
-            return HttpResponse(status=404)
-        with default_storage.open(path) as fh:
-            data = fh.read()
-    except Exception:
-        logger.exception('读取客户上传资源失败 path=%s', path)
-        return HttpResponse(status=404)
-    content_type = 'application/octet-stream'
-    lower = path.lower()
-    if lower.endswith('.png'):
-        content_type = 'image/png'
-    elif lower.endswith('.jpg') or lower.endswith('.jpeg'):
-        content_type = 'image/jpeg'
-    elif lower.endswith('.pdf'):
-        content_type = 'application/pdf'
-    response = HttpResponse(data, content_type=content_type)
-    response['Cache-Control'] = 'private, max-age=3600'
-    return response
-
-
-def _resolve_effect_preview_storage_path(effect_url):
-    """Map effect preview URL (same-origin upload-asset or /media/) to storage path."""
-    from urllib.parse import parse_qs, unquote, urlparse
-
-    if not effect_url:
-        return ''
-    raw = str(effect_url).strip()
-    if 'upload-asset' in raw:
-        parsed = urlparse(raw if '://' in raw else f'http://local{raw}')
-        rel = unquote((parse_qs(parsed.query).get('path') or [''])[0])
-        if rel and '..' not in rel.replace('\\', '/').split('/'):
-            return rel.lstrip('/')
-    if raw.startswith(settings.MEDIA_URL):
-        return raw[len(settings.MEDIA_URL):].lstrip('/')
-    prefix = '/' + settings.MEDIA_URL.lstrip('/')
-    if raw.startswith(prefix):
-        return raw[len(prefix):].lstrip('/')
-    if raw.startswith('order_files/'):
-        return raw
-    if raw.startswith('http') and settings.MEDIA_URL.lstrip('/') in raw:
-        return raw.split(settings.MEDIA_URL.lstrip('/'), 1)[-1].split('?')[0]
-    return ''
-
-
-def _save_effect_preview_as_item_preview(item, effect_url):
-    """
-    把下单页生成的效果图保存为 OrderItem.preview_image。
-    effect_url 可能是完整 URL 或相对路径（/media/customer_previews/xxx.png）。
-    保存到 customer_previews/{item.id}.png，方便 my_orders 直接复用。
-    """
-    from django.core.files.storage import default_storage
-    from django.core.files.base import ContentFile
-    import shutil
-
-    # 从 URL 中提取相对路径
-    relative_path = _resolve_effect_preview_storage_path(effect_url)
-    if not relative_path and effect_url.startswith(settings.MEDIA_URL):
-        relative_path = effect_url[len(settings.MEDIA_URL):]
-    elif not relative_path and effect_url.startswith('/' + settings.MEDIA_URL.lstrip('/')):
-        relative_path = effect_url[len('/' + settings.MEDIA_URL.lstrip('/')):]
-    elif not relative_path and effect_url.startswith('http'):
-        # Full http URL: try MEDIA_URL prefix, else download
-        media_url_full = settings.MEDIA_URL
-        if media_url_full.startswith('/') and hasattr(settings, 'BASE_URL'):
-            media_url_full = settings.BASE_URL.rstrip('/') + media_url_full
-        if media_url_full in effect_url:
-            relative_path = effect_url.split(media_url_full, 1)[1].split('?')[0]
-        else:
-            import requests
-            response = requests.get(effect_url, timeout=10)
-            response.raise_for_status()
-            target_rel = f"customer_previews/{item.id}.png"
-            default_storage.save(target_rel, ContentFile(response.content))
-            item.preview_image = target_rel
-            item.save(update_fields=['preview_image'])
-            return
-
-    if not relative_path:
-        return
-
-    source_path = os.path.join(settings.MEDIA_ROOT, relative_path)
-    target_rel = f"customer_previews/{item.id}.png"
-    target_path = os.path.join(settings.MEDIA_ROOT, target_rel)
-
-    if os.path.exists(source_path):
-        os.makedirs(os.path.dirname(target_path), exist_ok=True)
-        shutil.copy2(source_path, target_path)
-        item.preview_image = target_rel
-        item.save(update_fields=['preview_image'])
-    elif default_storage.exists(relative_path):
-        # 文件在存储后端（OSS）上，下载后重新保存
-        content = default_storage.open(relative_path).read()
-        default_storage.save(target_rel, ContentFile(content))
-        item.preview_image = target_rel
-        item.save(update_fields=['preview_image'])
+    return JsonResponse({'success': True, 'files': results})
 
 
 @transaction.atomic
 def _handle_quick_order_post(request, profile, tier):
     """处理单页下单的POST请求（支持规格组模式 / 混合规格下单）"""
-    from utils.pricing_tiers import get_customer_price, is_hidden_order_product
+    from utils.pricing_tiers import get_customer_price
     import json
 
     # 其他字段
     special_requests = request.POST.get('special_requests', '')
-    preset_options = json.dumps([
-        opt for opt in request.POST.getlist('preset_options')
-        if opt != 'urgent'
-    ], ensure_ascii=False)
-    urgent = False
+    preset_options = request.POST.getlist('preset_options')
+    urgent = request.POST.get('urgent') == 'on'
     delivery_type = request.POST.get('delivery_type', 'express')
     address_id = request.POST.get('address_id')
 
@@ -1213,19 +1009,11 @@ def _handle_quick_order_post(request, profile, tier):
         messages.error(request, '请添加至少一个规格组并上传文件')
         return redirect('place_order')
 
-    merchant = getattr(profile, 'merchant', None)
-    if not profile.merchant_id or merchant is None:
-        messages.error(request, '账号未关联商家，无法下单，请联系客服。')
-        return redirect('place_order')
-
     # 检查所有规格组数据
     total_files = 0
     for gi, sg in enumerate(spec_groups):
         if not sg.get('product_name'):
             messages.error(request, f'规格组 {gi+1}：请选择细分产品')
-            return redirect('place_order')
-        if is_hidden_order_product(sg.get('product_name')):
-            messages.error(request, f'规格组 {gi+1}：该产品已下架，请重新选择')
             return redirect('place_order')
         if not sg.get('material'):
             messages.error(request, f'规格组 {gi+1}：请选择材质')
@@ -1243,44 +1031,36 @@ def _handle_quick_order_post(request, profile, tier):
     from django.utils import timezone
     order = Order.objects.create(
         customer=request.user,
-        merchant=merchant,
+        merchant=profile.merchant,
         status='pending_confirm',
         urgent=urgent,
         delivery_type=delivery_type,
+        special_requests=special_requests,
         preset_options=preset_options,
         is_submitted=True,
         submitted_at=timezone.now(),
         file_uploaded_at=timezone.now(),
     )
-    apply_customer_defaults_to_order(order, profile, posted_special_requests=special_requests)
-    order.save(update_fields=['special_requests', 'ship_deadline', 'customer_category'])
 
     # 地址 + 运费预估
     if address_id:
-        address = None
         try:
             address = Address.objects.get(pk=address_id, user=request.user)
             order.delivery_address = address
+            # 计算并保存预估运费
+            from utils.delivery_fee import estimate_order_delivery_fee
             fee_result = estimate_order_delivery_fee(
                 order_items=spec_groups,
                 customer_province=address.province,
-                customer_city=address.city or '',
-                address=address,
             )
-            order.delivery_fee = fee_result['estimated_fee']
+            order.delivery_fee = fee_result['预估运费']
             order.delivery_factory = fee_result['factory']
             order.save(update_fields=['delivery_address', 'delivery_fee', 'delivery_factory'])
         except Address.DoesNotExist:
             pass
-        except Exception:
-            logger.exception('下单运费预估失败 order=%s', order.pk)
-            if address is not None:
-                order.delivery_address = address
-                order.save(update_fields=['delivery_address'])
 
     # 为每个规格组的每个文件创建订单明细
     all_items = []
-    has_unpriced_items = False
     for sg in spec_groups:
         product_name = sg.get('product_name')
         material = sg.get('material')
@@ -1291,23 +1071,14 @@ def _handle_quick_order_post(request, profile, tier):
             unit_price = get_customer_price(profile, product_name, material, thickness)
             if not unit_price:
                 unit_price = Decimal('0')
-        if unit_price <= 0:
-            has_unpriced_items = True
 
         files = sg.get('files', [])
         group_special_requests = sg.get('special_requests', '')
+        scale_ratio = Decimal(str(sg.get('scale_ratio', 100) or 100))
         for fd in files:
             item_length = Decimal(str(fd.get('length_mm', 0) or 0))
             item_width = Decimal(str(fd.get('width_mm', 0) or 0))
-            item_qty = _safe_order_quantity(fd.get('quantity', 1))
-            # 单文件缩放比例（兼容旧版整组统一传入）
-            file_scale_ratio = fd.get('scale_ratio')
-            if file_scale_ratio is None:
-                file_scale_ratio = sg.get('scale_ratio', 100)
-            from utils.scale_ratio import sanitize_scale_ratio
-            scale_ratio = sanitize_scale_ratio(file_scale_ratio)
-            # 深度要求
-            depth = _sanitize_order_depth(fd.get('depth', '') or sg.get('depth', ''))
+            item_qty = int(fd.get('quantity', 1))
             item = OrderItem.objects.create(
                 order=order,
                 product_name=product_name,
@@ -1322,20 +1093,11 @@ def _handle_quick_order_post(request, profile, tier):
                 file_processed=file_processed,
                 file_standard_checked=file_standard_checked,
                 is_image_file=is_image_file,
-                red_box_data=json.dumps(fd.get('boxes') or [], ensure_ascii=False),
+                preview_image=fd.get('preview_url', ''),
+                red_box_data=json.dumps(fd.get('boxes', [])),
                 special_requests=group_special_requests,
                 scale_ratio=scale_ratio,
-                depth=depth,
             )
-
-            # 【修复】如果用户在下单页选中了效果图，保存为订单预览图
-            selected_effect_url = fd.get('selected_effect_url', '')
-            if selected_effect_url:
-                try:
-                    _save_effect_preview_as_item_preview(item, selected_effect_url)
-                except Exception:
-                    logger.exception('保存订单效果图预览失败')
-
             all_items.append(item)
 
     order.update_total()
@@ -1346,25 +1108,18 @@ def _handle_quick_order_post(request, profile, tier):
         profile.save(update_fields=['last_order_note'])
 
     # 信用额度支付
-    from utils.credit import try_charge_credit
-    if has_unpriced_items or order.total_amount <= 0:
-        messages.success(request, f'订单 {order.sn} 提交成功（含{total_files}个文件），等待商家确认报价。')
-    elif try_charge_credit(request.user, order.total_amount)[0]:
+    if order.total_amount <= profile.credit_remaining:
+        profile.credit_used += order.total_amount
+        profile.save(update_fields=['credit_used'])
         order.transition_status('paid', operator=request.user, remark='信用额度支付')
-        try:
-            from utils.plate_layout import auto_generate_plate_layout_for_order
-            auto_generate_plate_layout_for_order(order)
-            order.plate_status = 'auto_generated'
-            order.save(update_fields=['plate_status'])
-        except Exception:
-            logger.exception('自动拼版失败 order=%s', order.sn)
+        from utils.plate_layout import auto_generate_plate_layout_for_order
+        auto_generate_plate_layout_for_order(order)
+        order.plate_status = 'auto_generated'
+        order.save(update_fields=['plate_status'])
         messages.success(request, f'订单 {order.sn} 提交成功（含{total_files}个文件），已使用信用额度支付。')
     else:
         order.transition_status('pending_payment', operator=request.user, remark='信用额度不足')
         messages.warning(request, f'订单 {order.sn} 提交成功（含{total_files}个文件），但信用额度不足，订单状态为待支付。')
-
-    from utils.place_order_draft import clear_place_order_draft
-    clear_place_order_draft(request.user)
 
     return redirect('my_orders')
 
@@ -1442,11 +1197,9 @@ def subaccount_add(request):
         password = request.POST.get('password')
         real_name = request.POST.get('real_name', '')
 
-        from apps.accounts.user_utils import phone_taken_for_type, suggest_username
-        if phone_taken_for_type(phone, 'customer'):
-            messages.error(request, '该手机号已注册终端客户账号')
+        if User.objects.filter(phone=phone).exists():
+            messages.error(request, '该手机号已被注册')
         else:
-            username = suggest_username(phone, 'customer', username or phone)
             user = User.objects.create_user(
                 username=username, phone=phone, password=password,
                 user_type='customer', is_approved=True
@@ -1583,25 +1336,6 @@ def customer_statement_export(request, statement_id):
 
 @login_required
 @customer_required
-def download_customer_preview(request, order_id, item_id):
-    """客户安全查看/下载订单项预览图（兼容 OSS）"""
-    from django.http import Http404
-    from utils.order_preview import stream_customer_item_preview
-
-    order = get_object_or_404(Order, id=order_id, customer=request.user)
-    item = get_object_or_404(OrderItem, id=item_id, order=order)
-
-    data, content_type = stream_customer_item_preview(item, dpi=150)
-    if not data:
-        raise Http404('预览图不存在')
-
-    response = HttpResponse(data, content_type=content_type)
-    response['Cache-Control'] = 'private, max-age=3600'
-    return response
-
-
-@login_required
-@customer_required
 def download_customer_file(request, order_id, item_id):
     """
     客户安全下载自己的订单文件
@@ -1725,57 +1459,51 @@ def api_pdf_red_boxes(request):
 
     try:
         from utils.pdf_processor import _get_pdf_local_path, generate_pdf_preview
-        from utils.pdf_red_box import smart_extract_boxes_for_order, MAX_RESULT_BOXES
+        from utils.pdf_red_box import find_colored_rectangles
 
         local_path = _get_pdf_local_path(file_path)
         if not local_path:
             return JsonResponse({'success': False, 'error': '文件读取失败'})
 
-        # 生成预览图（用于 Canvas 背景，存用户目录避免 OSS 跨域）
-        preview_path = f"order_files/{request.user.id}/previews/{uuid.uuid4().hex}.png"
+        # 生成预览图（用于 Canvas 背景）
         preview_url = None
-        img_width, img_height = 0, 0
+        preview_filename = f"previews/{uuid.uuid4().hex}.png"
         try:
-            from utils.customer_media_urls import customer_upload_asset_url
-            preview_result = generate_pdf_preview(
-                local_path, preview_path, dpi=72, black_only=True, return_size=True,
-            )
-            if preview_result:
-                _, img_width, img_height = preview_result
-                preview_url = customer_upload_asset_url(request, preview_path)
+            # 【修复】降低DPI到72，减少处理时间
+            preview_url = generate_pdf_preview(local_path, preview_filename, dpi=72, black_only=True)
         except Exception:
             logger.exception('PDF红框预览图生成失败')
 
-        # 获取预览图实际尺寸（generate 已返回则跳过）
-        if preview_url and (img_width <= 0 or img_height <= 0):
+        # 获取预览图实际尺寸
+        img_width, img_height = 0, 0
+        if preview_url:
             try:
                 from PIL import Image
-                if default_storage.exists(preview_path):
-                    with default_storage.open(preview_path) as pf:
-                        with Image.open(pf) as im:
-                            img_width, img_height = im.size
+                abs_preview = os.path.join(settings.MEDIA_ROOT, preview_filename)
+                if os.path.exists(abs_preview):
+                    with Image.open(abs_preview) as im:
+                        img_width, img_height = im.size
             except Exception:
                 logger.exception('读取预览图尺寸失败')
 
-        # 页面尺寸（点坐标基准）
+        # 识别红框（基于 PDF 点坐标）
         doc = fitz.open(local_path)
         page = doc[0]
         page_pt_width = page.rect.width
         page_pt_height = page.rect.height
         doc.close()
 
-        # 与上传流程一致：智能识别框 + 数量
-        box_info = smart_extract_boxes_for_order(local_path)
-        raw_boxes = (box_info or {}).get('boxes', [])
+        boxes = find_colored_rectangles(local_path)
+        pt_to_mm = 25.4 / 72.0
 
         # 计算点坐标 -> 预览图像素坐标的转换比例
         px_scale_x = img_width / page_pt_width if page_pt_width > 0 and img_width > 0 else 1
         px_scale_y = img_height / page_pt_height if page_pt_height > 0 and img_height > 0 else px_scale_x
 
         box_list = []
-        for idx, r in enumerate(raw_boxes[:MAX_RESULT_BOXES]):
-            length_mm = round(max(r['length_mm'], r['width_mm']), 2)
-            width_mm = round(min(r['length_mm'], r['width_mm']), 2)
+        for idx, r in enumerate(boxes[:10]):  # 最多10个框
+            length_mm = round(max(r['width'], r['height']) * pt_to_mm, 2)
+            width_mm = round(min(r['width'], r['height']) * pt_to_mm, 2)
             box_list.append({
                 'id': idx,
                 # 返回基于预览图像素的坐标，前端 Canvas 可直接使用
@@ -1783,15 +1511,10 @@ def api_pdf_red_boxes(request):
                 'y': round(r['y'] * px_scale_y, 2),
                 'width': round(r['width'] * px_scale_x, 2),
                 'height': round(r['height'] * px_scale_y, 2),
-                # 保留原始 PDF 点坐标，供后端生产流程使用
-                'pt_x': r['x'],
-                'pt_y': r['y'],
-                'pt_width': r['width'],
-                'pt_height': r['height'],
-                'area': round(r.get('width', 0) * r.get('height', 0) * px_scale_x * px_scale_y, 2),
+                'area': round(r.get('area', r['width'] * r['height']) * px_scale_x * px_scale_y, 2),
                 'length_mm': length_mm,
                 'width_mm': width_mm,
-                'quantity': max(int(r.get('quantity') or 1), 1),
+                'quantity': 1,
             })
 
         # 清理临时文件
@@ -1855,16 +1578,14 @@ def api_preview_effect(request):
             actual_effect_type = get_effect_type(product_name)
 
         # 获取 PDF 本地路径（支持 OSS 文件自动下载到临时文件）
-        from utils.pdf_processor import _get_pdf_local_path
+        from utils.pdf_processor import _get_pdf_local_path, generate_pdf_preview2
         pdf_path = _get_pdf_local_path(file_path)
         if not pdf_path:
             return JsonResponse({'success': False, 'error': 'PDF文件不存在或无法读取'})
 
-        from utils.customer_media_urls import (
-            customer_preview_storage_path,
-            customer_upload_asset_url,
-        )
-        output_filename = customer_preview_storage_path(request.user.id)
+        output_filename = f"customer_previews/{uuid.uuid4().hex}.png"
+        output_path = os.path.join(settings.MEDIA_ROOT, output_filename)
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
         doc = fitz.open(pdf_path)
         if len(doc) == 0:
@@ -1874,40 +1595,28 @@ def api_preview_effect(request):
         # 去除红框标记线：红框仅用于计价，不应出现在效果预览图中
         from utils.plate_preview_effects import remove_red_boxes_from_pdf
         remove_red_boxes_from_pdf(doc)
-
-        page = doc[0]
-        # 【修复】适度提高DPI到100，改善效果图细节；同时限制最大尺寸避免卡死
+        
+        # page = doc[0]
+        # 【修复】降低DPI从150到72，大幅减少处理时间和内存占用
         # runserver 单线程 + SQLite 环境下，大图处理会导致后续请求全部阻塞
-        zoom = 100 / 72
-        mat = fitz.Matrix(zoom, zoom)
-        pix = page.get_pixmap(matrix=mat)
-        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        doc.close()
+        # zoom = 72 / 72
+        # mat = fitz.Matrix(zoom, zoom)
+        # pix = page.get_pixmap(matrix=mat)
+        # img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        # doc.close()
 
+        output_path = generate_pdf_preview2(pdf_path, output_path, output_type='path', color_mode='binary') 
         # 【修复】限制最大处理尺寸，避免超大PDF卡死
-        max_size = 1400
-        if img.width > max_size or img.height > max_size:
-            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-
-        result = apply_plate_effect(img, actual_effect_type,
-                                    emboss_direction=emboss_direction,
-                                    emboss_strength=emboss_strength)
-
-        # 生成到临时文件，然后上传到 Django 默认存储后端（本地或 OSS）
-        import tempfile
-        from django.core.files.base import File
-        with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tmp:
-            tmp_path = tmp.name
-        try:
-            result.save(tmp_path, "PNG")
-            with open(tmp_path, 'rb') as f:
-                default_storage.save(output_filename, File(f))
-        finally:
-            try:
-                os.unlink(tmp_path)
-            except Exception:
-                pass
-
+        # max_size = 1200
+        # if img.width > max_size or img.height > max_size:
+        #     img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+         
+        # result = apply_plate_effect(img, actual_effect_type,
+        #                             emboss_direction=emboss_direction,
+        #                             emboss_strength=emboss_strength)
+        
+        # result.save(output_path, "PNG")
+        
         # 清理临时文件
         if pdf_path != file_path and not pdf_path.startswith(str(settings.MEDIA_ROOT)):
             try:
@@ -1915,25 +1624,12 @@ def api_preview_effect(request):
             except Exception:
                 logger.warning('效果预览清理临时PDF文件失败', exc_info=True)
 
-        # 【修复】直接根据实际效果类型返回名称，避免 get_effect_name 因 key 命名空间不同返回"普通"
-        effect_name_map = {
-            'normal': '普通',
-            'gold_flat': '烫金光泽',
-            'gold_satin': '金色平雕',
-            'emboss_deboss': '压纹凹陷',
-            'relief_strong': '激凸浮雕',
-            'deboss_strong': '激凹凹陷',
-            'relief_gold': '金色浮雕',
-            'relief_gold_multi': '多层金色浮雕',
-            'film_transparent': '菲林半透明',
-        }
-        effect_name = effect_name_map.get(actual_effect_type, '普通')
+        effect_name = get_effect_name(product_name, effect_type or None)
 
-        effect_url = customer_upload_asset_url(request, output_filename)
+        effect_url = settings.MEDIA_URL + output_filename
         return JsonResponse({
             'success': True,
             'effect_url': effect_url,
-            'effect_path': output_filename,
             'effect_type': actual_effect_type,
             'effect_name': effect_name,
         })
@@ -1971,15 +1667,9 @@ def api_preview_3d(request):
 
     try:
         from utils.plate_preview_effects import generate_3d_preview_maps
-        from utils.pdf_processor import _get_pdf_local_path
-
-        # 【修复】先获取本地路径，支持 OSS 文件自动下载到临时文件
-        pdf_path = _get_pdf_local_path(file_path)
-        if not pdf_path:
-            return JsonResponse({'success': False, 'error': 'PDF文件不存在或无法读取'})
 
         maps = generate_3d_preview_maps(
-            pdf_path,
+            file_path,
             'customer_previews',
             product_name,
             effect_type or None,
@@ -1987,13 +1677,6 @@ def api_preview_3d(request):
             emboss_direction=emboss_direction,
             emboss_strength=emboss_strength
         )
-
-        # 清理临时文件
-        if pdf_path != file_path and not pdf_path.startswith(str(settings.MEDIA_ROOT)):
-            try:
-                os.unlink(pdf_path)
-            except Exception:
-                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
 
         if not maps:
             return JsonResponse({'success': False, 'error': '3D贴图生成失败'})
@@ -2028,12 +1711,7 @@ def api_delivery_fee_estimate(request):
         data = request.POST
 
     address_id = data.get('address_id')
-    spec_groups = data.get('spec_groups') or []
-    try:
-        item_count = int(data.get('item_count', 1))
-    except (TypeError, ValueError):
-        item_count = 1
-    item_count = max(1, min(item_count, 999))
+    item_count = int(data.get('item_count', 1))
 
     if not address_id:
         return JsonResponse({'error': '请选择收货地址'}, status=400)
@@ -2043,21 +1721,11 @@ def api_delivery_fee_estimate(request):
     except Address.DoesNotExist:
         return JsonResponse({'error': '地址不存在'}, status=404)
 
-    order_items = spec_groups if spec_groups else ([{}] * item_count)
-    resolved_province = resolve_address_province(address)
+    # 计算预估运费
     result = estimate_order_delivery_fee(
-        order_items=order_items,
+        order_items=[{}] * item_count,
         customer_province=address.province,
-        customer_city=address.city or '',
-        address=address,
     )
-
-    extra_kg = max(0, int(result['chargeable_weight_kg']) - 1)
-    weight_note = f"预估实重约{result['weight_kg']}kg，计费{int(result['chargeable_weight_kg'])}kg"
-    if extra_kg > 0:
-        weight_note += f"（首重¥{result['first_kg']}+续重{extra_kg}kg×¥{result['extra_kg']}/kg）"
-    else:
-        weight_note += f"（首重¥{result['first_kg']}）"
 
     return JsonResponse({
         'success': True,
@@ -2065,19 +1733,11 @@ def api_delivery_fee_estimate(request):
         'factory_code': result['factory'],
         'rate_name': result['rate_name'],
         'rate_code': result['rate_code'],
-        'delivery_fee': float(result['estimated_fee']),
-        'delivery_fee_str': f"¥{result['estimated_fee']}",
+        'delivery_fee': float(result['预估运费']),
+        'delivery_fee_str': f"¥{result['预估运费']}",
         'note': result['note'],
         'weight_estimate': result['weight_kg'],
-        'chargeable_weight_kg': result['chargeable_weight_kg'],
-        'weight_note': weight_note,
-        '首重费用': float(result['first_kg_fee']),
-        '续重费用': float(result['extra_kg_fee']),
         'customer_province': address.province,
-        'customer_city': address.city or '',
-        'customer_district': address.district or '',
-        'resolved_province': resolved_province,
-        'api_version': PLACE_ORDER_UI_VERSION,
     })
 
 
@@ -2088,10 +1748,7 @@ def api_tracking_query(request, order_id):
     AJAX接口：查询订单物流轨迹
     支持GET（带缓存）和POST（强制刷新）
     """
-    order = get_object_or_404(
-        Order.objects.select_related('delivery_address'),
-        pk=order_id, customer=request.user, is_submitted=True,
-    )
+    order = get_object_or_404(Order, pk=order_id, customer=request.user, is_submitted=True)
     
     if not order.tracking_number:
         return JsonResponse({
@@ -2100,10 +1757,15 @@ def api_tracking_query(request, order_id):
             'data': None
         })
     
-    from utils.kuaidi100 import query_order_tracking, format_tracking_data
+    from utils.kuaidi100 import query_tracking, format_tracking_data
+    from django.core.cache import cache
+    
+    # 强制刷新：POST请求清除缓存
+    if request.method == 'POST':
+        cache.delete(f'kuaidi100:{order.tracking_number}')
     
     try:
-        result = query_order_tracking(order, force_refresh=(request.method == 'POST'))
+        result = query_tracking(order.tracking_number, order.tracking_company or None)
         if result['success']:
             tracking_data = format_tracking_data(result['data'])
             # 更新缓存
