@@ -658,19 +658,15 @@ def my_orders(request):
     page_orders = list(page_obj.object_list)
 
     # 列表页只读缓存数据，不在请求内查外部物流或生成 PDF 缩略图，避免页面超时。
+    from utils.order_preview import enrich_customer_order_items
     for order in page_orders:
         order.tracking_summary = None
         if order.status in ('shipped', 'received') and order.tracking_number:
             if order.tracking_status and order.tracking_last_context:
                 order.tracking_summary = order.get_tracking_summary()
+        enrich_customer_order_items(order)
         for item in order.items.all():
             item.file_exists = bool(item.file)
-            item.preview_url = None
-            if item.preview_image and item.preview_image.name:
-                try:
-                    item.preview_url = item.preview_image.url
-                except Exception:
-                    item.preview_url = None
 
     # ===== 自动确认收货：已发货超过7天未确认的订单 =====
     seven_days_ago = timezone.now() - timedelta(days=7)
