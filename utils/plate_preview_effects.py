@@ -784,22 +784,27 @@ def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=
     }
     """
     try:
-        if not os.path.isabs(pdf_path):
-            pdf_path = os.path.join(settings.MEDIA_ROOT, pdf_path)
+        from utils.pdf_processor import _get_pdf_local_path
+        
         if not os.path.isabs(output_dir):
             output_dir = os.path.join(settings.MEDIA_ROOT, output_dir)
         
-        if not os.path.exists(pdf_path):
+        local_pdf_path = _get_pdf_local_path(pdf_path)
+        if not local_pdf_path:
+            logger.error('[3D预览] PDF文件不存在或无法读取: %s', pdf_path)
             return None
         
+        os.makedirs(output_dir, exist_ok=True)
+        
         # 打开PDF
-        doc = fitz.open(pdf_path)
+        doc = fitz.open(local_pdf_path)
         if len(doc) == 0:
             doc.close()
             return None
 
         # 去除红框标记线：红框仅用于计价，不应出现在 3D 预览贴图中
-        remove_red_boxes_from_pdf(doc)
+        # 获取红框列表用于后续裁剪
+        boxes = remove_red_boxes_from_pdf(doc)
 
         page = doc[0]
         zoom = dpi / 72
@@ -807,58 +812,61 @@ def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=
         pix = page.get_pixmap(matrix=mat)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
         doc.close()
-
-        # 限制尺寸（3D贴图过大时法线计算会很慢，保持1200）
+        
+        # 根据红框区域裁剪图片，只保留红框包围的内容区域
+        # 过滤出第0页的框，避免其他页面的框坐标干扰
+        page0_boxes = [b for b in boxes if b.get('page', 0) == 0]
+        img = _crop_to_box_area(img, page0_boxes, zoom)
+        
+        # 限制尺寸
         max_size = 1200
         if img.width > max_size or img.height > max_size:
             img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
         
-        # 获取效果类型
+        # 获取效果类型（用于高度图/法线贴图的凹凸方向）
         effect_type = plate_type_key or get_effect_type(product_name)
         
-        # 生成彩色效果图
-        color_img = apply_plate_effect(img, effect_type,
-                                       emboss_direction=emboss_direction,
-                                       emboss_strength=emboss_strength)
+        # 生成彩色效果图（始终使用金色浮雕效果，参考金色部分）
+        color_img = effect_relief_gold(img, direction=emboss_direction, strength=emboss_strength)
         
-        # 生成高度图和法线贴图
+        # 生成高度图和法线贴图（根据effect_type和emboss_direction决定凹凸方向）
+        # 降低强度，让浮雕效果更薄更自然
         displacement = generate_displacement_map(img, effect_type,
-                                                 intensity=emboss_strength / 1.5)
-        normal = generate_normal_map(img, effect_type)
+                                                 intensity=0.3,
+                                                 emboss_direction=emboss_direction)
+        normal = generate_normal_map(img, effect_type,
+                                     emboss_direction=emboss_direction)
         
-        # 保存到临时目录，然后上传到 Django 默认存储后端（本地或 OSS）
-        import tempfile
-        from django.core.files.base import File
-        from django.core.files.storage import default_storage
-        
+        # 保存文件
         base_name = os.urandom(8).hex()
-        color_rel = f"customer_previews/{base_name}_color.png"
-        disp_rel = f"customer_previews/{base_name}_disp.png"
-        normal_rel = f"customer_previews/{base_name}_normal.png"
+        color_path = os.path.join(output_dir, f"{base_name}_color.png")
+        disp_path = os.path.join(output_dir, f"{base_name}_disp.png")
+        normal_path = os.path.join(output_dir, f"{base_name}_normal.png")
         
-        with tempfile.TemporaryDirectory() as tmpdir:
-            color_path = os.path.join(tmpdir, f"{base_name}_color.png")
-            disp_path = os.path.join(tmpdir, f"{base_name}_disp.png")
-            normal_path = os.path.join(tmpdir, f"{base_name}_normal.png")
-            
-            color_img.save(color_path, "PNG")
-            displacement.save(disp_path, "PNG")
-            normal.save(normal_path, "PNG")
-            
-            with open(color_path, 'rb') as f:
-                default_storage.save(color_rel, File(f))
-            with open(disp_path, 'rb') as f:
-                default_storage.save(disp_rel, File(f))
-            with open(normal_path, 'rb') as f:
-                default_storage.save(normal_rel, File(f))
+        color_img.save(color_path, "PNG")
+        displacement.save(disp_path, "PNG")
+        normal.save(normal_path, "PNG")
+        
+        # 清理临时文件
+        if local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
+            try:
+                os.unlink(local_pdf_path)
+            except Exception:
+                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
         
         return {
-            'color_url': default_storage.url(color_rel),
-            'displacement_url': default_storage.url(disp_rel),
-            'normal_url': default_storage.url(normal_rel),
+            'color_url': settings.MEDIA_URL + f"customer_previews/{base_name}_color.png",
+            'displacement_url': settings.MEDIA_URL + f"customer_previews/{base_name}_disp.png",
+            'normal_url': settings.MEDIA_URL + f"customer_previews/{base_name}_normal.png",
             'width': img.width,
             'height': img.height,
         }
     except Exception:
+        # 清理临时文件
+        if 'local_pdf_path' in locals() and local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
+            try:
+                os.unlink(local_pdf_path)
+            except Exception:
+                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
         logger.exception('生成3D预览贴图失败')
         return None

@@ -1965,15 +1965,9 @@ def api_preview_3d(request):
 
     try:
         from utils.plate_preview_effects import generate_3d_preview_maps
-        from utils.pdf_processor import _get_pdf_local_path
-
-        # 【修复】先获取本地路径，支持 OSS 文件自动下载到临时文件
-        pdf_path = _get_pdf_local_path(file_path)
-        if not pdf_path:
-            return JsonResponse({'success': False, 'error': 'PDF文件不存在或无法读取'})
 
         maps = generate_3d_preview_maps(
-            pdf_path,
+            file_path,
             'customer_previews',
             product_name,
             effect_type or None,
@@ -1981,13 +1975,6 @@ def api_preview_3d(request):
             emboss_direction=emboss_direction,
             emboss_strength=emboss_strength
         )
-
-        # 清理临时文件
-        if pdf_path != file_path and not pdf_path.startswith(str(settings.MEDIA_ROOT)):
-            try:
-                os.unlink(pdf_path)
-            except Exception:
-                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
 
         if not maps:
             return JsonResponse({'success': False, 'error': '3D贴图生成失败'})
@@ -2003,6 +1990,7 @@ def api_preview_3d(request):
     except Exception:
         logger.exception('3D预览贴图生成失败')
         return JsonResponse({'success': False, 'error': '3D预览生成失败，请稍后重试'})
+
 
 
 @login_required
