@@ -49,35 +49,11 @@
         background: #fff;
         cursor: crosshair;
         max-width: 100%;
-        overflow: hidden;
-        line-height: 0;
-    }
-    .pdf-preview-bg {
-        display: block;
-        max-width: 100%;
-        width: auto;
-        height: auto;
-        pointer-events: none;
-        user-select: none;
+        overflow: auto;
     }
     .pdf-canvas-wrapper canvas {
-        position: absolute;
-        top: 0;
-        left: 0;
         display: block;
         max-width: 100%;
-        z-index: 1;
-    }
-    .file-scale-section,
-    .file-depth-section {
-        position: relative;
-        z-index: 2;
-    }
-    .group-depth-section.depth-active {
-        background: #eef6ff;
-        border: 1px solid #0d6efd;
-        border-radius: 8px;
-        padding: 12px;
     }
     .pdf-canvas-wrapper.is-drawing {
         cursor: crosshair;
@@ -175,16 +151,6 @@
         font-size: 13px;
         color: var(--text-muted);
     }
-    .manual-quote-notice {
-        margin-top: 10px;
-        padding: 8px 10px;
-        border-radius: var(--radius-sm);
-        background: #fff7e6;
-        border: 1px solid #ffd591;
-        color: #ad4e00;
-        font-size: 13px;
-        line-height: 1.5;
-    }
     .section-title {
         font-size: 14px;
         font-weight: 600;
@@ -265,60 +231,12 @@
     .spec-group-card .card-body {
         padding: 16px;
     }
-    /* 订单确认：尺寸数量核对 */
-    .order-confirm-spec-list {
-        margin: 8px 0 4px;
-        padding: 10px 12px;
-        background: #f8fafc;
-        border: 1px solid #e9ecef;
-        border-radius: 8px;
-        font-size: 12px;
-        line-height: 1.5;
-    }
-    /* 订单确认：各框分项计价 */
-    #groupPriceDetails.order-price-breakdown {
-        margin: 8px 0 4px;
-        padding: 10px 12px;
-        background: #f8fafc;
-        border: 1px solid #e9ecef;
-        border-radius: 8px;
-        font-size: 12px;
-        line-height: 1.5;
-    }
-    #groupPriceDetails.order-price-breakdown:empty {
-        display: none;
-    }
-    .order-price-group .order-spec-group-title {
-        font-weight: 600;
-        color: #495057;
-        margin-bottom: 4px;
-    }
-    .order-price-file .order-spec-file-name {
-        color: #212529;
-        font-weight: 500;
-        margin-top: 6px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .order-price-box-line {
-        color: #6c757d;
-        padding-left: 8px;
-        margin-top: 2px;
-    }
-    .order-price-group-subtotal {
-        color: #495057;
-        border-top: 1px dashed #dee2e6;
-        padding-top: 6px;
-        margin-top: 6px;
-    }
     .spec-grid {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
     }
     .spec-option {
-        position: relative;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -348,38 +266,6 @@
     .spec-option.active .check-icon {
         display: inline;
     }
-    .product-grid .spec-option[data-help]:hover::after,
-    .product-grid .spec-option[data-help]:focus::after {
-        content: attr(data-help);
-        position: absolute;
-        left: 0;
-        top: calc(100% + 8px);
-        z-index: 30;
-        width: max-content;
-        max-width: min(520px, 80vw);
-        padding: 8px 10px;
-        border-radius: var(--radius-sm);
-        background: #0f172a;
-        color: #fff;
-        font-size: 13px;
-        line-height: 1.5;
-        font-weight: 400;
-        white-space: normal;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
-        pointer-events: none;
-    }
-    .product-grid .spec-option[data-help]:hover::before,
-    .product-grid .spec-option[data-help]:focus::before {
-        content: "";
-        position: absolute;
-        left: 18px;
-        top: calc(100% + 2px);
-        z-index: 31;
-        border-left: 6px solid transparent;
-        border-right: 6px solid transparent;
-        border-bottom: 6px solid #0f172a;
-        pointer-events: none;
-    }
     .spec-placeholder {
         color: var(--text-muted);
         font-size: 13px;
@@ -393,7 +279,6 @@
     }
     /* 缩放选项样式 */
     .scale-option {
-        position: relative;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -416,12 +301,8 @@
         color: var(--primary);
         font-weight: 500;
     }
-    .scale-option input[type="radio"] {
+    .scale-option input {
         display: none;
-    }
-    button.scale-option {
-        appearance: none;
-        -webkit-appearance: none;
     }
     .scale-custom-input {
         display: none;
@@ -434,13 +315,6 @@
     .scale-custom-input.show {
         display: block;
     }
-    .depth-note-input {
-        display: none;
-        margin-top: 10px;
-    }
-    .depth-note-input.show {
-        display: block;
-    }
     .scale-info-text {
         font-size: 12px;
         color: #856404;
@@ -449,113 +323,12 @@
         border-radius: 6px;
         margin-bottom: 10px;
     }
-    .product-help-usage {
-        font-size: 14px;
-        line-height: 1.6;
-        margin-bottom: 16px;
-        color: var(--text-body, #212529);
-    }
-    .product-help-usage .help-label {
-        font-weight: 600;
-        color: var(--primary, #0d6efd);
-    }
-    .product-help-points {
-        font-size: 14px;
-        line-height: 1.6;
-    }
-    .product-help-points .help-label {
-        font-weight: 600;
-        color: var(--primary, #0d6efd);
-        display: block;
-        margin-bottom: 8px;
-    }
-    .product-help-points ul {
-        margin: 0;
-        padding-left: 1.25rem;
-    }
-    .product-help-points li {
-        margin-bottom: 6px;
-    }
-    .product-help-points li:last-child {
-        margin-bottom: 0;
-    }
-    .product-help-inline {
-        margin-top: 10px;
-    }
-    .product-help-inline-card {
-        background: #f0f7ff;
-        border: 1px solid #b6d4fe;
-        border-radius: var(--radius-md);
-        padding: 10px 12px;
-        font-size: 13px;
-        line-height: 1.5;
-    }
-    .product-help-inline-header {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 4px;
-        font-size: 14px;
-    }
-    .product-help-inline-header .product-help-collapse-btn {
-        font-size: 12px;
-        text-decoration: none;
-        padding: 0;
-    }
-    .product-help-inline-body.collapsed {
-        display: none;
-    }
-    .product-help-inline .product-help-usage {
-        font-size: 13px;
-        margin-bottom: 0;
-    }
-    .product-help-inline .product-help-points {
-        font-size: 13px;
-    }
-    .spec-option-info {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        margin-left: 4px;
-        padding: 0 4px;
-        border: none;
-        background: transparent;
-        color: #6c757d;
-        font-size: 13px;
-        cursor: pointer;
-        vertical-align: middle;
-        line-height: 1;
-    }
-    .spec-option-info:hover {
-        color: var(--primary);
-    }
-    .spec-option:not(.active) .spec-option-info {
-        opacity: 0.65;
-    }
-    #placeOrderDraftBar {
-        display: none;
-    }
-    #placeOrderDraftBar.show {
-        display: flex;
-    }
 </style>
 {% endblock %}
 
 {% block content %}
-<!-- PLACE_ORDER_UI_VERSION: 20260708-draft -->
 <form method="post" id="quickOrderForm" enctype="multipart/form-data">
     {% csrf_token %}
-
-    <div id="placeOrderDraftBar" class="alert alert-info align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <span class="small">
-            <i class="fa-solid fa-floppy-disk me-1"></i>
-            <span id="placeOrderDraftBarText">填写内容将自动暂存，下次打开可继续（已上传文件会保留；未点「开始识别」的待上传文件需重新选择）</span>
-        </span>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-outline-primary" id="saveDraftBtn">立即暂存</button>
-            <button type="button" class="btn btn-sm btn-outline-danger" id="discardDraftBtn">丢弃草稿</button>
-        </div>
-    </div>
 
     <div class="row g-3">
         <!-- 左侧：规格组列表 + 特殊要求 -->
@@ -575,6 +348,9 @@
                     <div class="mb-3">
                         <label class="form-label">快捷选项</label>
                         <div class="d-flex flex-wrap gap-2">
+                            <label class="preset-option" data-value="urgent">
+                                <input type="checkbox" name="preset_options" value="urgent"> 加急
+                            </label>
                             <label class="preset-option" data-value="no_cut">
                                 <input type="checkbox" name="preset_options" value="no_cut"> 不需要裁切
                             </label>
@@ -624,8 +400,8 @@
                         <select name="address_id" class="form-select" id="addressSelect" required>
                             <option value="">-- 请选择地址 --</option>
                             {% for addr in addresses %}
-                            <option value="{{ addr.id }}" data-province="{{ addr.province }}" data-city="{{ addr.city }}" {% if default_address and addr.id == default_address.id %}selected{% endif %}>
-                                {{ addr.contact_name }} {{ addr.phone }} - {{ addr.province }}{{ addr.city }}{{ addr.district }}{{ addr.town }}{{ addr.village }} {{ addr.detail }}
+                            <option value="{{ addr.id }}" data-province="{{ addr.province }}" {% if default_address and addr.id == default_address.id %}selected{% endif %}>
+                                {{ addr.contact_name }} {{ addr.phone }} - {{ addr.province }}{{ addr.city }}{{ addr.district }} {{ addr.detail }}
                             </option>
                             {% endfor %}
                         </select>
@@ -634,15 +410,6 @@
                             <i class="fa-solid fa-triangle-exclamation"></i> 您还没有收货地址，<a href="{% url 'my_addresses' %}">去添加</a>
                         </div>
                         {% endif %}
-                    </div>
-
-                    <!-- 各规格组分项计价（含各框尺寸数量） -->
-                    <div id="groupPriceDetails" class="order-price-breakdown"></div>
-
-                    <!-- 发货工厂（随产品大类+地址自动判断） -->
-                    <div id="shippingFactorySection" class="form-section small" style="display:none;">
-                        <div class="text-muted"><i class="fa-solid fa-industry me-1"></i> 发货工厂</div>
-                        <div id="shippingFactoryDisplay" class="fw-semibold text-dark">--</div>
                     </div>
 
                     <!-- 运费预估显示 -->
@@ -654,6 +421,16 @@
                         <div class="small text-muted" id="deliveryFeeNote"></div>
                     </div>
 
+                    <div class="form-section">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="urgent" id="urgentCheck">
+                            <label class="form-check-label" for="urgentCheck">加急（总价 +10%，3小时出货）</label>
+                        </div>
+                    </div>
+
+                    <!-- 各规格组小计 -->
+                    <div id="groupPriceDetails"></div>
+
                     <hr>
 
                     <div class="price-panel mb-3">
@@ -661,10 +438,8 @@
                         <div class="price-value">¥<span id="totalPrice">0.00</span></div>
                         <div class="small text-muted mt-1">
                             产品费 <span id="productPriceDisplay">¥0.00</span>
+                            <span id="urgentDisplay" style="display:none;"> + 加急10%</span>
                             <span id="deliveryFeeDisplay2" style="display:none;"> + 运费 <span id="deliveryFeeAmount">¥0.00</span></span>
-                        </div>
-                        <div class="manual-quote-notice" id="manualQuoteNotice" style="display:none;">
-                            <i class="fa-solid fa-circle-info me-1"></i> 请上传文件后，联系客服确认报价。
                         </div>
                     </div>
 
@@ -679,26 +454,11 @@
     </div>
 </form>
 
-<div class="modal fade" id="productHelpModal" tabindex="-1" aria-labelledby="productHelpModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="productHelpModalLabel">产品说明</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
-      </div>
-      <div class="modal-body" id="productHelpModalBody"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">知道了</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- 上传中遮罩 -->
 <div id="uploadOverlay" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.8);z-index:2000;align-items:center;justify-content:center;">
     <div class="text-center">
         <div class="spinner-border text-primary mb-2" role="status"></div>
-        <div id="uploadOverlayText" class="text-primary">正在识别文件尺寸...</div>
+        <div class="text-primary">正在识别文件尺寸...</div>
     </div>
 </div>
 {% endblock %}
@@ -706,229 +466,20 @@
 {% block extra_js %}
 <script>
 const SPEC_DATA = {{ spec_data_json|safe }};
-const DEPTH_BY_THICKNESS = {{ depth_standards_json|safe }};
-const ETCHING_PRODUCTS = {{ etching_products_json|safe }};
-const ETCHING_CATEGORY_KEYS = {{ etching_category_keys_json|safe }};
-const PRODUCT_HELP_TEXT = {{ product_help_text_json|safe }};
-const PRODUCT_HELP_FALLBACK = {
-    etching_convex: {
-        title: '凸版（烫金版）',
-        usage: '用于烫金工艺，按凸版要求制作。'
-    },
-    etching_concave: {
-        title: '凹版（压纹板）',
-        usage: '用于压纹工艺，按凹版要求制作。'
-    },
-    etching_double_sided_magnesium_bump: {
-        title: '凹凸版（双面镁击凸）',
-        usage: '用于双面镁击凸工艺；如需击凹，请备注在特殊要求里。'
-    },
-    etching_magnesium_concave_resin_convex: {
-        title: '凹凸版（镁配树脂-击凸）',
-        usage: '用于镁版配树脂版击凸工艺；如需击凹，请备注在特殊要求里。'
-    },
-    carving_flat_concave: {
-        title: '平雕凹版（压纹）',
-        usage: '用于压纹类平雕凹版。'
-    },
-    carving_flat_convex: {
-        title: '平雕凸版（烫金）',
-        usage: '用于烫金类平雕凸版。'
-    },
-    carving_relief_bump_gold: {
-        title: '烫凸一体（浮雕）',
-        usage: '请上传文件后，联系客服确认报价。'
-    },
-    carving_relief_multi_bump_gold: {
-        title: '浮雕击凸',
-        usage: '请上传文件后，联系客服确认报价。'
-    },
-    carving_relief_complex: {
-        title: '浮雕击凹',
-        usage: '请上传文件后，联系客服确认报价。'
-    }
-};
-const ETCHING_CATEGORY_LABEL = '\u8150\u8680\u7248';
-const LEGACY_PRODUCT_ALIASES = {
-    shike: 'etching_convex',
-    etching_bump_set: 'etching_double_sided_magnesium_bump',
-    carving_flat_gold: 'carving_flat_convex',
-    carving_flat_bump: 'carving_flat_concave',
-    carving_relief_gold_bump: 'carving_relief_bump_gold',
-    carving_relief_bump_set: 'carving_relief_complex',
-    pingdiao: 'carving_flat_convex',
-};
-const DEPTH_STANDARD_KEY = 'standard';
-const DEPTH_CUSTOM_KEY = 'custom';
-const THICKNESS_MATCH_TOLERANCE = 0.05;
-
-let productHelpModalInstance = null;
-
-function specPriceSuffix(t) {
-    if (t && t.has_price) {
-        return ' <span class="text-muted small">(' + (t.price_label || ('¥' + t.price + '/cm²')) + ')</span>';
-    }
-    return ' <span class="text-muted small">(待商家报价)</span>';
-}
-
-function hasPositivePrice(price) {
-    return (parseFloat(price) || 0) > 0;
-}
-
-function buildProductHelpHtml(help) {
-    if (!help) return '';
-    const pointsHtml = (help.points || [])
-        .map(point => `<li>${point}</li>`)
-        .join('');
-    const pointsBlock = pointsHtml ? `
-        <div class="product-help-points">
-            <span class="help-label">制版要点：</span>
-            <ul>${pointsHtml}</ul>
-        </div>
-    ` : '';
-    return `
-        <div class="product-help-usage">
-            ${help.usage || ''}
-        </div>
-        ${pointsBlock}
-    `;
-}
-
-function getProductHelp(prodKey) {
-    return PRODUCT_HELP_TEXT[prodKey] || PRODUCT_HELP_FALLBACK[prodKey] || null;
-}
-
-function getProductHelpSummary(prodKey) {
-    const help = getProductHelp(prodKey);
-    if (!help) return '';
-    return help.usage || help.title || '';
-}
-
-function isManualQuoteProduct(prodKey) {
-    return String(prodKey || '').startsWith('carving_relief_');
-}
-
-function updateProductHelpInline(groupId, prodKey) {
-    const panel = document.getElementById(`productHelpInline-${groupId}`);
-    if (!panel) return;
-    const help = isManualQuoteProduct(prodKey) ? null : getProductHelp(prodKey);
-    if (!help) {
-        panel.style.display = 'none';
-        panel.innerHTML = '';
-        return;
-    }
-    panel.style.display = 'block';
-    panel.innerHTML = `
-        <div class="product-help-inline-card">
-            <div class="product-help-inline-header">
-                <i class="fa-solid fa-circle-info text-primary"></i>
-                <strong>${help.title}</strong>
-            </div>
-            <div class="product-help-inline-body" id="productHelpInlineBody-${groupId}">
-                ${buildProductHelpHtml(help)}
-            </div>
-        </div>
-    `;
-}
-
-function toggleProductHelpInline(groupId) {
-    const body = document.getElementById(`productHelpInlineBody-${groupId}`);
-    const btn = document.querySelector(`#productHelpInline-${groupId} .product-help-collapse-btn`);
-    if (!body || !btn) return;
-    const collapsed = body.classList.toggle('collapsed');
-    btn.textContent = collapsed ? '展开' : '收起';
-}
-
-function hideProductHelpInline(groupId) {
-    const panel = document.getElementById(`productHelpInline-${groupId}`);
-    if (!panel) return;
-    panel.style.display = 'none';
-    panel.innerHTML = '';
-}
-
-function showProductHelpModal(prodKey) {
-    const help = getProductHelp(prodKey);
-    if (!help) return;
-
-    const titleEl = document.getElementById('productHelpModalLabel');
-    const bodyEl = document.getElementById('productHelpModalBody');
-    if (!titleEl || !bodyEl) return;
-
-    titleEl.textContent = help.title || '产品说明';
-    bodyEl.innerHTML = buildProductHelpHtml(help);
-
-    const modalEl = document.getElementById('productHelpModal');
-    if (!modalEl) return;
-    if (!productHelpModalInstance) {
-        productHelpModalInstance = new bootstrap.Modal(modalEl);
-    }
-    productHelpModalInstance.show();
-}
-
-function bindProductOptionInfo(item, prodKey, groupId) {
-    const summary = isManualQuoteProduct(prodKey) ? '' : getProductHelpSummary(prodKey);
-    if (summary) {
-        item.dataset.help = summary;
-        item.title = summary;
-        item.tabIndex = 0;
-    }
-    if (!groupId) return;
-    item.addEventListener('mouseenter', () => updateProductHelpInline(groupId, prodKey));
-    item.addEventListener('mouseleave', () => hideProductHelpInline(groupId));
-    item.addEventListener('focus', () => updateProductHelpInline(groupId, prodKey));
-    item.addEventListener('blur', () => hideProductHelpInline(groupId));
-}
-
-/** Same-origin preview URL (avoid OSS CORS on canvas). */
-function normalizePreviewUrl(url) {
-    if (!url) return '';
-    if (url.includes('/customer/place-order/api/upload-asset')) return url;
-    let path = '';
-    if (url.startsWith('order_files/')) {
-        path = url;
-    } else {
-        const m = url.match(/oss-cn-shanghai[^/]+\/[^/]+\/(.+?)(?:\?|$)/);
-        if (m) path = m[1];
-    }
-    if (!path) return url;
-    return '/customer/place-order/api/upload-asset/?path=' + encodeURIComponent(path);
-}
 
 // ===== 规格组管理器 =====
 let specGroupCounter = 0;
-const UPLOAD_MAX_FILES_PER_BATCH = 15;
-const UPLOAD_MAX_FILE_MB = {{ upload_max_file_mb|default:200 }};
-const UPLOAD_MAX_FILE_BYTES = UPLOAD_MAX_FILE_MB * 1024 * 1024;
-
-function formatFileSize(bytes) {
-    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + 'MB';
-    if (bytes >= 1024) return Math.round(bytes / 1024) + 'KB';
-    return bytes + 'B';
-}
-
-function uploadSizeError(file) {
-    const mb = (file.size / (1024 * 1024)).toFixed(1);
-    return `文件超过 ${UPLOAD_MAX_FILE_MB}MB 上限（当前 ${mb}MB）`;
-}
 const specGroups = []; // { id, product_name, material, thickness, unit_price, files: [] }
-const ENABLE_3D_PREVIEW = false; // 3D效果预览开发中，暂不展示
 
 function createSpecGroup() {
     const id = specGroupCounter++;
     const group = {
         id,
-        category_key: '',
         product_name: '',
         material: '',
         thickness: '',
         unit_price: 0,
-        scale_ratio: 100,
-        scale_custom_value: 99.75,
-        depth: DEPTH_STANDARD_KEY,
-        depth_note: '',
-        bottom_texture: false,
         pendingFiles: [],
-        uploadTasks: [],
         recognizedFiles: [],
     };
     specGroups.push(group);
@@ -957,8 +508,7 @@ function updateGroupHeaders() {
         const title = document.querySelector(`#specGroup-${g.id} .group-title`);
         if (title) title.textContent = `规格组 ${idx + 1}`;
     });
-    const countEl = document.getElementById('groupCountDisplay');
-    if (countEl) countEl.textContent = specGroups.length;
+    document.getElementById('groupCountDisplay').textContent = specGroups.length;
 }
 
 function renderSpecGroup(id) {
@@ -978,13 +528,10 @@ function renderSpecGroup(id) {
                 <div class="spec-grid category-grid" data-group="${id}"></div>
             </div>
             <div class="spec-subgroup">
-                <label class="form-label">细分产品 <span class="text-danger">*</span>
-                    <span class="text-muted fw-normal small">（鼠标移到选项上查看一句话说明）</span>
-                </label>
+                <label class="form-label">细分产品 <span class="text-danger">*</span></label>
                 <div class="spec-grid product-grid" data-group="${id}">
                     <div class="spec-placeholder">请先选择产品大类</div>
                 </div>
-                <div class="product-help-inline" id="productHelpInline-${id}" style="display:none;" aria-live="polite"></div>
             </div>
             <div class="spec-subgroup">
                 <label class="form-label">材质 <span class="text-danger">*</span></label>
@@ -1008,59 +555,13 @@ function renderSpecGroup(id) {
                 </div>
             </div>
 
-            <div class="spec-subgroup carving-bottom-texture-section" id="carvingBottomTextureSection-${id}" style="display:none;">
-                <label class="form-label">底纹 <span class="text-muted fw-normal small">（可选）</span></label>
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="spec-option bottom-texture-option active" data-group="${id}" data-value="no" onclick="applyBottomTextureOption(this)">
-                        <i class="fa-solid fa-circle-check check-icon"></i> 不添加底纹
-                    </button>
-                    <button type="button" class="spec-option bottom-texture-option" data-group="${id}" data-value="yes" onclick="applyBottomTextureOption(this)">
-                        <i class="fa-solid fa-circle-check check-icon"></i> 添加底纹
-                    </button>
-                </div>
-            </div>
-
-            <!-- 深度要求（腐蚀版；选完大类或产品即显示，选厚度后出现具体选项） -->
-            <div class="spec-subgroup mt-3 pt-3 border-top group-depth-section" id="groupDepthSection-${id}" style="display:none;">
-                <label class="form-label fw-bold"><i class="fa-solid fa-ruler-vertical text-primary"></i> 深度要求</label>
-                <div class="d-flex flex-wrap gap-2 mb-2" id="groupDepthButtons-${id}">
-                    <span class="text-muted small">请先选择厚度</span>
-                </div>
-                <div class="depth-note-input" id="groupDepthNoteInput-${id}">
-                    <label class="form-label small">自定义深度</label>
-                    <input type="text" class="form-control form-control-sm group-depth-note-value" data-group="${id}" placeholder="请填写具体深度，如 0.75mm">
-                </div>
-                <div class="form-text small text-muted group-depth-hint" id="groupDepthHint-${id}">版面最深处须达到对应厚度标准深度；上传文件后可在文件卡片内单独调整</div>
-            </div>
-
-            <!-- 缩放（规格组默认；上传文件后可在每个文件卡片内单独调整） -->
-            <div class="spec-subgroup mt-3 pt-3 border-top group-scale-depth-section" data-group="${id}">
-                <label class="form-label fw-bold"><i class="fa-solid fa-compress text-primary"></i> 缩放设置</label>
-                <div class="scale-info-text small mb-2">
-                    <i class="fa-solid fa-circle-info"></i> 金属材料上机加热会有一定膨胀，建议提前缩放补偿
-                </div>
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    <button type="button" class="scale-option group-scale-option active" data-group="${id}" data-value="100" onclick="applyGroupScaleOption(this)">不缩放 (100%)</button>
-                    <button type="button" class="scale-option group-scale-option" data-group="${id}" data-value="99.75" onclick="applyGroupScaleOption(this)">系统推荐 (99.75%)</button>
-                    <button type="button" class="scale-option group-scale-option" data-group="${id}" data-value="custom" onclick="applyGroupScaleOption(this)">自定义比例</button>
-                </div>
-                <div class="scale-custom-input" id="groupScaleCustomInput-${id}">
-                    <label class="form-label small">请输入缩放比例 (%)</label>
-                    <div class="input-group input-group-sm" style="max-width:200px;">
-                        <input type="number" class="form-control group-scale-custom-value" data-group="${id}" value="99.75" min="50" max="150" step="0.01">
-                        <span class="input-group-text">%</span>
-                    </div>
-                    <div class="form-text small text-muted">范围：50% - 150%，支持两位小数</div>
-                </div>
-            </div>
-
             <!-- 文件上传 -->
             <div class="spec-subgroup">
                 <label class="form-label">上传文件</label>
                 <div class="upload-zone upload-zone-group" data-group="${id}">
                     <i class="fa-solid fa-cloud-arrow-up"></i>
                     <p class="fw-medium text-dark">点击或拖拽上传 PDF 文件</p>
-                    <p>支持一次选择多个文件（建议每批不超过 ${UPLOAD_MAX_FILES_PER_BATCH} 个，单文件不超过 ${UPLOAD_MAX_FILE_MB}MB），选择完成后点击"开始识别"</p>
+                    <p>支持一次选择多个文件，选择完成后点击"开始识别"</p>
                     <input type="file" class="pdf-input-group" accept=".pdf" multiple style="display:none;" data-group="${id}">
                 </div>
             </div>
@@ -1076,21 +577,40 @@ function renderSpecGroup(id) {
                 <div class="list-group list-group-flush border rounded pending-files-list"></div>
             </div>
 
-            <!-- 处理中文件列表 -->
-            <div class="upload-tasks-area mt-2" data-group="${id}" style="display:none;">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="fw-medium small"><i class="fa-solid fa-spinner fa-spin text-info me-1"></i>处理中文件 (<span class="upload-tasks-count">0</span>)</span>
-                </div>
-                <div class="list-group list-group-flush border rounded upload-tasks-list"></div>
-            </div>
-
             <!-- 识别结果区域 -->
             <div class="files-result-area mt-2" data-group="${id}" style="display:none;"></div>
+
+            <!-- 缩放比例选项 -->
+            <div class="spec-subgroup mt-3 pt-3 border-top">
+                <label class="form-label fw-bold"><i class="fa-solid fa-compress text-primary"></i> 缩放设置</label>
+                <div class="scale-info-text">
+                    <i class="fa-solid fa-circle-info"></i> 金属材料上机加热会有一定膨胀，建议提前缩放补偿
+                </div>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    <label class="scale-option active" data-group="${id}" data-value="100" for="scale_ratio_${id}_100">
+                        <input type="radio" name="scale_ratio_${id}" value="100" checked id="scale_ratio_${id}_100"> 不缩放 (100%)
+                    </label>
+                    <label class="scale-option" data-group="${id}" data-value="99.75" for="scale_ratio_${id}_99_75">
+                        <input type="radio" name="scale_ratio_${id}" value="99.75" id="scale_ratio_${id}_99_75"> 系统推荐 (99.75%)
+                    </label>
+                    <label class="scale-option" data-group="${id}" data-value="custom" for="scale_ratio_${id}_custom">
+                        <input type="radio" name="scale_ratio_${id}" value="custom" id="scale_ratio_${id}_custom"> 自定义比例
+                    </label>
+                </div>
+                <div class="scale-custom-input" id="scaleCustomInput-${id}">
+                    <label class="form-label small">请输入缩放比例 (%)</label>
+                    <div class="input-group" style="max-width:200px;">
+                        <input type="number" class="form-control" id="scaleCustomValue-${id}" value="99.75" min="50" max="150" step="0.01">
+                        <span class="input-group-text">%</span>
+                    </div>
+                    <div class="form-text small text-muted">范围：50% - 150%，支持两位小数</div>
+                </div>
+            </div>
 
             <!-- 规格组特殊要求备注 -->
             <div class="spec-subgroup mt-3 pt-3 border-top">
                 <label class="form-label text-danger fw-bold"><i class="fa-solid fa-comment-dots"></i> 特殊要求备注</label>
-                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该规格组的特殊要求（如：不需要裁切、特殊包装、击凹等）" data-group="${id}"></textarea>
+                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该规格组的特殊要求（如：加急、不需要裁切、特殊包装等）" data-group="${id}"></textarea>
             </div>
         </div>
     </div>`;
@@ -1105,7 +625,6 @@ function renderSpecGroup(id) {
 // ===== 规格联动（按组）=====
 function bindSpecEvents(groupId) {
     const card = document.getElementById(`specGroup-${groupId}`);
-    if (!card) return;
     const categoryGrid = card.querySelector('.category-grid');
     const productGrid = card.querySelector('.product-grid');
     const materialGrid = card.querySelector('.material-grid');
@@ -1113,7 +632,6 @@ function bindSpecEvents(groupId) {
     const priceDisplay = card.querySelector('.price-display');
     const priceValue = card.querySelector('.price-value');
     const group = specGroups.find(g => g.id === groupId);
-    if (!group || !categoryGrid || !productGrid || !materialGrid || !thicknessGrid) return;
 
     function renderCategories() {
         categoryGrid.innerHTML = '';
@@ -1128,22 +646,16 @@ function bindSpecEvents(groupId) {
     }
 
     function selectCategory(key) {
-        group.category_key = key || '';
         group.product_name = '';
         group.material = '';
         group.thickness = '';
         group.unit_price = 0;
         priceDisplay.style.display = 'none';
         calcTotalPrice();
-        updateGroupDepthUI(groupId);
-        updateCarvingBottomTextureUI(groupId);
-        scheduleDeliveryFeeEstimate();
 
         categoryGrid.querySelectorAll('.spec-option').forEach(el => {
             el.classList.toggle('active', el.dataset.value === key);
         });
-
-        hideProductHelpInline(groupId);
 
         if (!key || !SPEC_DATA[key]) {
             productGrid.innerHTML = '<div class="spec-placeholder">请先选择产品大类</div>';
@@ -1157,7 +669,6 @@ function bindSpecEvents(groupId) {
             item.className = 'spec-option';
             item.dataset.value = prodKey;
             item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + SPEC_DATA[key].products[prodKey].label;
-            bindProductOptionInfo(item, prodKey, groupId);
             item.addEventListener('click', () => selectProduct(prodKey));
             productGrid.appendChild(item);
         });
@@ -1166,8 +677,6 @@ function bindSpecEvents(groupId) {
     }
 
     function selectProduct(prodKey) {
-        const catKey = Object.keys(SPEC_DATA).find(k => SPEC_DATA[k].products && SPEC_DATA[k].products[prodKey]);
-        if (catKey) group.category_key = catKey;
         group.product_name = prodKey;
         group.material = '';
         group.thickness = '';
@@ -1175,9 +684,6 @@ function bindSpecEvents(groupId) {
         priceDisplay.style.display = 'none';
         calcTotalPrice();
         updateBorderTip(groupId, prodKey);
-        updateGroupDepthUI(groupId);
-        updateCarvingBottomTextureUI(groupId);
-        scheduleDeliveryFeeEstimate();
 
         // 更新已上传文件的效果按钮
         updateFileEffectButtons(groupId);
@@ -1212,8 +718,6 @@ function bindSpecEvents(groupId) {
         group.unit_price = 0;
         priceDisplay.style.display = 'none';
         calcTotalPrice();
-        updateGroupDepthUI(groupId);
-        updateCarvingBottomTextureUI(groupId);
 
         materialGrid.querySelectorAll('.spec-option').forEach(el => {
             el.classList.toggle('active', el.dataset.value === matKey);
@@ -1234,7 +738,7 @@ function bindSpecEvents(groupId) {
             item.className = 'spec-option';
             item.dataset.value = t.value;
             item.dataset.price = t.price;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + specPriceSuffix(t);
+            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + ' <span class="text-muted small">(¥' + t.price + '/cm²)</span>';
             item.addEventListener('click', () => selectThickness(t.value, t.price));
             thicknessGrid.appendChild(item);
         });
@@ -1242,126 +746,18 @@ function bindSpecEvents(groupId) {
 
     function selectThickness(value, price) {
         group.thickness = value;
-        group.unit_price = parseFloat(price) || 0;
-        if (hasPositivePrice(price)) {
-            if (priceValue) priceValue.textContent = group.unit_price.toFixed(2);
-            if (priceDisplay) priceDisplay.style.display = 'inline-block';
-        } else if (priceDisplay) {
-            priceDisplay.style.display = 'none';
-        }
+        group.unit_price = parseFloat(price);
+        priceValue.textContent = group.unit_price.toFixed(2);
+        priceDisplay.style.display = 'inline-block';
         updateBorderTip(groupId, group.product_name);
-
-        const range = getDefaultDepthRange(value);
-        if (range) {
-            group.depth = DEPTH_STANDARD_KEY;
-            group.depth_note = '';
-            group.recognizedFiles.forEach(f => {
-                f.depth = DEPTH_STANDARD_KEY;
-                f.depth_note = '';
-            });
-        } else if (isEtchingGroup(group)) {
-            group.depth = DEPTH_CUSTOM_KEY;
-            group.recognizedFiles.forEach(f => {
-                f.depth = DEPTH_CUSTOM_KEY;
-            });
-        }
-        updateGroupDepthUI(groupId);
-        updateCarvingBottomTextureUI(groupId);
-        if (group.recognizedFiles.length) {
-            renderRecognizedFiles(groupId);
-        }
         calcTotalPrice();
 
         thicknessGrid.querySelectorAll('.spec-option').forEach(el => {
             el.classList.toggle('active', el.dataset.value === value);
         });
-        scheduleDeliveryFeeEstimate();
     }
 
-    bindGroupScaleDepthEvents(groupId);
-    updateGroupDepthUI(groupId);
     renderCategories();
-
-    function restoreSpecSelectionsFromState() {
-        renderCategories();
-        const key = group.category_key;
-        if (!key || !SPEC_DATA[key]) return;
-
-        categoryGrid.querySelectorAll('.spec-option').forEach(el => {
-            el.classList.toggle('active', el.dataset.value === key);
-        });
-
-        productGrid.innerHTML = '';
-        Object.keys(SPEC_DATA[key].products).forEach(prodKey => {
-            const item = document.createElement('div');
-            item.className = 'spec-option';
-            item.dataset.value = prodKey;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + SPEC_DATA[key].products[prodKey].label;
-            bindProductOptionInfo(item, prodKey, groupId);
-            item.addEventListener('click', () => selectProduct(prodKey));
-            productGrid.appendChild(item);
-        });
-
-        const prodKey = group.product_name;
-        if (!prodKey) return;
-
-        productGrid.querySelectorAll('.spec-option').forEach(el => {
-            el.classList.toggle('active', el.dataset.value === prodKey);
-        });
-        hideProductHelpInline(groupId);
-        updateBorderTip(groupId, prodKey);
-
-        const catData = SPEC_DATA[Object.keys(SPEC_DATA).find(k => {
-            return SPEC_DATA[k].products && SPEC_DATA[k].products[prodKey];
-        })];
-        if (!catData || !catData.products[prodKey]) return;
-
-        materialGrid.innerHTML = '';
-        Object.keys(catData.products[prodKey].materials).forEach(matKey => {
-            const item = document.createElement('div');
-            item.className = 'spec-option';
-            item.dataset.value = matKey;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + catData.products[prodKey].materials[matKey].label;
-            item.addEventListener('click', () => selectMaterial(matKey));
-            materialGrid.appendChild(item);
-        });
-
-        if (!group.material) return;
-        materialGrid.querySelectorAll('.spec-option').forEach(el => {
-            el.classList.toggle('active', el.dataset.value === group.material);
-        });
-
-        const prodData = catData.products[prodKey];
-        if (!prodData.materials[group.material]) return;
-
-        thicknessGrid.innerHTML = '';
-        prodData.materials[group.material].thicknesses.forEach(t => {
-            const item = document.createElement('div');
-            item.className = 'spec-option';
-            item.dataset.value = t.value;
-            item.dataset.price = t.price;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + specPriceSuffix(t);
-            item.addEventListener('click', () => selectThickness(t.value, t.price));
-            thicknessGrid.appendChild(item);
-        });
-
-        if (group.thickness) {
-            thicknessGrid.querySelectorAll('.spec-option').forEach(el => {
-                el.classList.toggle('active', el.dataset.value === String(group.thickness));
-            });
-            if (group.unit_price > 0) {
-                if (priceValue) priceValue.textContent = (group.unit_price || 0).toFixed(2);
-                if (priceDisplay) priceDisplay.style.display = 'inline-block';
-            } else if (priceDisplay) {
-                priceDisplay.style.display = 'none';
-            }
-        }
-        updateGroupDepthUI(groupId);
-        updateCarvingBottomTextureUI(groupId);
-        syncGroupScaleUIFromState(groupId);
-    }
-
-    card._restoreSpecSelections = restoreSpecSelectionsFromState;
 }
 
 function updateBorderTip(groupId, prodKey) {
@@ -1429,23 +825,7 @@ function bindUploadEvents(groupId) {
             alert(`已过滤 ${invalid} 个非PDF文件，仅支持PDF格式`);
         }
         if (validFiles.length === 0) return;
-        const oversized = validFiles.filter(f => f.size > UPLOAD_MAX_FILE_BYTES);
-        const acceptable = validFiles.filter(f => f.size <= UPLOAD_MAX_FILE_BYTES);
-        if (oversized.length > 0) {
-            alert(oversized.map(f => `${f.name}：${uploadSizeError(f)}`).join('\n'));
-        }
-        if (acceptable.length === 0) return;
-        const remaining = UPLOAD_MAX_FILES_PER_BATCH - group.pendingFiles.length;
-        if (remaining <= 0) {
-            alert(`每个规格组最多待识别 ${UPLOAD_MAX_FILES_PER_BATCH} 个 PDF，请先点击「开始识别」处理当前批次`);
-            return;
-        }
-        if (validFiles.length > remaining) {
-            alert(`最多还能添加 ${remaining} 个文件（每批上限 ${UPLOAD_MAX_FILES_PER_BATCH} 个）`);
-            group.pendingFiles.push(...acceptable.slice(0, remaining));
-        } else {
-            group.pendingFiles.push(...acceptable);
-        }
+        group.pendingFiles.push(...validFiles);
         renderPendingFiles();
     }
 
@@ -1458,7 +838,7 @@ function bindUploadEvents(groupId) {
         pendingCount.textContent = group.pendingFiles.length;
         pendingList.innerHTML = group.pendingFiles.map((file, idx) => `
             <div class="list-group-item d-flex justify-content-between align-items-center py-2">
-                <span class="small"><i class="fa-solid fa-file-pdf text-danger"></i> ${file.name} <span class="text-muted">(${formatFileSize(file.size)})</span></span>
+                <span class="small"><i class="fa-solid fa-file-pdf text-danger"></i> ${file.name}</span>
                 <button type="button" class="btn btn-sm btn-link text-danger" onclick="removePendingFile(${groupId}, ${idx})">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
@@ -1466,212 +846,81 @@ function bindUploadEvents(groupId) {
         `).join('');
     }
 
-    startBtn.addEventListener('click', async () => {
+    startBtn.addEventListener('click', () => {
         if (group.pendingFiles.length === 0) return;
-        if (group.pendingFiles.length > UPLOAD_MAX_FILES_PER_BATCH) {
-            alert(`单次最多识别 ${UPLOAD_MAX_FILES_PER_BATCH} 个 PDF，请减少后重试`);
-            return;
-        }
-
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-        const filesToUpload = [...group.pendingFiles];
-        group.pendingFiles = [];
-        renderPendingFiles();
-
-        // 创建前端任务对象（按引用关联，避免重名问题）
-        const taskObjects = filesToUpload.map(file => ({
-            file_name: file.name,
-            task_id: null,
-            file_path: null,
-            status: 'pending',
-            error: '',
-            result: null,
-            _file: file,
-        }));
-        group.uploadTasks.push(...taskObjects);
-        renderUploadTasks();
-
         document.getElementById('uploadOverlay').style.display = 'flex';
-        const overlayText = document.getElementById('uploadOverlayText');
 
-        // 逐个上传文件，服务端保存后立即返回 task_id，识别在后台进行
-        for (let i = 0; i < filesToUpload.length; i++) {
-            const file = filesToUpload[i];
-            const task = taskObjects[i];
-            if (overlayText) {
-                overlayText.textContent = `正在上传 ${i + 1}/${filesToUpload.length}：${file.name}`;
-            }
-
-            const formData = new FormData();
-            formData.append('pdf_files', file);
-            formData.append('csrfmiddlewaretoken', csrfToken);
-
-            try {
-                const r = await fetch('{% url "batch_upload_files" %}', {
-                    method: 'POST',
-                    body: formData,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                });
-                if (!r.ok) {
-                    if (r.status === 413) {
-                        throw new Error(uploadSizeError(file) + '（服务器上传限制，请联系管理员调整 Nginx）');
-                    }
-                    const text = await r.text();
-                    throw new Error('服务器错误 [' + r.status + ']：' + text.substring(0, 120));
-                }
-                const data = await r.json();
-                if (!data.success) {
-                    throw new Error(data.error || '上传失败');
-                }
-
-                const t = data.tasks && data.tasks[0];
-                if (!t || !t.success) {
-                    throw new Error((t && t.error) || '创建任务失败');
-                }
-
-                task.task_id = t.task_id;
-                task.file_path = t.file_path;
-                task.status = 'pending';
-
-                // 开始轮询后台处理状态
-                pollUploadTask(groupId, task.task_id);
-            } catch (err) {
-                console.error('上传文件失败:', file.name, err);
-                task.status = 'failed';
-                task.error = String(err);
-            }
-            renderUploadTasks();
-        }
-
-        document.getElementById('uploadOverlay').style.display = 'none';
-    });
-
-    function pollUploadTask(groupId, taskId, attempts = 0) {
-        const g = specGroups.find(x => x.id === groupId);
-        if (!g) return;
-        const task = g.uploadTasks.find(t => t.task_id === taskId);
-        if (!task) return;
-
-        // 最多轮询 240 次（约 6 分钟），防止任务因服务端重启等原因永远卡住
-        if (attempts > 240) {
-            task.status = 'failed';
-            task.error = '处理超时，请刷新页面或重新上传';
-            renderUploadTasks();
-            return;
-        }
-
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
         const formData = new FormData();
-        formData.append('task_id', taskId);
-        formData.append('csrfmiddlewaretoken', csrfToken);
+        group.pendingFiles.forEach(file => formData.append('pdf_files', file));
+        formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-        fetch('{% url "api_upload_task_status" %}', {
+        fetch('{% url "batch_upload_files" %}', {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(r => {
-            if (!r.ok) throw new Error('服务器错误');
+            if (!r.ok) {
+                return r.text().then(text => {
+                    throw new Error('服务器错误 [' + r.status + ']：' + text.substring(0, 200));
+                });
+            }
+            const ct = r.headers.get('content-type') || '';
+            if (!ct.includes('application/json')) {
+                return r.text().then(text => {
+                    throw new Error('返回格式错误：' + text.substring(0, 200));
+                });
+            }
             return r.json();
         })
         .then(data => {
+            document.getElementById('uploadOverlay').style.display = 'none';
             if (!data.success) {
-                task.status = 'failed';
-                task.error = data.error || '查询失败';
-                renderUploadTasks();
+                alert(data.error || '识别失败');
                 return;
             }
+            group.pendingFiles = [];
+            pendingArea.style.display = 'none';
 
-            task.status = data.status;
-            if (data.status === 'done') {
-                task.result = data.result;
-                const f = data.result;
-
-                // 优先使用框尺寸，其次PDF页面尺寸
-                let long, short;
-                if (f.first_length && f.first_width) {
-                    long = Math.max(f.first_length, f.first_width);
-                    short = Math.min(f.first_length, f.first_width);
-                } else if (f.pdf_width_mm && f.pdf_height_mm) {
-                    long = Math.max(f.pdf_width_mm, f.pdf_height_mm);
-                    short = Math.min(f.pdf_width_mm, f.pdf_height_mm);
+            data.files.forEach(f => {
+                console.log('File result:', f);  // 调试日志
+                if (f.success) {
+                    // 优先使用框尺寸，其次PDF页面尺寸
+                    let long, short;
+                    if (f.first_length && f.first_width) {
+                        long = Math.max(f.first_length, f.first_width);
+                        short = Math.min(f.first_length, f.first_width);
+                    } else if (f.pdf_width_mm && f.pdf_height_mm) {
+                        long = Math.max(f.pdf_width_mm, f.pdf_height_mm);
+                        short = Math.min(f.pdf_width_mm, f.pdf_height_mm);
+                    } else {
+                        long = 0;
+                        short = 0;
+                    }
+                    group.recognizedFiles.push({
+                        file_path: f.file_path,
+                        file_name: f.file_name,
+                        preview_url: f.preview_url,
+                        length_mm: long,
+                        width_mm: short,
+                        quantity: f.first_quantity || 1,
+                        area: f.area || 0,
+                        boxes: f.boxes || null,
+                        box_count: f.box_count || 0,
+                    });
                 } else {
-                    long = 0;
-                    short = 0;
+                    console.error('File failed:', f.error);
+                    alert('文件 "' + f.file_name + '" 处理失败：' + (f.error || '未知错误'));
                 }
-
-                g.recognizedFiles.push({
-                    file_path: f.file_path,
-                    file_name: f.file_name,
-                    preview_url: normalizePreviewUrl(f.preview_url),
-                    length_mm: long,
-                    width_mm: short,
-                    quantity: f.first_quantity || 1,
-                    area: f.area || 0,
-                    boxes: f.boxes || null,
-                    box_count: f.box_count || 0,
-                    scale_ratio: g.scale_ratio ?? 100,
-                    scale_custom_value: g.scale_custom_value ?? 99.75,
-                    ...(isEtchingGroup(g) ? {
-                        depth: g.depth ?? DEPTH_STANDARD_KEY,
-                        depth_note: g.depth_note ?? '',
-                    } : {}),
-                });
-
-                // 从处理中列表移除
-                g.uploadTasks = g.uploadTasks.filter(t => t.task_id !== taskId);
-                renderUploadTasks();
-                renderRecognizedFiles(groupId);
-                calcTotalPrice();
-            } else if (data.status === 'failed') {
-                task.error = data.error || '处理失败';
-                renderUploadTasks();
-            } else {
-                // pending / processing，继续轮询
-                renderUploadTasks();
-                setTimeout(() => pollUploadTask(groupId, taskId, attempts + 1), 1500);
-            }
+            });
+            renderRecognizedFiles(groupId);
+            calcTotalPrice();
         })
         .catch(err => {
-            console.error('轮询任务状态失败:', taskId, err);
-            // 网络抖动时稍后重试，不轻易标记失败
-            setTimeout(() => pollUploadTask(groupId, taskId, attempts + 1), 2000);
+            document.getElementById('uploadOverlay').style.display = 'none';
+            alert('上传出错：' + err);
         });
-    }
-
-    function renderUploadTasks() {
-        const card = document.getElementById(`specGroup-${groupId}`);
-        if (!card) return;
-        const tasksArea = card.querySelector('.upload-tasks-area');
-        const tasksCount = card.querySelector('.upload-tasks-count');
-        const tasksList = card.querySelector('.upload-tasks-list');
-        if (!tasksArea || !tasksCount || !tasksList) return;
-
-        if (group.uploadTasks.length === 0) {
-            tasksArea.style.display = 'none';
-            return;
-        }
-        tasksArea.style.display = 'block';
-        tasksCount.textContent = group.uploadTasks.length;
-        tasksList.innerHTML = group.uploadTasks.map(t => {
-            let statusHtml;
-            if (t.status === 'pending') {
-                statusHtml = '<span class="small"><i class="fa-solid fa-hourglass-start text-warning"></i> 排队中</span>';
-            } else if (t.status === 'processing') {
-                statusHtml = '<span class="small"><i class="fa-solid fa-spinner fa-spin text-info"></i> 正在识别</span>';
-            } else if (t.status === 'failed') {
-                statusHtml = `<span class="small text-danger" title="${t.error}"><i class="fa-solid fa-circle-xmark"></i> 失败：${t.error.substring(0, 35)}</span>`;
-            } else {
-                statusHtml = `<span class="small text-muted">${t.status}</span>`;
-            }
-            return `
-                <div class="list-group-item d-flex justify-content-between align-items-center py-2">
-                    <span class="small"><i class="fa-solid fa-file-pdf text-danger"></i> ${t.file_name}</span>
-                    ${statusHtml}
-                </div>
-            `;
-        }).join('');
-    }
+    });
 }
 
 function removePendingFile(groupId, idx) {
@@ -1688,7 +937,7 @@ function removePendingFile(groupId, idx) {
             pendingCount.textContent = group.pendingFiles.length;
             pendingList.innerHTML = group.pendingFiles.map((file, i) => `
                 <div class="list-group-item d-flex justify-content-between align-items-center py-2">
-                    <span class="small"><i class="fa-solid fa-file-pdf text-danger"></i> ${file.name} <span class="text-muted">(${formatFileSize(file.size)})</span></span>
+                    <span class="small"><i class="fa-solid fa-file-pdf text-danger"></i> ${file.name}</span>
                     <button type="button" class="btn btn-sm btn-link text-danger" onclick="removePendingFile(${groupId}, ${i})">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
@@ -1696,11 +945,6 @@ function removePendingFile(groupId, idx) {
             `).join('');
         }
     }
-}
-
-function isScaleRatioActive(scaleRatio, target) {
-    if (target === 'custom') return scaleRatio === 'custom';
-    return Math.abs(parseFloat(scaleRatio) - parseFloat(target)) < 0.001;
 }
 
 function renderRecognizedFiles(groupId) {
@@ -1737,6 +981,9 @@ function renderRecognizedFiles(groupId) {
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small fw-medium"><i class="fa-solid fa-vector-square text-info me-1"></i>红框识别</span>
                         <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size:11px;padding:2px 8px;" onclick="toggleDrawMode(${groupId}, ${idx})">
+                                <i class="fa-solid fa-pen"></i> 手动画框
+                            </button>
                             <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size:11px;padding:2px 8px;" onclick="clearAllBoxes(${groupId}, ${idx})">
                                 <i class="fa-solid fa-eraser"></i> 清空
                             </button>
@@ -1746,7 +993,6 @@ function renderRecognizedFiles(groupId) {
                         </div>
                     </div>
                     <div class="pdf-canvas-wrapper" id="canvasWrapper-${groupId}-${idx}">
-                        <img id="pdfPreviewImg-${groupId}-${idx}" class="pdf-preview-bg" alt="PDF预览"${f.preview_url ? ` src="${f.preview_url}"` : ''}>
                         <canvas id="pdfCanvas-${groupId}-${idx}" data-group="${groupId}" data-index="${idx}"></canvas>
                     </div>
                     <div class="box-info-panel" id="boxInfoPanel-${groupId}-${idx}">
@@ -1780,7 +1026,6 @@ function renderRecognizedFiles(groupId) {
                     <div class="text-center" id="effectPreviewArea-${groupId}-${idx}">
                         <div class="effect-loading text-muted"><i class="fa-solid fa-hand-pointer me-1"></i>点击上方效果按钮生成预览</div>
                     </div>
-                    ${ENABLE_3D_PREVIEW ? `
                     <!-- 3D预览区域 -->
                     <div class="mt-2" id="preview3DPanel-${groupId}-${idx}" style="display:none;">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -1790,67 +1035,79 @@ function renderRecognizedFiles(groupId) {
                         <div class="three-preview-container" id="threePreviewContainer-${groupId}-${idx}" style="width:100%;height:280px;border:1px solid #e9ecef;border-radius:6px;overflow:hidden;background:#f8f9fa;">
                         </div>
                     </div>
-                    ` : ''}
                 </div>
 
                 <!-- 尺寸和数量：多框时显示每个框的尺寸 -->
                 <div class="mt-2 pt-2 border-top" id="dimensionsArea-${groupId}-${idx}">
-                    ${getDimensionsAreaHtml(groupId, idx, f)}
-                </div>
-
-                <!-- 单文件缩放设置 -->
-                <div class="mt-2 pt-2 border-top file-scale-section">
-                    <label class="form-label small fw-bold"><i class="fa-solid fa-compress text-primary me-1"></i>缩放设置</label>
-                    <div class="scale-info-text small mb-1">
-                        <i class="fa-solid fa-circle-info"></i> 金属材料上机加热会有一定膨胀，建议提前缩放补偿
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mb-2">
-                        <button type="button" class="scale-option ${isScaleRatioActive(f.scale_ratio, 100) ? 'active' : ''}" data-group="${groupId}" data-index="${idx}" data-value="100" onclick="applyScaleOption(this)">不缩放 (100%)</button>
-                        <button type="button" class="scale-option ${isScaleRatioActive(f.scale_ratio, 99.75) ? 'active' : ''}" data-group="${groupId}" data-index="${idx}" data-value="99.75" onclick="applyScaleOption(this)">系统推荐 (99.75%)</button>
-                        <button type="button" class="scale-option ${isScaleRatioActive(f.scale_ratio, 'custom') ? 'active' : ''}" data-group="${groupId}" data-index="${idx}" data-value="custom" onclick="applyScaleOption(this)">自定义比例</button>
-                    </div>
-                    <div class="scale-custom-input ${f.scale_ratio == 'custom' ? 'show' : ''}" id="scaleCustomInput-${groupId}-${idx}">
-                        <label class="form-label small">请输入缩放比例 (%)</label>
-                        <div class="input-group input-group-sm" style="max-width:160px;">
-                            <input type="number" class="form-control scale-custom-value" data-group="${groupId}" data-index="${idx}" value="${f.scale_custom_value || 99.75}" min="99" max="100" step="0.01">
-                            <span class="input-group-text">%</span>
+                    ${f.boxes && f.boxes.length > 0 ? f.boxes.map((box, bidx) => `
+                    <div class="row g-2 mt-1 box-dimension-row" data-box-index="${bidx}">
+                        <div class="col-4">
+                            <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
+                            <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
                         </div>
-                        <div class="form-text small text-muted">范围：50% - 150%，支持两位小数</div>
+                        <div class="col-4">
+                            <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
+                            <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-0">框${bidx + 1} 数量</label>
+                            <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
+                        </div>
                     </div>
+                    `).join('') : `
+                    <div class="row g-2 mt-1">
+                        <div class="col-4">
+                            <label class="form-label small mb-0">长(mm)</label>
+                            <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-0">宽(mm)</label>
+                            <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-0">数量</label>
+                            <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity}">
+                        </div>
+                    </div>
+                    `}
                 </div>
-
-                <!-- 单文件深度设置 -->
-                ${buildFileDepthSectionHtml(groupId, idx, f, group)}
             </div>
         </div>`;
     }).join('');
 
-    // 绑定单框/多框尺寸与数量输入（可重复调用）
-    bindDimensionInputsForCard(groupId, resultArea);
-
-    // 绑定缩放/深度选项（动态渲染后显式绑定，避免委托失效）
-    resultArea.querySelectorAll('button.scale-option:not(.depth-option)').forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            applyScaleOption(this);
+    // 绑定单框输入事件
+    resultArea.querySelectorAll('.file-length, .file-width, .file-qty').forEach(input => {
+        input.addEventListener('input', () => {
+            const gid = parseInt(input.dataset.group);
+            const idx = parseInt(input.dataset.index);
+            const g = specGroups.find(x => x.id === gid);
+            const cardEl = resultArea.querySelector(`.file-result-card[data-index="${idx}"]`);
+            g.recognizedFiles[idx].length_mm = parseFloat(cardEl.querySelector('.file-length').value) || 0;
+            g.recognizedFiles[idx].width_mm = parseFloat(cardEl.querySelector('.file-width').value) || 0;
+            g.recognizedFiles[idx].quantity = parseInt(cardEl.querySelector('.file-qty').value) || 1;
+            calcTotalPrice();
         });
     });
-    resultArea.querySelectorAll('button.depth-option').forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            applyDepthOption(this);
+
+    // 绑定多框尺寸输入事件
+    resultArea.querySelectorAll('.box-length, .box-width, .box-qty').forEach(input => {
+        input.addEventListener('input', () => {
+            const gid = parseInt(input.dataset.group);
+            const idx = parseInt(input.dataset.index);
+            const bidx = parseInt(input.dataset.boxIndex);
+            const g = specGroups.find(x => x.id === gid);
+            const cardEl = resultArea.querySelector(`.file-result-card[data-index="${idx}"]`);
+            const boxRow = cardEl.querySelector(`.box-dimension-row[data-box-index="${bidx}"]`);
+            g.recognizedFiles[idx].boxes[bidx].length_mm = parseFloat(boxRow.querySelector('.box-length').value) || 0;
+            g.recognizedFiles[idx].boxes[bidx].width_mm = parseFloat(boxRow.querySelector('.box-width').value) || 0;
+            g.recognizedFiles[idx].boxes[bidx].quantity = parseInt(boxRow.querySelector('.box-qty').value) || 1;
+            calcTotalPrice();
         });
     });
 
     // 初始化每个文件的 Canvas 和效果
     group.recognizedFiles.forEach((f, idx) => {
         initPdfCanvas(groupId, idx);
-    });
-
-    // 更新深度提示文本
-    group.recognizedFiles.forEach((f, idx) => {
-        f.depth = normalizeDepthValue(f.depth);
-        updateFileDepthHint(groupId, idx);
     });
 }
 
@@ -1864,183 +1121,77 @@ function removeRecognizedFile(groupId, idx) {
 }
 
 // ===== 价格计算（汇总所有规格组）=====
-function escapeHtml(text) {
-    return String(text || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-function getPricingBorderMm(productName, thickness) {
-    const isEtching = productName && productName.startsWith('etching_');
-    if (isEtching) {
-        return parseFloat(thickness) >= 3.0 ? 10 : 5;
-    }
-    return 20;
-}
-
-function calcBoxAreaCm2(lengthMm, widthMm, scale, border, qty) {
-    const bl = (parseFloat(lengthMm) || 0) * scale;
-    const bw = (parseFloat(widthMm) || 0) * scale;
-    const bq = parseInt(qty) || 1;
-    if (bl <= 0 || bw <= 0) return 0;
-    return ((bl + border) * (bw + border) / 100.0) * bq;
-}
-
-function calcFileBoxesPricing(f, g) {
-    const up = g.unit_price || 0;
-    const border = getPricingBorderMm(g.product_name, g.thickness);
-    const fileScaleRatio = f.scale_ratio === 'custom' ? (f.scale_custom_value || 100) : (f.scale_ratio || 100);
-    const scale = fileScaleRatio / 100.0;
-    const boxes = [];
-    let fileTotal = 0;
-
-    if (f.boxes && f.boxes.length > 0) {
-        f.boxes.forEach((box, bi) => {
-            const l = parseFloat(box.length_mm) || 0;
-            const w = parseFloat(box.width_mm) || 0;
-            const q = parseInt(box.quantity) || 1;
-            if (l <= 0 || w <= 0) return;
-            const area = calcBoxAreaCm2(l, w, scale, border, q);
-            const subtotal = up > 0 ? area * up : 0;
-            boxes.push({ label: `框${bi + 1}`, length: l, width: w, qty: q, subtotal });
-            fileTotal += subtotal;
-        });
-    } else {
-        const l = parseFloat(f.length_mm) || 0;
-        const w = parseFloat(f.width_mm) || 0;
-        const q = parseInt(f.quantity) || 1;
-        if (l > 0 && w > 0) {
-            const area = calcBoxAreaCm2(l, w, scale, border, q);
-            const subtotal = up > 0 ? area * up : 0;
-            boxes.push({ label: '', length: l, width: w, qty: q, subtotal });
-            fileTotal += subtotal;
-        }
-    }
-    return { boxes, fileTotal, unitPrice: up };
-}
-
-let skipFeeEstimateSchedule = false;
-
 function calcTotalPrice() {
     let total = 0;
+    const isUrgent = document.getElementById('urgentCheck').checked;
     const detailsEl = document.getElementById('groupPriceDetails');
-    if (!detailsEl) return;
     let detailsHtml = '';
 
     specGroups.forEach((g, gi) => {
-        const up = g.unit_price || 0;
+        const up = g.unit_price;
+        const productName = g.product_name;
+        const isEtching = productName && productName.startsWith('etching_');
+        let groupArea = 0;
         let groupTotal = 0;
-        const fileBlocks = [];
 
-        g.recognizedFiles.forEach(f => {
-            const pricing = calcFileBoxesPricing(f, g);
-            if (pricing.boxes.length === 0) return;
-            groupTotal += pricing.fileTotal;
-
-            const name = escapeHtml(f.file_name || '未命名文件');
-            const boxLines = pricing.boxes.map(b => {
-                const prefix = b.label ? `${b.label}：` : '';
-                const priceHtml = up > 0
-                    ? `<span>¥${b.subtotal.toFixed(2)}</span>`
-                    : `<span class="text-muted">待选厚度</span>`;
-                return `<div class="order-price-box-line d-flex justify-content-between">
-                    <span>${prefix}${b.length.toFixed(1)}×${b.width.toFixed(1)} mm × ${b.qty}块</span>
-                    ${priceHtml}
-                </div>`;
-            }).join('');
-            fileBlocks.push(`<div class="order-price-file"><div class="order-spec-file-name" title="${name}">${name}</div>${boxLines}</div>`);
-        });
+        if (up > 0) {
+            g.recognizedFiles.forEach(f => {
+                let fileArea = 0;
+                // 【修复】所有产品类型都支持多框计价
+                if (f.boxes && f.boxes.length > 0) {
+                    fileArea = f.boxes.reduce((sum, box) => {
+                        const bl = parseFloat(box.length_mm) || 0;
+                        const bw = parseFloat(box.width_mm) || 0;
+                        const bq = parseInt(box.quantity) || 1;
+                        if (bl > 0 && bw > 0) {
+                            // 根据产品类型确定版边大小（腐蚀版≥3.0mm按+10mm，其他+5mm）
+                            const border = isEtching ? (parseFloat(g.thickness) >= 3.0 ? 10 : 5) : 20;
+                            return sum + ((bl + border) * (bw + border) / 100.0 * bq);
+                        }
+                        return sum;
+                    }, 0);
+                } else {
+                    // 没有框信息时，使用文件尺寸
+                    const l = parseFloat(f.length_mm) || 0;
+                    const w = parseFloat(f.width_mm) || 0;
+                    const q = parseInt(f.quantity) || 1;
+                    if (l > 0 && w > 0) {
+                        // 腐蚀版≥3.0mm按+10mm，其他+5mm
+                        const border = isEtching ? (parseFloat(g.thickness) >= 3.0 ? 10 : 5) : 20;
+                        fileArea = ((l + border) * (w + border)) / 100.0 * q;
+                    }
+                }
+                groupArea += fileArea;
+            });
+            if (groupArea > 0) {
+                groupTotal = groupArea * up;
+            }
+        }
 
         total += groupTotal;
 
-        if (fileBlocks.length > 0) {
-            const thicknessLabel = g.thickness ? `${g.thickness}mm` : '未选厚度';
-            const subtotalHtml = up > 0
-                ? `<div class="order-price-group-subtotal d-flex justify-content-between">
-                    <span>小计</span>
-                    <span>¥${groupTotal.toFixed(2)}</span>
-                   </div>`
-                : '';
+        if (groupTotal > 0) {
             detailsHtml += `
-                <div class="order-price-group${gi < specGroups.length - 1 ? ' mb-2 pb-2 border-bottom border-light' : ''}">
-                    <div class="order-spec-group-title">规格组 ${gi + 1}（${thicknessLabel}）</div>
-                    ${fileBlocks.join('')}
-                    ${subtotalHtml}
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">规格组 ${gi + 1}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}）</span>
+                    <span>¥${groupTotal.toFixed(2)}</span>
                 </div>`;
         }
     });
 
-    if (detailsHtml) {
-        detailsHtml = `<div class="small text-muted mb-2"><i class="fa-solid fa-ruler-combined me-1"></i>尺寸与数量核对</div>${detailsHtml}`;
-    }
+    if (isUrgent && total > 0) total *= 1.10;
 
     // 加上运费
-    const feeEl = document.getElementById('deliveryFeeAmount');
-    const deliveryFee = feeEl ? parseFloat(feeEl.dataset.fee || 0) : 0;
+    const deliveryFee = parseFloat(document.getElementById('deliveryFeeAmount').dataset.fee || 0);
     if (deliveryFee > 0) {
         total += deliveryFee;
     }
 
     detailsEl.innerHTML = detailsHtml;
-    const totalEl = document.getElementById('totalPrice');
-    if (totalEl) totalEl.textContent = total.toFixed(2);
-    const productEl = document.getElementById('productPriceDisplay');
-    if (productEl) productEl.textContent = '¥' + (total - deliveryFee).toFixed(2);
-    const deliveryFeeDisplay2 = document.getElementById('deliveryFeeDisplay2');
-    if (deliveryFeeDisplay2) deliveryFeeDisplay2.style.display = deliveryFee > 0 ? 'inline' : 'none';
-    const manualQuoteNotice = document.getElementById('manualQuoteNotice');
-    if (manualQuoteNotice) {
-        const hasManualQuoteProduct = specGroups.some(g => isManualQuoteProduct(g.product_name));
-        manualQuoteNotice.style.display = hasManualQuoteProduct ? 'block' : 'none';
-    }
-
-    const addressSelect = document.getElementById('addressSelect');
-    if (!skipFeeEstimateSchedule && addressSelect && addressSelect.value) {
-        scheduleDeliveryFeeEstimate();
-    }
-    schedulePlaceOrderDraftSave();
-}
-
-let deliveryFeeEstimateTimer = null;
-function scheduleDeliveryFeeEstimate() {
-    clearTimeout(deliveryFeeEstimateTimer);
-    deliveryFeeEstimateTimer = setTimeout(estimateDeliveryFee, 300);
-}
-
-function buildDeliveryEstimatePayload() {
-    return specGroups.map(g => ({
-        category_key: g.category_key || inferCategoryKey(g.product_name),
-        product_name: g.product_name,
-        thickness: g.thickness,
-        files: (g.recognizedFiles || []).map(f => ({
-            quantity: f.quantity,
-            length_mm: f.length_mm,
-            width_mm: f.width_mm,
-            boxes: f.boxes || [],
-        })),
-    }));
-}
-
-function inferCategoryKey(productName) {
-    if (!productName) return '';
-    if (isEtchingProduct(productName)) return ETCHING_CATEGORY_LABEL;
-    if (productName.startsWith('carving_')) return '\u96d5\u523b\u7248';
-    if (productName.startsWith('resin_')) return '\u6811\u8102\u7248';
-    if (productName.startsWith('film_')) return '\u83f2\u6797';
-    return '';
-}
-
-function gCategoryFactoryHint() {
-    const keys = specGroups.map(g => g.category_key || inferCategoryKey(g.product_name)).filter(Boolean);
-    if (keys.some(k => k === '\u96d5\u523b\u7248' || k === '\u6811\u8102\u7248' || k === '\u83f2\u6797')) {
-        return '雕刻/树脂/菲林→上海工厂';
-    }
-    if (keys.some(k => k === ETCHING_CATEGORY_LABEL)) {
-        return '腐蚀版→广州/南通就近';
-    }
-    return '按地址自动择仓';
+    document.getElementById('totalPrice').textContent = total.toFixed(2);
+    document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(2);
+    document.getElementById('urgentDisplay').style.display = isUrgent ? 'inline' : 'none';
+    document.getElementById('deliveryFeeDisplay2').style.display = deliveryFee > 0 ? 'inline' : 'none';
 }
 
 // ===== 运费预估 =====
@@ -2053,13 +1204,11 @@ function estimateDeliveryFee() {
     const feeNote = document.getElementById('deliveryFeeNote');
     const feeAmount = document.getElementById('deliveryFeeAmount');
 
-    if (!addressSelect || !addressSelect.value) {
-        if (feeSection) feeSection.style.display = 'none';
+    if (!addressSelect.value) {
+        feeSection.style.display = 'none';
         currentDeliveryFee = 0;
-        if (feeAmount) {
-            feeAmount.dataset.fee = 0;
-            feeAmount.textContent = '¥0.00';
-        }
+        feeAmount.dataset.fee = 0;
+        feeAmount.textContent = '¥0.00';
         calcTotalPrice();
         return;
     }
@@ -2075,50 +1224,56 @@ function estimateDeliveryFee() {
         body: JSON.stringify({
             address_id: addressSelect.value,
             item_count: itemCount,
-            spec_groups: buildDeliveryEstimatePayload(),
         }),
     })
     .then(r => r.json())
     .then(data => {
         if (data.success) {
             currentDeliveryFee = data.delivery_fee;
-            if (feeDisplay) feeDisplay.textContent = data.delivery_fee_str;
-            const weightPart = data.weight_note ? `，${data.weight_note}` : '';
-            if (feeNote) feeNote.textContent = `${data.rate_name}${weightPart}（${data.note}）`;
-            if (feeSection) feeSection.style.display = 'block';
-            if (feeAmount) {
-                feeAmount.dataset.fee = data.delivery_fee;
-                feeAmount.textContent = data.delivery_fee_str;
-            }
-            const factorySection = document.getElementById('shippingFactorySection');
-            const factoryDisplay = document.getElementById('shippingFactoryDisplay');
-            if (factorySection && factoryDisplay) {
-                factorySection.style.display = 'block';
-                factoryDisplay.textContent = `从${data.factory}发货`;
-                if (data.api_version) {
-                    factoryDisplay.title = `API ${data.api_version} / 解析省份:${data.resolved_province || ''} / 代码:${data.factory_code || ''}`;
-                }
-            }
-            skipFeeEstimateSchedule = true;
+            feeDisplay.textContent = data.delivery_fee_str;
+            feeNote.textContent = `从${data.factory}发货，${data.rate_name}（${data.note}）`;
+            feeSection.style.display = 'block';
+            feeAmount.dataset.fee = data.delivery_fee;
+            feeAmount.textContent = data.delivery_fee_str;
             calcTotalPrice();
-            skipFeeEstimateSchedule = false;
         } else {
-            if (feeSection) feeSection.style.display = 'none';
+            feeSection.style.display = 'none';
             currentDeliveryFee = 0;
             calcTotalPrice();
         }
     })
     .catch(() => {
-        if (feeSection) feeSection.style.display = 'none';
+        feeSection.style.display = 'none';
         currentDeliveryFee = 0;
         calcTotalPrice();
     });
 }
 
-// （事件绑定已移至 initPlaceOrderPage）
+document.getElementById('addressSelect').addEventListener('change', estimateDeliveryFee);
+
+// 页面加载时如果有默认地址，自动计算运费
+if (document.getElementById('addressSelect').value) {
+    estimateDeliveryFee();
+}
+
+document.getElementById('urgentCheck').addEventListener('change', calcTotalPrice);
+
+// ===== 快捷选项切换 =====
+document.querySelectorAll('.preset-option').forEach(label => {
+    label.addEventListener('click', function() {
+        const cb = this.querySelector('input[type="checkbox"]');
+        cb.checked = !cb.checked;
+        this.classList.toggle('active', cb.checked);
+    });
+});
+
+// ===== 添加规格组按钮 =====
+document.getElementById('addSpecGroupBtn').addEventListener('click', () => {
+    createSpecGroup();
+});
 
 // ===== 表单验证 =====
-function handleQuickOrderSubmit(e) {
+document.getElementById('quickOrderForm').addEventListener('submit', function(e) {
     if (specGroups.length === 0) {
         alert('请至少添加一个规格组');
         e.preventDefault();
@@ -2126,13 +1281,6 @@ function handleQuickOrderSubmit(e) {
     }
 
     const specGroupsData = [];
-
-    // 提交前同步 Canvas 红框数量到 boxes（确保与界面一致）
-    specGroups.forEach(g => {
-        g.recognizedFiles.forEach((f, idx) => {
-            updateDimensionsFromBoxes(g.id, idx);
-        });
-    });
 
     for (let gi = 0; gi < specGroups.length; gi++) {
         const g = specGroups[gi];
@@ -2168,58 +1316,55 @@ function handleQuickOrderSubmit(e) {
 
         // 获取该规格组的特殊要求备注
         const groupNoteEl = document.querySelector(`textarea[name="group_special_requests_${g.id}"]`);
-        const groupSpecialParts = [];
-        if (g.bottom_texture) groupSpecialParts.push('添加底纹');
-        const groupNoteText = groupNoteEl ? groupNoteEl.value.trim() : '';
-        if (groupNoteText) groupSpecialParts.push(groupNoteText);
-        const groupSpecialRequests = groupSpecialParts.join('；');
+        const groupSpecialRequests = groupNoteEl ? groupNoteEl.value.trim() : '';
+
+        // 获取缩放比例
+        let scaleRatio = 100;
+        const scaleRadio = document.querySelector(`input[name="scale_ratio_${g.id}"]:checked`);
+        if (scaleRadio) {
+            if (scaleRadio.value === 'custom') {
+                const customInput = document.getElementById(`scaleCustomValue-${g.id}`);
+                scaleRatio = customInput ? parseFloat(customInput.value) || 100 : 100;
+            } else {
+                scaleRatio = parseFloat(scaleRadio.value);
+            }
+        }
 
         specGroupsData.push({
-            category_key: g.category_key || '',
             product_name: g.product_name,
             material: g.material,
             thickness: g.thickness,
             unit_price: g.unit_price,
             special_requests: groupSpecialRequests,
-            scale_ratio: g.scale_ratio === 'custom' ? (g.scale_custom_value || 100) : (g.scale_ratio || 100),
-            depth: isEtchingGroup(g) ? serializeDepth(g.depth, g.depth_note, g.thickness) : '',
-            files: g.recognizedFiles.map(f => {
-                const fileScaleRatio = f.scale_ratio === 'custom' ? (f.scale_custom_value || 100) : (f.scale_ratio || 100);
-                const fileData = {
-                    file_path: f.file_path,
-                    file_name: f.file_name || '',
-                    length_mm: f.length_mm,
-                    width_mm: f.width_mm,
-                    quantity: f.quantity,
-                    boxes: f.boxes,
-                    scale_ratio: fileScaleRatio,
-                };
-                if (isEtchingGroup(g)) {
-                    fileData.depth = serializeDepth(f.depth, f.depth_note, g.thickness);
-                }
-                return fileData;
-            }),
+            scale_ratio: scaleRatio,
+            files: g.recognizedFiles.map(f => ({
+                file_path: f.file_path,
+                file_name: f.file_name || '',
+                length_mm: f.length_mm,
+                width_mm: f.width_mm,
+                quantity: f.quantity,
+                boxes: f.boxes,
+            })),
         });
     }
 
     // 移除旧的隐藏字段
-    const form = e.currentTarget;
-    const oldInput = form.querySelector('input[name="spec_groups_data"]');
+    const oldInput = this.querySelector('input[name="spec_groups_data"]');
     if (oldInput) oldInput.remove();
 
     const input = document.createElement('input');
     input.type = 'hidden';
     input.name = 'spec_groups_data';
     input.value = JSON.stringify(specGroupsData);
-    form.appendChild(input);
-}
+    this.appendChild(input);
+});
 
 // ===== PDF 预览/红框/效果 交互功能 =====
 
 // 产品类型 -> 可用效果映射
 const PRODUCT_EFFECT_MAP = {
     'etching_concave':  [
-        { key: 'emboss_deboss', name: '压纹凹陷' },
+        { key: 'emboss', name: '压纹凹陷' },
         { key: 'normal', name: '普通' },
     ],
     'etching_convex':  [
@@ -2290,62 +1435,6 @@ function getCanvasKey(groupId, idx) {
     return `${groupId}-${idx}`;
 }
 
-function setupPreviewLayout(groupId, idx, imgWidth, imgHeight) {
-    const key = getCanvasKey(groupId, idx);
-    const state = pdfCanvasStates[key];
-    if (!state) return;
-
-    const maxDisplayWidth = 560;
-    const displayWidth = Math.min(imgWidth, maxDisplayWidth);
-    state.scale = displayWidth / imgWidth;
-    const displayHeight = imgHeight * state.scale;
-
-    const bgImg = document.getElementById(`pdfPreviewImg-${groupId}-${idx}`);
-    const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
-    if (bgImg) {
-        bgImg.style.width = displayWidth + 'px';
-        bgImg.style.height = displayHeight + 'px';
-        bgImg.style.display = 'block';
-    }
-    if (canvas) {
-        canvas.width = displayWidth;
-        canvas.height = displayHeight;
-        canvas.style.width = displayWidth + 'px';
-        canvas.style.height = displayHeight + 'px';
-    }
-}
-
-function showPdfPreviewImage(groupId, idx, url, afterLoad) {
-    const bgImg = document.getElementById(`pdfPreviewImg-${groupId}-${idx}`);
-    const infoPanel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
-    const key = getCanvasKey(groupId, idx);
-    const state = pdfCanvasStates[key];
-    if (!bgImg || !state || !url) return false;
-
-    const applyLoaded = function() {
-        state.imgWidth = bgImg.naturalWidth;
-        state.imgHeight = bgImg.naturalHeight;
-        state.previewUrl = url;
-        setupPreviewLayout(groupId, idx, state.imgWidth, state.imgHeight);
-        if (typeof afterLoad === 'function') afterLoad();
-        else drawBoxes(groupId, idx);
-    };
-
-    bgImg.onload = applyLoaded;
-    bgImg.onerror = function() {
-        if (infoPanel) {
-            infoPanel.innerHTML = '<span class="text-danger">预览图加载失败，正在重试...</span>';
-        }
-        fetchRedBoxes(groupId, idx, true);
-    };
-
-    bgImg.src = url;
-    if (bgImg.complete && bgImg.naturalWidth > 0) {
-        applyLoaded();
-    }
-    return true;
-}
-
 function initPdfCanvas(groupId, idx) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
@@ -2400,24 +1489,86 @@ function initPdfCanvas(groupId, idx) {
 function loadPdfPreview(groupId, idx) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
+    const key = getCanvasKey(groupId, idx);
+    const state = pdfCanvasStates[key];
+    const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
+    const infoPanel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
+
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    // 先尝试用已有的 preview_url
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = function() {
+        state.imgWidth = img.width;
+        state.imgHeight = img.height;
+        // 限制最大显示宽度 560px
+        const maxDisplayWidth = 560;
+        const displayWidth = Math.min(img.width, maxDisplayWidth);
+        state.scale = displayWidth / img.width;
+        const displayHeight = img.height * state.scale;
+
+        canvas.width = displayWidth;
+        canvas.height = displayHeight;
+        canvas.style.width = displayWidth + 'px';
+        canvas.style.height = displayHeight + 'px';
+
+        ctx.drawImage(img, 0, 0, displayWidth, displayHeight);
+
+        // 总是调用后端获取基于像素的框坐标
+        fetchRedBoxes(groupId, idx);
+    };
+    img.onerror = function() {
+        infoPanel.innerHTML = '<span class="text-danger">预览图加载失败</span>';
+    };
 
     if (f.preview_url) {
-        showPdfPreviewImage(groupId, idx, f.preview_url, () => fetchRedBoxes(groupId, idx));
+        img.src = f.preview_url;
     } else {
+        // 没有 preview_url 时，调用接口生成
         fetchRedBoxes(groupId, idx, true);
     }
 }
 
-// 已有 preview_url 和 boxes 时直接展示，不再重复识别
+// 【新增】直接加载预览图并渲染已有 boxes，不调用 fetchRedBoxes
 function loadPdfPreviewDirect(groupId, idx) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
+    const key = getCanvasKey(groupId, idx);
+    const state = pdfCanvasStates[key];
+    const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
+    const infoPanel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
 
-    showPdfPreviewImage(groupId, idx, f.preview_url, () => {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = function() {
+        state.imgWidth = img.width;
+        state.imgHeight = img.height;
+        const maxDisplayWidth = 560;
+        const displayWidth = Math.min(img.width, maxDisplayWidth);
+        state.scale = displayWidth / img.width;
+        const displayHeight = img.height * state.scale;
+
+        canvas.width = displayWidth;
+        canvas.height = displayHeight;
+        canvas.style.width = displayWidth + 'px';
+        canvas.style.height = displayHeight + 'px';
+
+        ctx.drawImage(img, 0, 0, displayWidth, displayHeight);
+
+        // 直接渲染已有的 boxes，不再调用 fetchRedBoxes
         renderBoxInfo(groupId, idx);
         updateDimensionsFromBoxes(groupId, idx);
         drawBoxes(groupId, idx);
-    });
+    };
+    img.onerror = function() {
+        infoPanel.innerHTML = '<span class="text-danger">预览图加载失败</span>';
+    };
+    img.src = f.preview_url;
 }
 
 function fetchRedBoxes(groupId, idx, needImage = false) {
@@ -2445,9 +1596,29 @@ function fetchRedBoxes(groupId, idx, needImage = false) {
             return;
         }
 
-        if (data.preview_url) {
-            f.preview_url = normalizePreviewUrl(data.preview_url);
-            state.previewUrl = f.preview_url;
+        // 更新预览图
+        if (data.preview_url && (needImage || !f.preview_url)) {
+            f.preview_url = data.preview_url;
+            state.previewUrl = data.preview_url;
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function() {
+                state.imgWidth = data.image_width || img.width;
+                state.imgHeight = data.image_height || img.height;
+                const maxDisplayWidth = 560;
+                const displayWidth = Math.min(state.imgWidth, maxDisplayWidth);
+                state.scale = displayWidth / state.imgWidth;
+                const displayHeight = state.imgHeight * state.scale;
+                const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
+                canvas.width = displayWidth;
+                canvas.height = displayHeight;
+                canvas.style.width = displayWidth + 'px';
+                canvas.style.height = displayHeight + 'px';
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, displayWidth, displayHeight);
+                drawBoxes(groupId, idx);
+            };
+            img.src = data.preview_url;
         }
 
         // 更新 boxes
@@ -2455,10 +1626,8 @@ function fetchRedBoxes(groupId, idx, needImage = false) {
             state.boxes = data.boxes.map((b, i) => ({
                 id: i, x: b.x, y: b.y,
                 width: b.width, height: b.height,
-                pt_x: b.pt_x, pt_y: b.pt_y,
-                pt_width: b.pt_width, pt_height: b.pt_height,
                 length_mm: b.length_mm, width_mm: b.width_mm,
-                quantity: b.quantity || 1,
+                quantity: 1,
             }));
             f.boxes = state.boxes;
             f.box_count = state.boxes.length;
@@ -2470,13 +1639,7 @@ function fetchRedBoxes(groupId, idx, needImage = false) {
 
         renderBoxInfo(groupId, idx);
         updateDimensionsFromBoxes(groupId, idx);
-
-        if (f.preview_url) {
-            showPdfPreviewImage(groupId, idx, f.preview_url, () => drawBoxes(groupId, idx));
-        } else {
-            infoPanel.innerHTML = '<span class="text-danger">预览图生成失败</span>';
-            drawBoxes(groupId, idx);
-        }
+        drawBoxes(groupId, idx);
     })
     .catch(err => {
         infoPanel.innerHTML = `<span class="text-danger">识别出错：${err.message}</span>`;
@@ -2600,11 +1763,22 @@ function drawBoxes(groupId, idx) {
     const key = getCanvasKey(groupId, idx);
     const state = pdfCanvasStates[key];
     const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
-    if (!canvas || !state) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
 
+    // 重绘背景
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    _drawBoxOverlays(ctx, state);
+    if (state.previewUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function() {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            _drawBoxOverlays(ctx, state);
+        };
+        img.src = state.previewUrl;
+    } else {
+        _drawBoxOverlays(ctx, state);
+    }
 }
 
 function _drawBoxOverlays(ctx, state) {
@@ -2634,160 +1808,31 @@ function _drawBoxOverlays(ctx, state) {
     });
 }
 
-function getDimensionsAreaHtml(groupId, idx, f) {
-    if (f.boxes && f.boxes.length > 0) {
-        return f.boxes.map((box, bidx) => `
-            <div class="row g-2 mt-1 box-dimension-row" data-box-index="${bidx}">
-                <div class="col-3">
-                    <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
-                </div>
-                <div class="col-3">
-                    <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
-                </div>
-                <div class="col-3">
-                    <label class="form-label small mb-0">框${bidx + 1} 数量</label>
-                    <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
-                </div>
-            </div>
-        `).join('');
-    }
-    return `
-        <div class="row g-2 mt-1">
-            <div class="col-4">
-                <label class="form-label small mb-0">长(mm)</label>
-                <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
-            </div>
-            <div class="col-4">
-                <label class="form-label small mb-0">宽(mm)</label>
-                <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
-            </div>
-            <div class="col-4">
-                <label class="form-label small mb-0">数量</label>
-                <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity || 1}">
-            </div>
-        </div>
-    `;
-}
-
-function bindDimensionInputsForCard(groupId, containerEl) {
-    if (!containerEl) return;
-    containerEl.querySelectorAll('.file-length, .file-width, .file-qty').forEach(input => {
-        input.oninput = () => {
-            const idx = parseInt(input.dataset.index);
-            const g = specGroups.find(x => x.id === groupId);
-            const cardEl = containerEl.querySelector(`.file-result-card[data-index="${idx}"]`);
-            if (!cardEl || !g.recognizedFiles[idx]) return;
-            g.recognizedFiles[idx].length_mm = parseFloat(cardEl.querySelector('.file-length').value) || 0;
-            g.recognizedFiles[idx].width_mm = parseFloat(cardEl.querySelector('.file-width').value) || 0;
-            g.recognizedFiles[idx].quantity = parseInt(cardEl.querySelector('.file-qty').value) || 1;
-            calcTotalPrice();
-        };
-    });
-    containerEl.querySelectorAll('.box-length, .box-width, .box-qty').forEach(input => {
-        input.oninput = () => {
-            const idx = parseInt(input.dataset.index);
-            const bidx = parseInt(input.dataset.boxIndex);
-            const g = specGroups.find(x => x.id === groupId);
-            const cardEl = containerEl.querySelector(`.file-result-card[data-index="${idx}"]`);
-            const boxRow = cardEl?.querySelector(`.box-dimension-row[data-box-index="${bidx}"]`);
-            if (!boxRow || !g.recognizedFiles[idx]?.boxes?.[bidx]) return;
-            const qty = parseInt(boxRow.querySelector('.box-qty').value) || 1;
-            g.recognizedFiles[idx].boxes[bidx].length_mm = parseFloat(boxRow.querySelector('.box-length').value) || 0;
-            g.recognizedFiles[idx].boxes[bidx].width_mm = parseFloat(boxRow.querySelector('.box-width').value) || 0;
-            g.recognizedFiles[idx].boxes[bidx].quantity = qty;
-            setBoxQuantity(groupId, idx, bidx, qty, { skipRender: true });
-            calcTotalPrice();
-        };
-    });
-}
-
-function setBoxQuantity(groupId, idx, bidx, qty, options = {}) {
-    const group = specGroups.find(g => g.id === groupId);
-    const f = group?.recognizedFiles[idx];
-    if (!f) return;
-    qty = Math.max(1, parseInt(qty) || 1);
-    const key = getCanvasKey(groupId, idx);
-    const state = pdfCanvasStates[key];
-    if (state?.boxes?.[bidx]) state.boxes[bidx].quantity = qty;
-    if (f.boxes?.[bidx]) f.boxes[bidx].quantity = qty;
-    const cardEl = document.querySelector(`.file-result-card[data-group="${groupId}"][data-index="${idx}"]`);
-    if (cardEl) {
-        cardEl.querySelectorAll(`.box-info-qty[data-box-index="${bidx}"], .box-qty[data-box-index="${bidx}"]`).forEach(el => {
-            el.value = qty;
-        });
-    }
-    if (!options.skipRender) {
-        renderBoxInfo(groupId, idx);
-    }
-}
-
-function renderDimensionsArea(groupId, idx) {
-    const group = specGroups.find(g => g.id === groupId);
-    const f = group?.recognizedFiles[idx];
-    const area = document.getElementById(`dimensionsArea-${groupId}-${idx}`);
-    if (!area || !f) return;
-    area.innerHTML = getDimensionsAreaHtml(groupId, idx, f);
-    const cardEl = document.querySelector(`.file-result-card[data-group="${groupId}"][data-index="${idx}"]`);
-    const resultArea = cardEl?.closest('.files-result-area');
-    if (resultArea) bindDimensionInputsForCard(groupId, resultArea);
-}
-
 function renderBoxInfo(groupId, idx) {
     const key = getCanvasKey(groupId, idx);
     const state = pdfCanvasStates[key];
     const panel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
-    if (!panel || !state) return;
+    if (!panel) return;
 
     if (state.boxes.length === 0) {
-        panel.innerHTML = '<span class="text-muted">未识别到有效红框，请检查文件红框是否清晰，或联系客服处理</span>';
+        panel.innerHTML = '<span class="text-muted">未识别到红框，可点击"手动画框"添加</span>';
         return;
     }
 
-    const totalArea = state.boxes.reduce((sum, b) => {
-        const q = parseInt(b.quantity) || 1;
-        return sum + (b.length_mm * b.width_mm * q);
-    }, 0);
+    const totalArea = state.boxes.reduce((sum, b) => sum + (b.length_mm * b.width_mm), 0);
     const itemsHtml = state.boxes.map((b, i) => `
-        <div class="box-info-item d-flex align-items-center flex-wrap gap-2 mb-1">
+        <span class="box-info-item">
             <span class="badge bg-info">框${i + 1}</span>
-            <span>${b.length_mm.toFixed(1)}×${b.width_mm.toFixed(1)} mm</span>
-            <span class="text-muted" style="font-size:11px;">(${(b.length_mm * b.width_mm).toFixed(0)} mm²/块)</span>
-            <label class="small mb-0 ms-1">数量</label>
-            <input type="number" min="1" class="form-control form-control-sm box-info-qty"
-                data-group="${groupId}" data-index="${idx}" data-box-index="${i}"
-                value="${b.quantity || 1}" style="width:72px;">
-            <button type="button" class="btn btn-sm btn-outline-danger py-0"
-                style="font-size:11px;" onclick="deleteRecognizedBox(${groupId}, ${idx}, ${i})">
-                删除
-            </button>
-        </div>
+            ${b.length_mm.toFixed(1)}×${b.width_mm.toFixed(1)} mm
+            (${(b.length_mm * b.width_mm).toFixed(0)} mm²)
+        </span>
     `).join('');
 
     panel.innerHTML = `
-        <div>识别到 ${state.boxes.length} 个框，合计面积 ${totalArea.toFixed(0)} mm²（含数量）</div>
+        <div>识别到 ${state.boxes.length} 个框，总面积 ${totalArea.toFixed(0)} mm²</div>
         <div class="mt-1">${itemsHtml}</div>
-        <div class="text-muted mt-1" style="font-size:11px;"><i class="fa-solid fa-hand-pointer me-1"></i>识别不准时，可点击预览图上的框或点“删除”移除误识别框；每个框可单独填写数量</div>
+        <div class="text-muted mt-1" style="font-size:11px;"><i class="fa-solid fa-hand-pointer me-1"></i>点击框可删除，拖拽可手动画框</div>
     `;
-
-    panel.querySelectorAll('.box-info-qty').forEach(input => {
-        input.oninput = () => {
-            const bidx = parseInt(input.dataset.boxIndex);
-            setBoxQuantity(groupId, idx, bidx, input.value);
-            calcTotalPrice();
-        };
-    });
-}
-
-function deleteRecognizedBox(groupId, idx, boxIndex) {
-    const key = getCanvasKey(groupId, idx);
-    const state = pdfCanvasStates[key];
-    if (!state || !state.boxes[boxIndex]) return;
-    state.boxes.splice(boxIndex, 1);
-    renderBoxInfo(groupId, idx);
-    updateDimensionsFromBoxes(groupId, idx);
-    drawBoxes(groupId, idx);
 }
 
 function updateDimensionsFromBoxes(groupId, idx) {
@@ -2799,6 +1844,10 @@ function updateDimensionsFromBoxes(groupId, idx) {
     if (!cardEl) return;
 
     if (state.boxes.length > 0) {
+        // 以第一个框作为文件尺寸
+        const first = state.boxes[0];
+        f.length_mm = parseFloat(first.length_mm.toFixed(1));
+        f.width_mm = parseFloat(first.width_mm.toFixed(1));
         f.boxes = state.boxes.map(b => ({
             length_mm: b.length_mm,
             width_mm: b.width_mm,
@@ -2807,17 +1856,32 @@ function updateDimensionsFromBoxes(groupId, idx) {
             width: b.width, height: b.height,
         }));
         f.box_count = state.boxes.length;
-        const first = state.boxes[0];
-        f.length_mm = parseFloat(first.length_mm.toFixed(1));
-        f.width_mm = parseFloat(first.width_mm.toFixed(1));
-        f.quantity = parseInt(first.quantity) || 1;
-        renderDimensionsArea(groupId, idx);
+
+        const lengthInput = cardEl.querySelector('.file-length');
+        const widthInput = cardEl.querySelector('.file-width');
+        if (lengthInput) lengthInput.value = f.length_mm.toFixed(1);
+        if (widthInput) widthInput.value = f.width_mm.toFixed(1);
     } else {
         f.boxes = [];
         f.box_count = 0;
-        renderDimensionsArea(groupId, idx);
     }
     calcTotalPrice();
+}
+
+function toggleDrawMode(groupId, idx) {
+    const key = getCanvasKey(groupId, idx);
+    const state = pdfCanvasStates[key];
+    const wrapper = document.getElementById(`canvasWrapper-${groupId}-${idx}`);
+    state.isDrawing = !state.isDrawing;
+    wrapper.classList.toggle('is-drawing', state.isDrawing);
+    const btn = wrapper.parentElement.querySelector('button[onclick^="toggleDrawMode"]');
+    if (btn) {
+        btn.innerHTML = state.isDrawing
+            ? '<i class="fa-solid fa-check"></i> 完成画框'
+            : '<i class="fa-solid fa-pen"></i> 手动画框';
+        btn.classList.toggle('btn-primary', state.isDrawing);
+        btn.classList.toggle('btn-outline-secondary', !state.isDrawing);
+    }
 }
 
 function clearAllBoxes(groupId, idx) {
@@ -2874,7 +1938,6 @@ function updateFileEffectButtons(groupId) {
 const threeScenes = {}; // 存储已创建的3D场景 { key: { scene, camera, renderer, controls, mesh } }
 
 function generate3DPreview(groupId, idx, effectKey) {
-    if (!ENABLE_3D_PREVIEW) return;
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
     const key = getCanvasKey(groupId, idx);
@@ -2930,20 +1993,9 @@ function initThreeJS(groupId, idx, data) {
         delete threeScenes[key];
     }
     
-    let width = container.clientWidth;
-    let height = container.clientHeight;
-    if (width <= 0 || height <= 0) {
-        // 容器尚未正确展开时，使用父面板尺寸兜底
-        const panel = document.getElementById(`preview3DPanel-${groupId}-${idx}`);
-        if (panel) {
-            width = panel.clientWidth || 400;
-            height = panel.clientHeight || 300;
-        } else {
-            width = 400;
-            height = 300;
-        }
-    }
-
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    
     // 场景
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf8f9fa);
@@ -2988,20 +2040,13 @@ function initThreeJS(groupId, idx, data) {
     pointLight.position.set(1, 1, 3);
     scene.add(pointLight);
     
-    // 加载贴图（OSS 签名 URL 不设置 crossOrigin，避免 CORS 导致加载失败）
+    // 加载贴图
     const textureLoader = new THREE.TextureLoader();
-
-    if (!data.color_url || !data.displacement_url || !data.normal_url) {
-        container.innerHTML = '<div class="effect-loading text-danger">贴图数据不完整，请重试</div>';
-        return;
-    }
-
-    const ts = Date.now();
-    const appendTs = (url) => url + (url.includes('?') ? '&' : '?') + '_t=' + ts;
+    
     Promise.all([
-        loadTexture(textureLoader, appendTs(data.color_url)),
-        loadTexture(textureLoader, appendTs(data.displacement_url)),
-        loadTexture(textureLoader, appendTs(data.normal_url))
+        loadTexture(textureLoader, data.color_url),
+        loadTexture(textureLoader, data.displacement_url),
+        loadTexture(textureLoader, data.normal_url)
     ]).then(([colorMap, displacementMap, normalMap]) => {
         // 计算平面尺寸（保持宽高比）
         const aspect = data.width / data.height;
@@ -3040,23 +2085,13 @@ function initThreeJS(groupId, idx, data) {
         // 鼠标交互
         addMouseInteraction(container, mesh, key);
     }).catch(err => {
-        const msg = (err && err.message) ? err.message : '贴图加载失败，请稍后重试';
-        container.innerHTML = `<div class="effect-loading text-danger">贴图加载失败：${msg}</div>`;
+        container.innerHTML = `<div class="effect-loading text-danger">贴图加载失败：${err.message}</div>`;
     });
 }
 
 function loadTexture(loader, url) {
     return new Promise((resolve, reject) => {
-        if (!url) {
-            reject(new Error('贴图地址为空'));
-            return;
-        }
-        loader.load(
-            url,
-            resolve,
-            undefined,
-            () => reject(new Error('无法加载贴图'))
-        );
+        loader.load(url, resolve, undefined, reject);
     });
 }
 
@@ -3146,7 +2181,7 @@ function addMouseInteraction(container, mesh, key) {
     });
 }
 
-const EMBOSS_EFFECT_KEYS = ['gold_flat', 'gold_satin', 'emboss_deboss', 'relief_strong', 'deboss_strong', 'relief_gold', 'relief_gold_multi'];
+const EMBOSS_EFFECT_KEYS = ['emboss', 'gold_flat', 'gold_satin', 'emboss_deboss', 'relief_strong', 'deboss_strong', 'relief_gold', 'relief_gold_multi'];
 
 function switchEffect(groupId, idx, effectKey, btnEl) {
     const group = specGroups.find(g => g.id === groupId);
@@ -3189,12 +2224,9 @@ function switchEffect(groupId, idx, effectKey, btnEl) {
             previewArea.innerHTML = `<div class="effect-loading text-danger">生成失败：${data.error || '未知错误'}</div>`;
             return;
         }
-        const effectUrl = normalizePreviewUrl(data.effect_url || data.effect_path || '');
-        state.effectUrl = effectUrl;
-        // 记录用户选中的效果图URL，提交订单时持久化到 OrderItem.preview_image
-        f.selected_effect_url = effectUrl;
+        state.effectUrl = data.effect_url;
         previewArea.innerHTML = `
-            <img src="${effectUrl}" class="effect-preview-img" alt="${data.effect_name}">
+            <img src="${data.effect_url}" class="effect-preview-img" alt="${data.effect_name}">
             <div class="small text-muted mt-1">${data.effect_name}</div>
         `;
 
@@ -3205,12 +2237,12 @@ function switchEffect(groupId, idx, effectKey, btnEl) {
         if (previewPlaceholder && previewImageContainer && previewImage) {
             previewPlaceholder.style.display = 'none';
             previewImageContainer.style.display = 'block';
-            previewImage.src = effectUrl;
+            previewImage.src = data.effect_url;
             previewImage.alt = data.effect_name;
         }
 
-        // 同时生成3D预览（仅对浮雕/凹陷/烫金效果启用，功能开发中默认关闭）
-        if (ENABLE_3D_PREVIEW && ['relief_strong', 'emboss_deboss', 'deboss_strong', 'relief_gold', 'relief_gold_multi', 'gold_flat', 'gold_satin'].includes(effectKey)) {
+        // 同时生成3D预览（仅对浮雕/凹陷/烫金效果启用）
+        if (['emboss', 'relief_strong', 'emboss_deboss', 'deboss_strong', 'relief_gold', 'relief_gold_multi', 'gold_flat', 'gold_satin'].includes(effectKey)) {
             generate3DPreview(groupId, idx, effectKey);
         }
     })
@@ -3261,685 +2293,50 @@ function setEmbossStrength(groupId, idx, value) {
     }
 }
 
-// 初始化：创建一个默认规格组（移到脚本末尾，避免中断后续事件绑定）
-function resolveProductCode(productName) {
-    if (!productName) return '';
-    return LEGACY_PRODUCT_ALIASES[productName] || productName;
-}
-
-function isEtchingProduct(productName) {
-    const code = resolveProductCode(productName);
-    if (!code) return false;
-    if (code.startsWith('etching_')) return true;
-    return Array.isArray(ETCHING_PRODUCTS) && ETCHING_PRODUCTS.includes(code);
-}
-
-function isEtchingCategoryKey(catKey) {
-    if (!catKey) return false;
-    if (catKey === ETCHING_CATEGORY_LABEL) return true;
-    if (Array.isArray(ETCHING_CATEGORY_KEYS) && ETCHING_CATEGORY_KEYS.includes(catKey)) return true;
-    const cat = SPEC_DATA[catKey];
-    if (cat && cat.products) {
-        return Object.keys(cat.products).some(pn => isEtchingProduct(pn));
-    }
-    return false;
-}
-
-function isEtchingGroup(group) {
-    if (!group) return false;
-    if (isEtchingCategoryKey(group.category_key)) return true;
-    return isEtchingProduct(group.product_name);
-}
-
-function isCarvingGroup(group) {
-    if (!group) return false;
-    if (String(group.product_name || '').startsWith('carving_')) return true;
-    const cat = SPEC_DATA[group.category_key];
-    if (cat && cat.products) {
-        return Object.keys(cat.products).some(pn => String(pn).startsWith('carving_'));
-    }
-    return false;
-}
-
-function updateCarvingBottomTextureUI(groupId) {
-    const g = specGroups.find(x => x.id === groupId);
-    const section = document.getElementById(`carvingBottomTextureSection-${groupId}`);
-    if (!g || !section) return;
-    const shouldShow = isCarvingGroup(g);
-    section.style.display = shouldShow ? 'block' : 'none';
-    if (!shouldShow) g.bottom_texture = false;
-    section.querySelectorAll('.bottom-texture-option').forEach(btn => {
-        const active = g.bottom_texture ? btn.dataset.value === 'yes' : btn.dataset.value === 'no';
-        btn.classList.toggle('active', active);
-    });
-}
-
-function applyBottomTextureOption(option) {
-    const groupId = parseInt(option.dataset.group);
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g) return;
-    g.bottom_texture = option.dataset.value === 'yes';
-    updateCarvingBottomTextureUI(groupId);
-    schedulePlaceOrderDraftSave();
-}
-
-function normalizeThicknessKey(thickness) {
-    const t = parseFloat(thickness);
-    if (isNaN(t)) return null;
-    for (const key of Object.keys(DEPTH_BY_THICKNESS)) {
-        if (Math.abs(t - parseFloat(key)) < THICKNESS_MATCH_TOLERANCE) {
-            return key;
-        }
-    }
-    return null;
-}
-
-function getDefaultDepthRange(thickness) {
-    const key = normalizeThicknessKey(thickness);
-    return key ? DEPTH_BY_THICKNESS[key] : '';
-}
-
-function getStandardDepthButtonLabel(thickness) {
-    const range = getDefaultDepthRange(thickness);
-    if (!range) return '常规深度';
-    const shortRange = range.replace(/mm/g, '');
-    return `常规深度（${shortRange}mm）`;
-}
-
-function formatStandardDepthForSubmit(thickness) {
-    const range = getDefaultDepthRange(thickness);
-    if (!range) return '常规深度';
-    return `常规深度（${range}）`;
-}
-
-function formatCustomDepthForSubmit(note) {
-    return `自定义深度：${note || ''}`;
-}
-
-function normalizeDepthValue(depth) {
-    if (depth === '常规深度' || depth === DEPTH_STANDARD_KEY || depth === 'standard') {
-        return DEPTH_STANDARD_KEY;
-    }
-    if (depth === '特殊深度' || depth === '自定义深度' || depth === DEPTH_CUSTOM_KEY || depth === 'custom') {
-        return DEPTH_CUSTOM_KEY;
-    }
-    return DEPTH_STANDARD_KEY;
-}
-
-function isDepthStandard(depth) {
-    return normalizeDepthValue(depth) === DEPTH_STANDARD_KEY;
-}
-
-function isDepthCustom(depth) {
-    return normalizeDepthValue(depth) === DEPTH_CUSTOM_KEY;
-}
-
-function serializeDepth(depth, depthNote, thickness) {
-    if (isDepthCustom(depth)) {
-        return formatCustomDepthForSubmit(depthNote);
-    }
-    return formatStandardDepthForSubmit(thickness);
-}
-
-function getDepthHintText(thickness, withFileSuffix) {
-    const suffix = withFileSuffix ? '' : '；上传文件后可在文件卡片内单独调整';
-    if (!thickness || isNaN(parseFloat(thickness))) {
-        return `请先选择厚度${suffix}`;
-    }
-    const range = getDefaultDepthRange(thickness);
-    if (range) {
-        return `版面最深处须达到对应厚度标准深度（${range}）${suffix}`;
-    }
-    return `当前厚度无标准深度表，请填写自定义深度${suffix}`;
-}
-
-function updateGroupDepthHint(groupId) {
-    const g = specGroups.find(x => x.id === groupId);
-    const hint = document.getElementById(`groupDepthHint-${groupId}`);
-    if (!hint || !g) return;
-    hint.textContent = getDepthHintText(g.thickness, false);
-}
-
-function updateFileDepthHint(groupId, idx) {
-    const g = specGroups.find(x => x.id === groupId);
-    const hint = document.getElementById(`depthHint-${groupId}-${idx}`);
-    if (!hint || !g) return;
-    hint.textContent = getDepthHintText(g.thickness, true);
-}
-
-function updateGroupDepthUI(groupId) {
-    const g = specGroups.find(x => x.id === groupId);
-    const section = document.getElementById(`groupDepthSection-${groupId}`);
-    const buttonsContainer = document.getElementById(`groupDepthButtons-${groupId}`);
-    if (!g || !section || !buttonsContainer) return;
-
-    const isEtching = isEtchingGroup(g);
-    section.style.display = isEtching ? 'block' : 'none';
-    section.classList.toggle('depth-active', isEtching);
-    if (!isEtching) return;
-
-    g.depth = normalizeDepthValue(g.depth);
-    const hasThickness = g.thickness && !isNaN(parseFloat(g.thickness));
-    const range = getDefaultDepthRange(g.thickness);
-    const noteInput = document.getElementById(`groupDepthNoteInput-${groupId}`);
-
-    buttonsContainer.innerHTML = '';
-    if (!hasThickness) {
-        buttonsContainer.innerHTML = '<span class="text-muted small">请先选择厚度</span>';
-        if (noteInput) noteInput.classList.remove('show');
-        updateGroupDepthHint(groupId);
-        return;
-    }
-
-    if (range) {
-        const stdBtn = document.createElement('button');
-        stdBtn.type = 'button';
-        stdBtn.className = 'scale-option depth-option group-depth-option' + (isDepthStandard(g.depth) ? ' active' : '');
-        stdBtn.dataset.group = groupId;
-        stdBtn.dataset.value = DEPTH_STANDARD_KEY;
-        stdBtn.textContent = getStandardDepthButtonLabel(g.thickness);
-        stdBtn.onclick = function() { applyGroupDepthOption(this); };
-        buttonsContainer.appendChild(stdBtn);
-        if (isDepthStandard(g.depth)) {
-            g.depth = DEPTH_STANDARD_KEY;
-        }
-    } else if (isDepthStandard(g.depth)) {
-        g.depth = DEPTH_CUSTOM_KEY;
-    }
-
-    const customBtn = document.createElement('button');
-    customBtn.type = 'button';
-    customBtn.className = 'scale-option depth-option group-depth-option' + (isDepthCustom(g.depth) ? ' active' : '');
-    customBtn.dataset.group = groupId;
-    customBtn.dataset.value = DEPTH_CUSTOM_KEY;
-    customBtn.textContent = '自定义深度';
-    customBtn.onclick = function() { applyGroupDepthOption(this); };
-    buttonsContainer.appendChild(customBtn);
-
-    if (noteInput) {
-        noteInput.classList.toggle('show', isDepthCustom(g.depth));
-    }
-    updateGroupDepthHint(groupId);
-}
-
-function buildFileDepthSectionHtml(groupId, idx, f, group) {
-    if (!isEtchingGroup(group)) {
-        return '';
-    }
-
-    const depth = normalizeDepthValue(f.depth);
-    const hasThickness = group.thickness && !isNaN(parseFloat(group.thickness));
-    const range = getDefaultDepthRange(group.thickness);
-    let buttonsHtml = '';
-
-    if (!hasThickness) {
-        buttonsHtml = '<span class="text-muted small">请先选择厚度</span>';
-    } else {
-        if (range) {
-            const label = getStandardDepthButtonLabel(group.thickness);
-            buttonsHtml += `<button type="button" class="scale-option depth-option ${isDepthStandard(depth) ? 'active' : ''}" data-group="${groupId}" data-index="${idx}" data-value="${DEPTH_STANDARD_KEY}" onclick="applyDepthOption(this)">${label}</button>`;
-        }
-        buttonsHtml += `<button type="button" class="scale-option depth-option ${isDepthCustom(depth) ? 'active' : ''}" data-group="${groupId}" data-index="${idx}" data-value="${DEPTH_CUSTOM_KEY}" onclick="applyDepthOption(this)">自定义深度</button>`;
-    }
-
-    const hintText = getDepthHintText(group.thickness, true);
-
-    return `
-                <div class="mt-2 pt-2 border-top file-depth-section">
-                    <label class="form-label small fw-bold"><i class="fa-solid fa-ruler-vertical text-primary me-1"></i>深度要求</label>
-                    <div class="d-flex flex-wrap gap-2 mb-2">
-                        ${buttonsHtml}
-                    </div>
-                    <div class="depth-note-input ${isDepthCustom(depth) ? 'show' : ''}" id="depthNoteInput-${groupId}-${idx}">
-                        <label class="form-label small">自定义深度</label>
-                        <input type="text" class="form-control form-control-sm depth-note-value" data-group="${groupId}" data-index="${idx}" value="${f.depth_note || ''}" placeholder="请填写具体深度，如 0.75mm">
-                    </div>
-                    <div class="form-text small text-muted depth-hint" id="depthHint-${groupId}-${idx}">${hintText}</div>
-                </div>`;
-}
-
-function applyGroupScaleOption(option) {
-    const groupId = parseInt(option.dataset.group);
-    const value = option.dataset.value;
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g || !value) return;
-
-    const section = option.closest('.group-scale-depth-section');
-    section.querySelectorAll('.group-scale-option').forEach(el => el.classList.remove('active'));
-    option.classList.add('active');
-
-    const customInput = document.getElementById(`groupScaleCustomInput-${groupId}`);
-    if (value === 'custom') {
-        g.scale_ratio = 'custom';
-        if (customInput) customInput.classList.add('show');
-    } else {
-        g.scale_ratio = parseFloat(value);
-        if (customInput) customInput.classList.remove('show');
-    }
-    calcTotalPrice();
-}
-
-function syncGroupScaleUIFromState(groupId) {
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g) return;
-    const card = document.getElementById(`specGroup-${groupId}`);
-    if (!card) return;
-    const val = g.scale_ratio === 'custom' ? 'custom' : String(g.scale_ratio ?? 100);
-    card.querySelectorAll('.group-scale-option').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.value === val);
-    });
-    const customInput = document.getElementById(`groupScaleCustomInput-${groupId}`);
-    const customValue = card.querySelector('.group-scale-custom-value');
-    if (customInput) {
-        customInput.classList.toggle('show', val === 'custom');
-    }
-    if (customValue && val === 'custom') {
-        customValue.value = g.scale_custom_value ?? 99.75;
-    }
-}
-
-// ===== 下单草稿暂存 =====
-let placeOrderDraftSaveTimer = null;
-let placeOrderDraftRestoring = false;
-let placeOrderDraftLastSavedAt = '';
-
-function getCsrfToken() {
-    return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
-}
-
-function serializePlaceOrderDraft() {
-    return {
-        spec_groups: specGroups.map(g => ({
-            category_key: g.category_key || '',
-            product_name: g.product_name || '',
-            material: g.material || '',
-            thickness: g.thickness || '',
-            unit_price: g.unit_price || 0,
-            scale_ratio: g.scale_ratio,
-            scale_custom_value: g.scale_custom_value,
-            depth: g.depth,
-            depth_note: g.depth_note || '',
-            bottom_texture: !!g.bottom_texture,
-            special_requests: (document.querySelector(`textarea[name="group_special_requests_${g.id}"]`) || {}).value || '',
-            recognized_files: (g.recognizedFiles || []).map(f => ({
-                file_path: f.file_path,
-                file_name: f.file_name,
-                preview_url: f.preview_url,
-                length_mm: f.length_mm,
-                width_mm: f.width_mm,
-                quantity: f.quantity,
-                area: f.area,
-                boxes: f.boxes,
-                box_count: f.box_count,
-                scale_ratio: f.scale_ratio,
-                scale_custom_value: f.scale_custom_value,
-                depth: f.depth,
-                depth_note: f.depth_note || '',
-            })),
-        })),
-        address_id: document.getElementById('addressSelect')?.value || '',
-        delivery_type: document.querySelector('input[name="delivery_type"]:checked')?.value || 'express',
-        urgent: false,
-        special_requests: document.querySelector('textarea[name="special_requests"]')?.value || '',
-        preset_options: Array.from(document.querySelectorAll('input[name="preset_options"]:checked')).map(el => el.value),
-    };
-}
-
-function updatePlaceOrderDraftBar(text) {
-    const bar = document.getElementById('placeOrderDraftBar');
-    const textEl = document.getElementById('placeOrderDraftBarText');
-    if (textEl && text) textEl.textContent = text;
-    if (bar) bar.classList.add('show');
-}
-
-function placeOrderDraftHasContent(draft) {
-    if (!draft || typeof draft !== 'object') return false;
-    const groups = Array.isArray(draft.spec_groups) ? draft.spec_groups : [];
-    const hasGroupContent = groups.some(g => {
-        if (!g || typeof g !== 'object') return false;
-        const files = Array.isArray(g.recognized_files) ? g.recognized_files : [];
-        return !!(
-            files.length ||
-            !!g.bottom_texture ||
-            (g.special_requests || '').trim() ||
-            (g.depth_note || '').trim()
-        );
-    });
-    return !!(
-        hasGroupContent ||
-        (draft.special_requests || '').trim()
-    );
-}
-
-function schedulePlaceOrderDraftSave() {
-    if (placeOrderDraftRestoring) return;
-    clearTimeout(placeOrderDraftSaveTimer);
-    placeOrderDraftSaveTimer = setTimeout(() => savePlaceOrderDraft(false), 2500);
-}
-
-function savePlaceOrderDraft(manual) {
-    if (placeOrderDraftRestoring) return Promise.resolve();
-    const payload = serializePlaceOrderDraft();
-    return fetch('/customer/place-order/api/draft/', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCsrfToken(),
-        },
-        body: JSON.stringify(payload),
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (!data.success) return;
-        if (data.saved) {
-            placeOrderDraftLastSavedAt = data.updated_at || '';
-            const prefix = manual ? '已暂存' : '已自动暂存';
-            updatePlaceOrderDraftBar(placeOrderDraftLastSavedAt ? `${prefix}（${placeOrderDraftLastSavedAt}）` : prefix);
-        } else if (manual) {
-            updatePlaceOrderDraftBar('当前无有效内容可暂存');
-        }
-    })
-    .catch(() => {
-        if (manual) alert('暂存失败，请检查网络后重试');
-    });
-}
-
-function discardPlaceOrderDraft() {
-    return fetch('/customer/place-order/api/draft/', {
-        method: 'DELETE',
-        headers: { 'X-CSRFToken': getCsrfToken() },
-    });
-}
-
-function restorePlaceOrderDraft(draft) {
-    placeOrderDraftRestoring = true;
-    specGroups.length = 0;
-    specGroupCounter = 0;
-    const container = document.getElementById('specGroupsContainer');
-    if (container) container.innerHTML = '';
-
-    const groups = draft.spec_groups || [];
-    if (groups.length === 0) {
-        createSpecGroup();
-    } else {
-        groups.forEach(gData => {
-            const groupId = createSpecGroup();
-            const g = specGroups.find(x => x.id === groupId);
-            if (!g) return;
-            g.category_key = gData.category_key || '';
-            g.product_name = gData.product_name || '';
-            g.material = gData.material || '';
-            g.thickness = gData.thickness || '';
-            g.unit_price = parseFloat(gData.unit_price) || 0;
-            g.scale_ratio = gData.scale_ratio ?? 100;
-            g.scale_custom_value = gData.scale_custom_value ?? 99.75;
-            g.depth = gData.depth ?? DEPTH_STANDARD_KEY;
-            g.depth_note = gData.depth_note || '';
-            g.bottom_texture = !!gData.bottom_texture;
-            g.recognizedFiles = (gData.recognized_files || []).map(f => ({
-                ...f,
-                preview_url: normalizePreviewUrl(f.preview_url),
-            }));
-            g.pendingFiles = [];
-            g.uploadTasks = [];
-
-            const card = document.getElementById(`specGroup-${groupId}`);
-            if (card && typeof card._restoreSpecSelections === 'function') {
-                card._restoreSpecSelections();
-            }
-            const noteEl = document.querySelector(`textarea[name="group_special_requests_${groupId}"]`);
-            if (noteEl) noteEl.value = gData.special_requests || '';
-            if (g.recognizedFiles.length) {
-                renderRecognizedFiles(groupId);
-                updateFileEffectButtons(groupId);
-            }
-        });
-    }
-
-    if (draft.address_id) {
-        const addressSelect = document.getElementById('addressSelect');
-        if (addressSelect) addressSelect.value = draft.address_id;
-    }
-    if (draft.delivery_type) {
-        const radio = document.querySelector(`input[name="delivery_type"][value="${draft.delivery_type}"]`);
-        if (radio) radio.checked = true;
-    }
-    const specialEl = document.querySelector('textarea[name="special_requests"]');
-    if (specialEl && draft.special_requests) specialEl.value = draft.special_requests;
-    (draft.preset_options || []).forEach(val => {
-        const cb = document.querySelector(`input[name="preset_options"][value="${val}"]`);
-        if (cb) {
-            cb.checked = true;
-            const label = cb.closest('.preset-option');
-            if (label) label.classList.add('active');
-        }
-    });
-
-    calcTotalPrice();
-    if (document.getElementById('addressSelect')?.value) {
-        estimateDeliveryFee();
-    }
-    placeOrderDraftRestoring = false;
-    updatePlaceOrderDraftBar('已恢复未完成订单，继续填写即可');
-}
-
-function productLabelForDraft(code) {
-    if (!code) return '';
-    for (const cat of Object.values(SPEC_DATA)) {
-        if (cat.products && cat.products[code]) return cat.products[code].label;
-    }
-    return code;
-}
-
-async function tryLoadPlaceOrderDraft() {
-    try {
-        const res = await fetch('/customer/place-order/api/draft/');
-        const data = await res.json();
-        if (!data.success || !data.draft) return false;
-        if (!placeOrderDraftHasContent(data.draft)) {
-            await discardPlaceOrderDraft();
-            return false;
-        }
-
-        const summary = (data.draft.spec_groups || [])
-            .filter(g => g.product_name)
-            .map(g => productLabelForDraft(g.product_name))
-            .slice(0, 2)
-            .join('、') || '未完成订单';
-        const when = data.updated_at ? `（${data.updated_at}）` : '';
-        const ok = window.confirm(`发现未完成的下单草稿${when}：${summary}\n\n是否继续编辑？\n\n点「取消」将丢弃草稿并重新开始。`);
-        if (!ok) {
-            await discardPlaceOrderDraft();
-            return false;
-        }
-        restorePlaceOrderDraft(data.draft);
-        placeOrderDraftLastSavedAt = data.updated_at || '';
-        return true;
-    } catch (e) {
-        console.warn('load draft failed', e);
-        return false;
-    }
-}
-
-function applyGroupDepthOption(option) {
-    const groupId = parseInt(option.dataset.group);
-    const value = option.dataset.value;
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g || !value) return;
-
-    const section = option.closest('.group-depth-section') || document.getElementById(`groupDepthSection-${groupId}`);
-    if (section) section.querySelectorAll('.group-depth-option').forEach(el => el.classList.remove('active'));
-    option.classList.add('active');
-    g.depth = value;
-
-    const noteInput = document.getElementById(`groupDepthNoteInput-${groupId}`);
-    if (noteInput) noteInput.classList.toggle('show', value === DEPTH_CUSTOM_KEY);
-}
-
-function bindGroupScaleDepthEvents(groupId) {
-    const card = document.getElementById(`specGroup-${groupId}`);
-    if (!card) return;
-    const customValue = card.querySelector('.group-scale-custom-value');
-    if (customValue) {
-        customValue.addEventListener('input', function() {
-            const g = specGroups.find(x => x.id === groupId);
-            if (g) {
-                g.scale_custom_value = parseFloat(this.value) || 100;
-                calcTotalPrice();
-            }
-        });
-    }
-    const depthNote = card.querySelector('.group-depth-note-value');
-    if (depthNote) {
-        depthNote.addEventListener('input', function() {
-            const g = specGroups.find(x => x.id === groupId);
-            if (g) g.depth_note = this.value;
-        });
-    }
-}
-
-// ===== 缩放/深度选项事件绑定（按文件，动态元素委托）=====
-function applyScaleOption(option) {
-    const groupId = parseInt(option.dataset.group);
-    const idx = parseInt(option.dataset.index);
-    const value = option.dataset.value;
-    if (!value) return;
-
-    const container = option.parentElement;
-    container.querySelectorAll('.scale-option:not(.depth-option)').forEach(el => el.classList.remove('active'));
-    option.classList.add('active');
-
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g || !g.recognizedFiles[idx]) return;
-
-    const f = g.recognizedFiles[idx];
-    const customInput = document.getElementById(`scaleCustomInput-${groupId}-${idx}`);
-    if (value === 'custom') {
-        f.scale_ratio = 'custom';
-        if (customInput) customInput.classList.add('show');
-    } else {
-        f.scale_ratio = parseFloat(value);
-        if (customInput) customInput.classList.remove('show');
-    }
-    calcTotalPrice();
-}
-
-function applyDepthOption(option) {
-    const groupId = parseInt(option.dataset.group);
-    const idx = parseInt(option.dataset.index);
-    const value = option.dataset.value;
-    if (!value) return;
-
-    const container = option.parentElement;
-    container.querySelectorAll('.depth-option').forEach(el => el.classList.remove('active'));
-    option.classList.add('active');
-
-    const g = specGroups.find(x => x.id === groupId);
-    if (!g || !g.recognizedFiles[idx]) return;
-
-    g.recognizedFiles[idx].depth = value;
-
-    const noteInput = document.getElementById(`depthNoteInput-${groupId}-${idx}`);
-    if (noteInput) {
-        noteInput.classList.toggle('show', value === DEPTH_CUSTOM_KEY);
-    }
-}
-
+// 初始化：创建一个默认规格组
+createSpecGroup();
+
+// ===== 缩放选项事件绑定（动态元素委托）=====
+// 使用捕获阶段确保事件不被其他元素阻止
 document.addEventListener('click', function(e) {
-    const scaleOption = e.target.closest('button.scale-option:not(.depth-option)');
-    if (scaleOption) {
-        e.preventDefault();
-        applyScaleOption(scaleOption);
-        return;
+    const option = e.target.closest('.scale-option');
+    if (!option) return;
+    
+    // 确保在规格组容器内
+    const groupCard = option.closest('.spec-group-card');
+    if (!groupCard) return;
+    
+    const groupId = option.dataset.group || groupCard.dataset.groupId;
+    const value = option.dataset.value;
+    if (!value) return;
+    
+    // 阻止默认行为和冒泡，确保radio正确切换
+    e.preventDefault();
+    e.stopPropagation();
+    
+    // 切换active状态
+    const container = option.parentElement;
+    container.querySelectorAll('.scale-option').forEach(el => {
+        el.classList.remove('active');
+        const input = el.querySelector('input[type="radio"]');
+        if (input) input.checked = false;
+    });
+    option.classList.add('active');
+    const radioInput = option.querySelector('input[type="radio"]');
+    if (radioInput) radioInput.checked = true;
+    
+    // 显示/隐藏自定义输入框
+    const customInput = document.getElementById(`scaleCustomInput-${groupId}`);
+    if (customInput) {
+        if (value === 'custom') {
+            customInput.classList.add('show');
+        } else {
+            customInput.classList.remove('show');
+        }
     }
-    const depthOption = e.target.closest('button.depth-option');
-    if (depthOption) {
-        e.preventDefault();
-        applyDepthOption(depthOption);
-    }
-});
-
-// ===== 缩放/深度输入框事件绑定 =====
-document.addEventListener('input', function(e) {
-    if (e.target.classList.contains('scale-custom-value')) {
-        const groupId = parseInt(e.target.dataset.group);
-        const idx = parseInt(e.target.dataset.index);
-        const g = specGroups.find(x => x.id === groupId);
-        if (g && g.recognizedFiles[idx]) {
-            g.recognizedFiles[idx].scale_custom_value = parseFloat(e.target.value) || 100;
-            calcTotalPrice();
-        }
-    } else if (e.target.classList.contains('depth-note-value')) {
-        const groupId = parseInt(e.target.dataset.group);
-        const idx = parseInt(e.target.dataset.index);
-        const g = specGroups.find(x => x.id === groupId);
-        if (g && g.recognizedFiles[idx]) {
-            g.recognizedFiles[idx].depth_note = e.target.value;
-        }
-    } else if (e.target.classList.contains('group-special-requests')) {
-        schedulePlaceOrderDraftSave();
-    }
-});
-
-function initPlaceOrderPage() {
-    try {
-        const bar = document.getElementById('placeOrderDraftBar');
-        if (bar) bar.classList.add('show');
-
-        tryLoadPlaceOrderDraft().then(loaded => {
-            if (!loaded) createSpecGroup();
-        });
-
-        const saveDraftBtn = document.getElementById('saveDraftBtn');
-        if (saveDraftBtn) {
-            saveDraftBtn.addEventListener('click', () => savePlaceOrderDraft(true));
-        }
-        const discardDraftBtn = document.getElementById('discardDraftBtn');
-        if (discardDraftBtn) {
-            discardDraftBtn.addEventListener('click', () => {
-                if (!window.confirm('确定丢弃当前草稿？页面将清空。')) return;
-                discardPlaceOrderDraft().then(() => window.location.reload());
-            });
-        }
-
-        const addressSelect = document.getElementById('addressSelect');
-        if (addressSelect) {
-            addressSelect.addEventListener('change', () => {
-                estimateDeliveryFee();
-                schedulePlaceOrderDraftSave();
-            });
-            if (addressSelect.value) estimateDeliveryFee();
-        }
-        document.querySelectorAll('.preset-option').forEach(label => {
-            label.addEventListener('click', function() {
-                const cb = this.querySelector('input[type="checkbox"]');
-                if (!cb) return;
-                cb.checked = !cb.checked;
-                this.classList.toggle('active', cb.checked);
-                schedulePlaceOrderDraftSave();
-            });
-        });
-        const specialRequestsEl = document.querySelector('textarea[name="special_requests"]');
-        if (specialRequestsEl) {
-            specialRequestsEl.addEventListener('input', schedulePlaceOrderDraftSave);
-        }
-        const addBtn = document.getElementById('addSpecGroupBtn');
-        if (addBtn) {
-            addBtn.addEventListener('click', () => {
-                createSpecGroup();
-                schedulePlaceOrderDraftSave();
-            });
-        }
-        const form = document.getElementById('quickOrderForm');
-        if (form) form.addEventListener('submit', handleQuickOrderSubmit);
-    } catch (err) {
-        console.error('place-order init failed:', err);
-    }
-}
-
-initPlaceOrderPage();
-
+}, true); // 使用捕获阶段
 </script>
 
-{% comment %}Three.js 3D 渲染库：ENABLE_3D_PREVIEW 开启后再加载{% endcomment %}
+<!-- Three.js 3D 渲染库 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 {% endblock %}
