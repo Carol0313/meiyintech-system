@@ -32,7 +32,7 @@ from utils.upload_tasks import (
     calculate_pdf_area as _calculate_pdf_area,
     get_pdf_page_dimensions as _get_pdf_page_dimensions,
 )
-from utils.upload_queue import schedule_upload_tasks, queue_upload_task
+from utils.upload_queue import schedule_upload_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -923,7 +923,7 @@ def quick_order_upload(request):
 @login_required
 @customer_required
 def batch_upload_files(request):
-    """AJAX：接收 PDF 上传，保存文件并创建后台处理任务，立即返回 task_id"""
+    """AJAX：接收 PDF 上传，保存文件并立即处理识别结果，不再停留在 pending。"""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': '请使用POST请求'})
 
@@ -940,11 +940,11 @@ def batch_upload_files(request):
             'error': f'单次最多上传 {max_batch} 个 PDF，请分批上传',
         })
 
-    tasks = []
+    results = []
     for file in files:
         ext = os.path.splitext(file.name)[1].lower()
         if ext != '.pdf':
-            tasks.append({
+            results.append({
                 'success': False,
                 'error': '仅支持PDF格式',
                 'file_name': file.name,
@@ -952,7 +952,7 @@ def batch_upload_files(request):
             continue
 
         if file.size > max_file_bytes:
-            tasks.append({
+            results.append({
                 'success': False,
                 'error': f'文件超过 {max_file_mb}MB 上限（当前 {file.size // (1024 * 1024)}MB）',
                 'file_name': file.name,
@@ -960,36 +960,57 @@ def batch_upload_files(request):
             continue
 
         try:
-            # 保存文件到 OSS/本地存储
             filename = f"order_files/{request.user.id}/{uuid.uuid4().hex}{ext}"
             path = default_storage.save(filename, file)
 
-            # 创建后台处理任务
             task = OrderUploadTask.objects.create(
                 user=request.user,
                 file_path=path,
                 original_name=file.name,
-                status='pending',
+                status='processing',
             )
 
-            queue_upload_task(task.id)
+            _process_upload_task(task.id, already_processing=False)
+            task.refresh_from_db()
 
-            tasks.append({
-                'success': True,
-                'task_id': str(task.id),
-                'file_path': path,
-                'file_name': file.name,
-                'status': 'pending',
-            })
+            result_data = task.result or {}
+            if task.status == 'done':
+                payload = {
+                    'success': True,
+                    'task_id': str(task.id),
+                    'file_path': path,
+                    'file_name': file.name,
+                    'status': task.status,
+                    'preview_url': result_data.get('preview_url'),
+                    'preview_path': result_data.get('preview_path'),
+                    'area': result_data.get('area', 0),
+                    'pdf_width_mm': result_data.get('pdf_width_mm'),
+                    'pdf_height_mm': result_data.get('pdf_height_mm'),
+                    'box_count': result_data.get('box_count', 0),
+                    'first_length': result_data.get('first_length', 0),
+                    'first_width': result_data.get('first_width', 0),
+                    'first_quantity': result_data.get('first_quantity', 1),
+                    'boxes': result_data.get('boxes', []),
+                }
+            else:
+                payload = {
+                    'success': False,
+                    'task_id': str(task.id),
+                    'file_path': path,
+                    'file_name': file.name,
+                    'status': task.status,
+                    'error': task.error or '识别失败',
+                }
+            results.append(payload)
         except Exception:
             logger.exception('创建上传任务失败: %s', file.name)
-            tasks.append({
+            results.append({
                 'success': False,
                 'error': '文件保存失败，请稍后重试',
                 'file_name': file.name,
             })
 
-    return JsonResponse({'success': True, 'tasks': tasks})
+    return JsonResponse({'success': True, 'files': results})
 
 
 @login_required
