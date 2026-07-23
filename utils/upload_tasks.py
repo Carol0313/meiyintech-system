@@ -109,6 +109,9 @@ def process_upload_task(task_id, already_processing=False):
         preview_path = f"order_files/{task.user_id}/previews/{uuid.uuid4().hex}.png"
         img_width, img_height = 0, 0
         target_dpi = getattr(settings, 'UPLOAD_PREVIEW_DPI', 72)
+        box_previews = []
+        merged_preview_path = None
+        
         try:
             doc_tmp = fitz.open(local_path)
             page_tmp = doc_tmp[0]
@@ -123,6 +126,42 @@ def process_upload_task(task_id, already_processing=False):
                 preview_url, img_width, img_height = preview_result
         except Exception:
             logger.exception('???????: %s', task_id)
+
+        try:
+            from utils.pdf_processor import extract_box_images, merge_box_images
+            boxes_dir = f"order_files/{task.user_id}/box_previews/{uuid.uuid4().hex}"
+            boxes_result = extract_box_images(
+                local_path,
+                boxes_dir,
+                dpi=target_dpi,
+                color_mode="binary",
+            )
+
+            if boxes_result and boxes_result.get('boxes'):
+                for box in boxes_result['boxes']:
+                    box_previews.append({
+                        'index': box['index'],
+                        'page': box['page'],
+                        'x': box['x'],
+                        'y': box['y'],
+                        'width': box['width'],
+                        'height': box['height'],
+                        'width_mm': box['width_mm'],
+                        'height_mm': box['height_mm'],
+                        'area_mm2': box['area_mm2'],
+                        'file_path': box['file_path'],
+                    })
+
+                merged_preview_path = f"order_files/{task.user_id}/previews/{uuid.uuid4().hex}_merged.png"
+                box_images_for_merge = [
+                    {'file_path': b['file_path']}
+                    for b in box_previews
+                ]
+                merge_box_images(box_images_for_merge, merged_preview_path, max_cols=4)
+
+            logger.info('框预览图生成成功: %d 个框, 任务: %s', len(box_previews), task_id)
+        except Exception:
+            logger.exception('框预览图生成失败: %s', task_id)
 
         boxes_pixel = []
         if box_info and box_info.get('boxes') and img_width > 0 and img_height > 0:
@@ -156,6 +195,8 @@ def process_upload_task(task_id, already_processing=False):
             'pdf_height_mm': pdf_h_mm,
             'preview_url': preview_path,
             'preview_path': preview_path,
+            'merged_preview_path': merged_preview_path,
+            'box_previews': box_previews,
             'box_count': box_info.get('box_count', 0) if box_info else 0,
             'first_length': box_info.get('first_length', 0) if box_info else 0,
             'first_width': box_info.get('first_width', 0) if box_info else 0,

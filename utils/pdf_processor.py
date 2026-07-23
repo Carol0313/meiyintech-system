@@ -256,16 +256,14 @@ def generate_pdf_preview(pdf_path, output_filename, dpi=150, black_only=False, r
 
 def generate_pdf_preview2(
     input_path,
-    output_path,
     dpi=120,
-    output_type="path",
-    color_mode="color",  # color | gray | binary
 ):
     mat = fitz.Matrix(dpi / 72, dpi / 72)
     doc = fitz.open(input_path)
 
     try:
-        result_pages = []
+        pt_to_mm = 25.4 / 72.0
+        box_results = []
 
         for page in doc:
             pix = page.get_pixmap(matrix=mat, alpha=False)
@@ -285,7 +283,7 @@ def generate_pdf_preview2(
             hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
             lower1 = np.array([0, 80, 80])
-            upper1 = np.array([10, 255, 255])
+            upper1 = np.array([15, 255, 255])
 
             lower2 = np.array([160, 80, 80])
             upper2 = np.array([180, 255, 255])
@@ -327,7 +325,7 @@ def generate_pdf_preview2(
                 cv2.CHAIN_APPROX_SIMPLE
             )
 
-            boxes = []
+            page_boxes = []
 
             for c in contours:
                 x, y, bw, bh = cv2.boundingRect(c)
@@ -345,67 +343,233 @@ def generate_pdf_preview2(
                 if x2 <= x1 or y2 <= y1:
                     continue
 
-                boxes.append((x1, y1, x2, y2))
+                box_width = x2 - x1
+                box_height = y2 - y1
+                box_area_pixel = box_width * box_height
+                
+                box_width_mm = round(box_width / dpi * 25.4, 2)
+                box_height_mm = round(box_height / dpi * 25.4, 2)
+                box_area_mm2 = round(box_width_mm * box_height_mm, 2)
 
-            if not boxes:
-                continue
+                page_boxes.append({
+                    'x': x1,
+                    'y': y1,
+                    'width': box_width,
+                    'height': box_height,
+                    'area_pixel': box_area_pixel,
+                    'width_mm': box_width_mm,
+                    'height_mm': box_height_mm,
+                    'area_mm2': box_area_mm2,
+                    'page': page.number,
+                })
 
-            min_x = min(i[0] for i in boxes)
-            min_y = min(i[1] for i in boxes)
-            max_x = max(i[2] for i in boxes)
-            max_y = max(i[3] for i in boxes)
+            page_boxes.sort(key=lambda b: -b['area_pixel'])
+            box_results.extend(page_boxes)
 
-            canvas = np.full(
-                (max_y - min_y, max_x - min_x, 3),
-                255,
-                dtype=np.uint8
-            )
-
-            for x1, y1, x2, y2 in boxes:
-                crop = img[y1:y2, x1:x2]
-
-                xx = x1 - min_x
-                yy = y1 - min_y
-
-                canvas[
-                    yy:yy + crop.shape[0],
-                    xx:xx + crop.shape[1]
-                ] = crop
-
-            result_pages.append(canvas)
-
-        if len(result_pages) == 0:
-            return None
-
-        result = result_pages[0]
-        
-        if color_mode == "gray":
-            result = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
-
-        elif color_mode == "binary":
-            gray = cv2.cvtColor(result, cv2.COLOR_BGR2GRAY)
-            _, result = cv2.threshold(
-                gray,
-                0,
-                255,
-                cv2.THRESH_BINARY + cv2.THRESH_OTSU
-            )
-
-        elif color_mode != "color":
-            raise ValueError("color_mode 必须是 'color'、'gray' 或 'binary'")
-            
-        if color_mode == "color":
-            pil = Image.fromarray(
-                cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
-            )
-        else:
-            pil = Image.fromarray(result)
-            
-        if output_type == "path":
-            pil.save(output_path, "PNG")
-            return output_path
-
-        return pil
+        return {
+            'boxes': box_results,
+            'box_count': len(box_results),
+            'page_width': w,
+            'page_height': h,
+            'dpi': dpi,
+        }
 
     finally:
         doc.close()
+
+
+def extract_box_images(
+    input_path,
+    storage_dir,
+    dpi=120,
+    color_mode="binary",
+):
+    mat = fitz.Matrix(dpi / 72, dpi / 72)
+    doc = fitz.open(input_path)
+
+    try:
+        pt_to_mm = 25.4 / 72.0
+        result = []
+
+        for page in doc:
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+
+            img = np.frombuffer(
+                pix.samples,
+                dtype=np.uint8
+            ).reshape(pix.height, pix.width, pix.n)
+
+            if pix.n == 4:
+                img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+            else:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+            h, w = img.shape[:2]
+            
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+
+            lower1 = np.array([0, 80, 80])
+            upper1 = np.array([15, 255, 255])
+
+            lower2 = np.array([160, 80, 80])
+            upper2 = np.array([180, 255, 255])
+
+            mask1 = cv2.inRange(hsv, lower1, upper1)
+            mask2 = cv2.inRange(hsv, lower2, upper2)
+
+            mask = cv2.bitwise_or(mask1, mask2)
+
+            kernel = np.ones((5, 5), np.uint8)
+
+            mask = cv2.dilate(mask, kernel, iterations=2)
+            mask = cv2.morphologyEx(
+                mask,
+                cv2.MORPH_CLOSE,
+                kernel,
+                iterations=2
+            )
+
+            contours, _ = cv2.findContours(
+                mask,
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE
+            )
+
+            filled_mask = np.zeros_like(mask)
+
+            cv2.drawContours(
+                filled_mask,
+                contours,
+                -1,
+                255,
+                thickness=cv2.FILLED
+            )
+
+            contours, _ = cv2.findContours(
+                filled_mask,
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE
+            )
+
+            for idx, c in enumerate(contours):
+                x, y, bw, bh = cv2.boundingRect(c)
+
+                if bw * bh < 1500:
+                    continue
+
+                pad = 10
+
+                x1 = max(x + pad, 0)
+                y1 = max(y + pad, 0)
+                x2 = min(x + bw - pad, w)
+                y2 = min(y + bh - pad, h)
+
+                if x2 <= x1 or y2 <= y1:
+                    continue
+
+                crop = img[y1:y2, x1:x2]
+
+                if color_mode == "gray":
+                    crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                elif color_mode == "binary":
+                    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                    _, crop = cv2.threshold(
+                        gray, 0, 255,
+                        cv2.THRESH_BINARY + cv2.THRESH_OTSU
+                    )
+
+                box_width = x2 - x1
+                box_height = y2 - y1
+                box_width_mm = round(box_width / dpi * 25.4, 2)
+                box_height_mm = round(box_height / dpi * 25.4, 2)
+                box_area_mm2 = round(box_width_mm * box_height_mm, 2)
+
+                output_filename = f"box_{page.number}_{idx}.png"
+                storage_path = f"{storage_dir}/{output_filename}"
+
+                if color_mode == "color":
+                    pil = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+                else:
+                    pil = Image.fromarray(crop)
+                
+                buffer = io.BytesIO()
+                pil.save(buffer, "PNG")
+                buffer.seek(0)
+                default_storage.save(storage_path, buffer)
+
+                result.append({
+                    'index': idx,
+                    'page': page.number,
+                    'x': x1,
+                    'y': y1,
+                    'width': box_width,
+                    'height': box_height,
+                    'width_mm': box_width_mm,
+                    'height_mm': box_height_mm,
+                    'area_mm2': box_area_mm2,
+                    'file_path': storage_path,
+                })
+
+        result.sort(key=lambda b: -b['area_mm2'])
+
+        return {
+            'boxes': result,
+            'box_count': len(result),
+            'output_dir': storage_dir,
+        }
+
+    finally:
+        doc.close()
+
+
+def merge_box_images(box_images, storage_path, max_cols=4, max_thumb_width=200):
+    if not box_images:
+        return None
+
+    images = []
+    max_height = 0
+
+    for item in box_images:
+        file_path = item.get('full_path') or item.get('file_path')
+        if not file_path:
+            continue
+        try:
+            if os.path.exists(file_path):
+                img = Image.open(file_path)
+            else:
+                with default_storage.open(file_path, 'rb') as fh:
+                    img = Image.open(fh)
+        except Exception:
+            continue
+        
+        width, height = img.size
+        if width > max_thumb_width:
+            ratio = max_thumb_width / width
+            height = int(height * ratio)
+            width = max_thumb_width
+            img = img.resize((width, height), Image.Resampling.LANCZOS)
+        images.append(img)
+        if height > max_height:
+            max_height = height
+
+    cols = min(len(images), max_cols)
+    rows = (len(images) + cols - 1) // cols
+
+    total_width = cols * max_thumb_width
+    total_height = rows * max_height
+
+    canvas = Image.new('RGB', (total_width, total_height), (255, 255, 255))
+
+    for i, img in enumerate(images):
+        row = i // cols
+        col = i % cols
+        x = col * max_thumb_width
+        y = row * max_height
+        img_width, img_height = img.size
+        canvas.paste(img, (x, y + (max_height - img_height) // 2))
+
+    buffer = io.BytesIO()
+    canvas.save(buffer, "PNG")
+    buffer.seek(0)
+    default_storage.save(storage_path, buffer)
+    return storage_path

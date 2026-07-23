@@ -162,7 +162,8 @@ def _emboss_metal(img_gray, direction='up', metal_color=None, strength=1.5):
         distance = distance / distance.max() * 255
     
     # 2. 形状调整：让中心更平、边缘更陡，增强立体感
-    gamma = 0.5 / max(strength, 0.3)
+    # 增强形状调整，让边缘更陡峭
+    gamma = 0.4 / max(strength, 0.3)
     distance = np.power(distance / 255.0, gamma) * 255
     
     # 3. 凹陷时反相
@@ -175,10 +176,12 @@ def _emboss_metal(img_gray, direction='up', metal_color=None, strength=1.5):
     emboss = height.filter(ImageFilter.EMBOSS)
     
     # 5. 强烈增强对比度，让明暗边界更清晰
-    emboss = ImageEnhance.Contrast(emboss).enhance(2.0 + strength * 1.5)
+    # 大幅增强对比度，让凹凸效果更明显
+    emboss = ImageEnhance.Contrast(emboss).enhance(3.0 + strength * 2.0)
     
     # 6. 色调映射到金属色（增强映射范围）
-    contrast_factor = 2.0 + strength * 0.5
+    # 增大对比度因子，让明暗差异更明显
+    contrast_factor = 3.0 + strength * 0.8
     if metal_color:
         r_base, g_base, b_base = metal_color
         r = emboss.point(lambda x: max(0, min(255, int(r_base + (x - 128) * contrast_factor))))
@@ -186,36 +189,43 @@ def _emboss_metal(img_gray, direction='up', metal_color=None, strength=1.5):
         b = emboss.point(lambda x: max(0, min(255, int(b_base + (x - 128) * contrast_factor))))
         result = Image.merge('RGB', (r, g, b))
     else:
-        # 银灰色映射：中性灰160，暗部更暗，亮部更亮
-        r = emboss.point(lambda x: int(160 + (x - 128) * contrast_factor))
-        g = emboss.point(lambda x: int(160 + (x - 128) * contrast_factor))
-        b = emboss.point(lambda x: int(165 + (x - 128) * (contrast_factor * 0.95)))
+        # 银灰色映射：中性灰150，暗部更暗，亮部更亮
+        # 增强明暗对比，让凹凸效果更明显
+        r = emboss.point(lambda x: int(150 + (x - 128) * contrast_factor))
+        g = emboss.point(lambda x: int(150 + (x - 128) * contrast_factor))
+        b = emboss.point(lambda x: int(155 + (x - 128) * (contrast_factor * 0.95)))
         result = Image.merge('RGB', (r, g, b))
     
     # 7. 添加投影/高光边缘，进一步增强立体感
+    # 增强边缘效果
     if strength >= 1.0:
         edges = mask.filter(ImageFilter.FIND_EDGES).filter(ImageFilter.GaussianBlur(radius=1))
-        edge_mask = edges.point(lambda x: min(255, int(x * (0.3 + strength * 0.1))))
+        edge_mask = edges.point(lambda x: min(255, int(x * (0.4 + strength * 0.15))))
         
         # 方向决定高光/阴影位置
         # 凸起：左上高光（浅色）、右下阴影（深色）
         # 凹陷：左上阴影（深色）、右下高光（浅色）
-        dark_color = Image.new('RGB', (w, h), (60, 60, 65))
-        light_color = Image.new('RGB', (w, h), (255, 255, 250))
+        dark_color = Image.new('RGB', (w, h), (40, 40, 45))
+        light_color = Image.new('RGB', (w, h), (255, 255, 255))
         
         if direction == 'up':
             # 凸起：左上高光，右下阴影
-            highlight_layer = ImageChops.offset(light_color, -1, -1)
-            shadow_layer = ImageChops.offset(dark_color, 1, 1)
+            highlight_layer = ImageChops.offset(light_color, -2, -2)
+            shadow_layer = ImageChops.offset(dark_color, 2, 2)
         else:
             # 凹陷：左上阴影，右下高光
-            highlight_layer = ImageChops.offset(dark_color, -1, -1)
-            shadow_layer = ImageChops.offset(light_color, 1, 1)
+            highlight_layer = ImageChops.offset(dark_color, -2, -2)
+            shadow_layer = ImageChops.offset(light_color, 2, 2)
         
         result = Image.composite(highlight_layer, result, edge_mask)
         result = Image.composite(shadow_layer, result, edge_mask)
     
-    # 8. 将效果限制在内容区域内（背景白色）
+    # 8. 添加额外的投影效果，增强立体感
+    if strength >= 1.0 and direction == 'up':
+        shadow = _drop_shadow(img_gray, offset=(4, 4), blur=4, shadow_color=60)
+        result = Image.alpha_composite(result.convert('RGBA'), shadow).convert('RGB')
+    
+    # 9. 将效果限制在内容区域内（背景白色）
     bg = Image.new('RGB', (w, h), (255, 255, 255))
     result = Image.composite(result, bg, mask)
     
@@ -809,13 +819,15 @@ def generate_normal_map(img, effect_type='relief', strength=3.0, emboss_directio
     return normal
 
 
-def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=None,
-                             dpi=72, emboss_direction='up', emboss_strength=1.5):
+def generate_3d_preview_maps(file_path, output_dir, product_name, plate_type_key=None,
+                             dpi=72, emboss_direction='up', emboss_strength=1.5, is_image=False):
     """
     生成 Three.js 3D 预览所需的贴图：
     - color_map.png: 彩色纹理（带版类效果）
     - displacement_map.png: 高度图
     - normal_map.png: 法线贴图
+    
+    支持 PDF 文件和图片文件（PNG/JPG 等）
     
     返回: {
         'color_url': '...',
@@ -831,34 +843,50 @@ def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=
         if not os.path.isabs(output_dir):
             output_dir = os.path.join(settings.MEDIA_ROOT, output_dir)
         
-        local_pdf_path = _get_pdf_local_path(pdf_path)
-        if not local_pdf_path:
-            logger.error('[3D预览] PDF文件不存在或无法读取: %s', pdf_path)
-            return None
-        
         os.makedirs(output_dir, exist_ok=True)
         
-        # 打开PDF
-        doc = fitz.open(local_pdf_path)
-        if len(doc) == 0:
-            doc.close()
-            return None
-
-        # 去除红框标记线：红框仅用于计价，不应出现在 3D 预览贴图中
-        # 获取红框列表用于后续裁剪
-        boxes = remove_red_boxes_from_pdf(doc)
-
-        page = doc[0]
-        zoom = dpi / 72
-        mat = fitz.Matrix(zoom, zoom)
-        pix = page.get_pixmap(matrix=mat)
-        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        doc.close()
+        img = None
+        local_file_path = None
+        temp_file_to_clean = None
         
-        # 根据红框区域裁剪图片，只保留红框包围的内容区域
-        # 过滤出第0页的框，避免其他页面的框坐标干扰
-        page0_boxes = [b for b in boxes if b.get('page', 0) == 0]
-        img = _crop_to_box_area(img, page0_boxes, zoom)
+        if is_image or file_path.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff')):
+            local_file_path = _get_pdf_local_path(file_path)
+            if not local_file_path:
+                logger.error('[3D预览] 图片文件不存在或无法读取: %s', file_path)
+                return None
+            img = Image.open(local_file_path).convert('RGB')
+            if local_file_path != file_path and not local_file_path.startswith(str(settings.MEDIA_ROOT)):
+                temp_file_to_clean = local_file_path
+        else:
+            local_file_path = _get_pdf_local_path(file_path)
+            if not local_file_path:
+                logger.error('[3D预览] PDF文件不存在或无法读取: %s', file_path)
+                return None
+            
+            # 打开PDF
+            doc = fitz.open(local_file_path)
+            if len(doc) == 0:
+                doc.close()
+                return None
+
+            # 去除红框标记线：红框仅用于计价，不应出现在 3D 预览贴图中
+            # 获取红框列表用于后续裁剪
+            boxes = remove_red_boxes_from_pdf(doc)
+
+            page = doc[0]
+            zoom = dpi / 72
+            mat = fitz.Matrix(zoom, zoom)
+            pix = page.get_pixmap(matrix=mat)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            doc.close()
+            
+            # 根据红框区域裁剪图片，只保留红框包围的内容区域
+            # 过滤出第0页的框，避免其他页面的框坐标干扰
+            page0_boxes = [b for b in boxes if b.get('page', 0) == 0]
+            img = _crop_to_box_area(img, page0_boxes, zoom)
+            
+            if local_file_path != file_path and not local_file_path.startswith(str(settings.MEDIA_ROOT)):
+                temp_file_to_clean = local_file_path
         
         # 限制尺寸
         max_size = 1200
@@ -890,11 +918,11 @@ def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=
         normal.save(normal_path, "PNG")
         
         # 清理临时文件
-        if local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
+        if temp_file_to_clean:
             try:
-                os.unlink(local_pdf_path)
+                os.unlink(temp_file_to_clean)
             except Exception:
-                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
+                logger.warning('3D预览清理临时文件失败', exc_info=True)
         
         return {
             'color_url': settings.MEDIA_URL + f"customer_previews/{base_name}_color.png",
@@ -905,10 +933,10 @@ def generate_3d_preview_maps(pdf_path, output_dir, product_name, plate_type_key=
         }
     except Exception:
         # 清理临时文件
-        if 'local_pdf_path' in locals() and local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
+        if 'temp_file_to_clean' in locals() and temp_file_to_clean:
             try:
-                os.unlink(local_pdf_path)
+                os.unlink(temp_file_to_clean)
             except Exception:
-                logger.warning('3D预览清理临时PDF文件失败', exc_info=True)
+                logger.warning('3D预览清理临时文件失败', exc_info=True)
         logger.exception('生成3D预览贴图失败')
         return None

@@ -57,13 +57,13 @@ class AliyunOSSStorage(Storage):
         """服务器后端操作使用的 Bucket（优先内网 Endpoint）"""
         if self._bucket is None:
             auth = oss2.Auth(self.access_key_id, self.access_key_secret)
-            self._bucket = oss2.Bucket(auth, f"https://{self.internal_endpoint}", self.bucket_name)
+            self._bucket = oss2.Bucket(auth, f"https://{self.internal_endpoint}", self.bucket_name, connect_timeout=600)
         return self._bucket
 
     def _get_public_bucket(self):
         """生成浏览器可访问的外网 Bucket 实例（用于签名 URL）"""
         auth = oss2.Auth(self.access_key_id, self.access_key_secret)
-        return oss2.Bucket(auth, f"https://{self.endpoint}", self.bucket_name)
+        return oss2.Bucket(auth, f"https://{self.endpoint}", self.bucket_name, connect_timeout=600)
 
     def _get_object_name(self, name):
         """将 Django 的相对路径转换为 OSS 的完整对象名"""

@@ -37,7 +37,8 @@
     }
     .preview-box img {
         max-width: 100%;
-        max-height: 220px;
+        height: auto;
+        max-height: 200px;
         border-radius: var(--radius-sm);
     }
     /* PDF 红框 Canvas 交互区 */
@@ -110,8 +111,10 @@
         font-weight: 500;
     }
     .effect-preview-img {
+        width: auto;
         max-width: 100%;
-        max-height: 220px;
+        height: auto;
+        min-height: 100px;
         border-radius: var(--radius-sm);
         border: 1px solid #f0f0f0;
     }
@@ -378,7 +381,7 @@
                         <div class="small">选择规格后可预览效果图</div>
                     </div>
                     <div id="previewImageContainer" class="text-center" style="display:none;">
-                        <img id="previewImage" src="" alt="效果图" class="img-fluid rounded" style="max-height:220px;">
+                        <img id="previewImage" src="" alt="效果图" class="img-fluid rounded" style="max-height:100px;">
                     </div>
                 </div>
             </div>
@@ -508,7 +511,8 @@ function updateGroupHeaders() {
         const title = document.querySelector(`#specGroup-${g.id} .group-title`);
         if (title) title.textContent = `规格组 ${idx + 1}`;
     });
-    document.getElementById('groupCountDisplay').textContent = specGroups.length;
+    const countDisplay = document.getElementById('groupCountDisplay');
+    if (countDisplay) countDisplay.textContent = specGroups.length;
 }
 
 function renderSpecGroup(id) {
@@ -901,6 +905,8 @@ function bindUploadEvents(groupId) {
                         file_path: f.file_path,
                         file_name: f.file_name,
                         preview_url: f.preview_url,
+                        merged_preview_url: f.merged_preview_url,
+                        box_previews: f.box_previews || [],
                         length_mm: long,
                         width_mm: short,
                         quantity: f.first_quantity || 1,
@@ -976,7 +982,7 @@ function renderRecognizedFiles(groupId) {
                     </button>
                 </div>
 
-                <!-- PDF 红框 Canvas 交互区 -->
+                <!-- 红框识别控制区 -->
                 <div class="pdf-preview-section mb-2" id="pdfPreviewSection-${groupId}-${idx}">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small fw-medium"><i class="fa-solid fa-vector-square text-info me-1"></i>红框识别</span>
@@ -992,11 +998,25 @@ function renderRecognizedFiles(groupId) {
                             </button>
                         </div>
                     </div>
-                    <div class="pdf-canvas-wrapper" id="canvasWrapper-${groupId}-${idx}">
-                        <canvas id="pdfCanvas-${groupId}-${idx}" data-group="${groupId}" data-index="${idx}"></canvas>
-                    </div>
                     <div class="box-info-panel" id="boxInfoPanel-${groupId}-${idx}">
                         <span class="text-muted">正在加载识别结果...</span>
+                    </div>
+                </div>
+
+                <!-- 多框预览图区域 -->
+                <div class="box-previews-section mb-2" id="boxPreviewsSection-${groupId}-${idx}" style="display:none;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-medium"><i class="fa-solid fa-images text-success me-1"></i>框预览图</span>
+                        <span class="text-muted" style="font-size:11px;">点击预览图查看详情</span>
+                    </div>
+                    <div class="box-previews-grid" id="boxPreviewsGrid-${groupId}-${idx}" style="display:flex;flex-wrap:wrap;gap:8px;">
+                    </div>
+                    <div class="box-detail-panel mt-2 p-2 bg-light rounded" id="boxDetailPanel-${groupId}-${idx}" style="display:none;">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small fw-medium text-primary" id="boxDetailTitle-${groupId}-${idx}">框1 详情</span>
+                            <button type="button" class="btn btn-xs btn-outline-secondary" onclick="hideBoxDetail(${groupId}, ${idx})">关闭</button>
+                        </div>
+                        <div class="mt-2" id="boxDetailContent-${groupId}-${idx}"></div>
                     </div>
                 </div>
 
@@ -1108,6 +1128,7 @@ function renderRecognizedFiles(groupId) {
     // 初始化每个文件的 Canvas 和效果
     group.recognizedFiles.forEach((f, idx) => {
         initPdfCanvas(groupId, idx);
+        renderBoxPreviews(groupId, idx, f.box_previews);
     });
 }
 
@@ -1362,45 +1383,45 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
 // ===== PDF 预览/红框/效果 交互功能 =====
 
 // 产品类型 -> 可用效果映射
+const CONVEX_PRODUCTS = ['etching_convex', 'carving_flat_convex', 'etching_magnesium_concave_resin_convex', 'etching_double_sided_magnesium_bump', 'carving_relief_bump_gold', 'carving_relief_multi_bump_gold', 'carving_relief_complex'];
+
+const CONCAVE_PRODUCTS = ['etching_concave', 'carving_flat_concave'];
+
 const PRODUCT_EFFECT_MAP = {
-    'etching_concave':  [
-        { key: 'emboss', name: '压纹凹陷' },
-        { key: 'normal', name: '普通' },
-    ],
     'etching_convex':  [
-        { key: 'gold_flat', name: '烫金光泽' },
-        { key: 'normal', name: '普通' },
+        { key: 'gold_satin', name: '金色平雕' },
+        { key: 'relief_strong', name: '凸起效果' },
+    ],
+    'etching_concave':  [
+        { key: 'relief_strong', name: '凹陷效果' },
     ],
     'etching_magnesium_concave_resin_convex': [
-        { key: 'relief_strong', name: '激凸浮雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'etching_double_sided_magnesium_bump': [
-        { key: 'relief_strong', name: '激凸浮雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'carving_flat_convex': [
         { key: 'gold_satin', name: '金色平雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'carving_flat_concave': [
         { key: 'gold_satin', name: '金色平雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凹陷效果' },
     ],
     'carving_relief_bump_gold': [
         { key: 'relief_gold', name: '金色浮雕' },
-        { key: 'relief_strong', name: '激凸浮雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'carving_relief_multi_bump_gold': [
         { key: 'relief_gold_multi', name: '多层金色浮雕' },
         { key: 'relief_gold', name: '金色浮雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'carving_relief_complex': [
         { key: 'relief_gold_multi', name: '多层金色浮雕' },
         { key: 'relief_gold', name: '金色浮雕' },
-        { key: 'normal', name: '普通' },
+        { key: 'relief_strong', name: '凸起效果' },
     ],
     'resin_mold': [
         { key: 'normal', name: '普通' },
@@ -1418,11 +1439,24 @@ const PRODUCT_EFFECT_MAP = {
     ],
 };
 
+function getProductDirection(productName) {
+    if (CONCAVE_PRODUCTS.includes(productName)) {
+        return 'down';
+    }
+    if (CONVEX_PRODUCTS.includes(productName)) {
+        return 'up';
+    }
+    return 'up';
+}
+
 function getEffectButtons(productName, groupId, fileIdx) {
     if (!productName) {
         return '<span class="text-muted small">请先选择细分产品以查看效果预览</span>';
     }
     const effects = PRODUCT_EFFECT_MAP[productName] || [{ key: 'normal', name: '普通' }];
+    if (effects.length === 1) {
+        return '';
+    }
     return effects.map((e, i) =>
         `<button type="button" class="effect-btn ${i === 0 ? 'active' : ''}" data-effect="${e.key}" onclick="switchEffect(${groupId}, ${fileIdx}, '${e.key}', this)">${e.name}</button>`
     ).join('');
@@ -1439,13 +1473,7 @@ function initPdfCanvas(groupId, idx) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
     const key = getCanvasKey(groupId, idx);
-    const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
-    const wrapper = document.getElementById(`canvasWrapper-${groupId}-${idx}`);
-    const infoPanel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
 
-    if (!canvas || !wrapper) return;
-
-    // 初始化状态
     pdfCanvasStates[key] = {
         groupId, idx,
         boxes: [],
@@ -1454,18 +1482,16 @@ function initPdfCanvas(groupId, idx) {
         isDrawing: false,
         drawStart: null,
         hoveredBox: -1,
+        selectedBoxIndex: -1,
         previewUrl: f.preview_url || '',
         effectUrl: '',
         currentEffect: '',
         productName: group.product_name,
-        embossDirection: 'up',
+        embossDirection: getProductDirection(group.product_name),
         embossStrength: 1.5,
     };
 
-    // 【修复】batch_upload_files 已经返回了完整的像素坐标 boxes，
-    // 直接使用，不再清零。只有没有 boxes 时才调用 fetchRedBoxes。
     const hasValidBoxes = f.boxes && f.boxes.length > 0;
-    const hasPreview = f.preview_url;
     if (hasValidBoxes) {
         pdfCanvasStates[key].boxes = f.boxes.map((b, i) => ({
             id: i, x: b.x || 0, y: b.y || 0,
@@ -1475,14 +1501,19 @@ function initPdfCanvas(groupId, idx) {
         }));
     }
 
-    // 加载背景图。如果已有 preview_url 和 boxes，直接渲染，不再调用 fetchRedBoxes
+    const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
+    const wrapper = document.getElementById(`canvasWrapper-${groupId}-${idx}`);
+    const infoPanel = document.getElementById(`boxInfoPanel-${groupId}-${idx}`);
+
+    if (!canvas || !wrapper) return;
+
+    const hasPreview = f.preview_url;
     if (hasPreview && hasValidBoxes) {
         loadPdfPreviewDirect(groupId, idx);
     } else {
         loadPdfPreview(groupId, idx);
     }
 
-    // 绑定 Canvas 事件
     bindCanvasEvents(canvas, groupId, idx);
 }
 
@@ -1503,11 +1534,11 @@ function loadPdfPreview(groupId, idx) {
     img.onload = function() {
         state.imgWidth = img.width;
         state.imgHeight = img.height;
-        // 限制最大显示宽度 560px
-        const maxDisplayWidth = 560;
-        const displayWidth = Math.min(img.width, maxDisplayWidth);
-        state.scale = displayWidth / img.width;
-        const displayHeight = img.height * state.scale;
+        // 限制最大高度 100px，宽度自动
+        const maxDisplayHeight = 100;
+        const displayHeight = Math.min(img.height, maxDisplayHeight);
+        state.scale = displayHeight / img.height;
+        const displayWidth = img.width * state.scale;
 
         canvas.width = displayWidth;
         canvas.height = displayHeight;
@@ -1548,10 +1579,11 @@ function loadPdfPreviewDirect(groupId, idx) {
     img.onload = function() {
         state.imgWidth = img.width;
         state.imgHeight = img.height;
-        const maxDisplayWidth = 560;
-        const displayWidth = Math.min(img.width, maxDisplayWidth);
-        state.scale = displayWidth / img.width;
-        const displayHeight = img.height * state.scale;
+        // 限制最大高度 100px，宽度自动
+        const maxDisplayHeight = 100;
+        const displayHeight = Math.min(img.height, maxDisplayHeight);
+        state.scale = displayHeight / img.height;
+        const displayWidth = img.width * state.scale;
 
         canvas.width = displayWidth;
         canvas.height = displayHeight;
@@ -1605,10 +1637,11 @@ function fetchRedBoxes(groupId, idx, needImage = false) {
             img.onload = function() {
                 state.imgWidth = data.image_width || img.width;
                 state.imgHeight = data.image_height || img.height;
-                const maxDisplayWidth = 560;
-                const displayWidth = Math.min(state.imgWidth, maxDisplayWidth);
-                state.scale = displayWidth / state.imgWidth;
-                const displayHeight = state.imgHeight * state.scale;
+                // 限制最大高度 100px，宽度自动
+                const maxDisplayHeight = 100;
+                const displayHeight = Math.min(state.imgHeight, maxDisplayHeight);
+                state.scale = displayHeight / state.imgHeight;
+                const displayWidth = state.imgWidth * state.scale;
                 const canvas = document.getElementById(`pdfCanvas-${groupId}-${idx}`);
                 canvas.width = displayWidth;
                 canvas.height = displayHeight;
@@ -1901,6 +1934,133 @@ function reloadRedBoxes(groupId, idx) {
     fetchRedBoxes(groupId, idx, true);
 }
 
+function renderBoxPreviews(groupId, idx, boxPreviews) {
+    const section = document.getElementById(`boxPreviewsSection-${groupId}-${idx}`);
+    const grid = document.getElementById(`boxPreviewsGrid-${groupId}-${idx}`);
+    if (!section || !grid) return;
+
+    if (!boxPreviews || boxPreviews.length === 0) {
+        section.style.display = 'none';
+        return;
+    }
+
+    section.style.display = 'block';
+    grid.innerHTML = '';
+
+    boxPreviews.forEach((bp, i) => {
+        const item = document.createElement('div');
+        item.className = 'box-preview-item cursor-pointer border rounded p-1 hover:border-primary transition-colors';
+        item.id = `boxPreviewItem-${groupId}-${idx}-${i}`;
+        item.style.width = '150px';
+        item.style.textAlign = 'center';
+        item.style.border = '2px solid transparent';
+        item.onclick = () => showBoxDetail(groupId, idx, bp, i);
+
+        const img = document.createElement('img');
+        img.src = bp.preview_url;
+        img.alt = `框${i + 1}预览`;
+        img.style.width = '100%';
+        img.style.height = 'auto';
+        img.style.maxHeight = '120px';
+        img.style.objectFit = 'contain';
+        img.style.borderRadius = '4px';
+        img.style.backgroundColor = '#fff';
+
+        const label = document.createElement('div');
+        label.className = 'small mt-1 text-muted';
+        label.textContent = `框${i + 1}`;
+
+        item.appendChild(img);
+        item.appendChild(label);
+        grid.appendChild(item);
+    });
+}
+
+function showBoxDetail(groupId, idx, boxData, index) {
+    const panel = document.getElementById(`boxDetailPanel-${groupId}-${idx}`);
+    const title = document.getElementById(`boxDetailTitle-${groupId}-${idx}`);
+    const content = document.getElementById(`boxDetailContent-${groupId}-${idx}`);
+    const key = getCanvasKey(groupId, idx);
+    const state = pdfCanvasStates[key];
+    if (!panel || !title || !content || !state) return;
+
+    state.selectedBoxIndex = index;
+
+    title.textContent = `框${index + 1} 详情`;
+    content.innerHTML = `
+        <div class="row g-2 text-sm">
+            <div class="col-6">
+                <span class="text-muted">宽度:</span>
+                <span class="fw-medium ms-1">${boxData.width_mm} mm</span>
+            </div>
+            <div class="col-6">
+                <span class="text-muted">高度:</span>
+                <span class="fw-medium ms-1">${boxData.height_mm} mm</span>
+            </div>
+            <div class="col-6">
+                <span class="text-muted">面积:</span>
+                <span class="fw-medium ms-1">${boxData.area_mm2} mm²</span>
+            </div>
+            <div class="col-6">
+                <span class="text-muted">页面:</span>
+                <span class="fw-medium ms-1">第 ${boxData.page + 1} 页</span>
+            </div>
+            <div class="col-12 mt-2">
+                <span class="text-muted">像素位置:</span>
+                <span class="fw-medium ms-1">(${boxData.x}, ${boxData.y})</span>
+            </div>
+            <div class="col-12">
+                <span class="text-muted">像素尺寸:</span>
+                <span class="fw-medium ms-1">${boxData.width} × ${boxData.height}</span>
+            </div>
+        </div>
+    `;
+    panel.style.display = 'block';
+
+    const grid = document.getElementById(`boxPreviewsGrid-${groupId}-${idx}`);
+    if (grid) {
+        grid.querySelectorAll('.box-preview-item').forEach((el, i) => {
+            el.style.borderColor = i === index ? 'var(--primary)' : 'transparent';
+            el.style.backgroundColor = i === index ? 'var(--primary-light)' : 'transparent';
+        });
+    }
+
+    const group = specGroups.find(g => g.id === groupId);
+    if (!group || !group.product_name) return;
+
+    const effects = PRODUCT_EFFECT_MAP[group.product_name];
+    if (effects && effects.length > 0) {
+        const firstEffect = effects[0].key;
+        const firstBtn = document.querySelector(`#effectBtnGroup-${groupId}-${idx} .effect-btn[data-effect="${firstEffect}"]`);
+        if (firstBtn) {
+            switchEffect(groupId, idx, firstEffect, firstBtn, boxData);
+        } else if (effects.length === 1) {
+            const dummyBtn = document.createElement('button');
+            dummyBtn.dataset.effect = firstEffect;
+            switchEffect(groupId, idx, firstEffect, dummyBtn, boxData);
+        }
+    }
+}
+
+function hideBoxDetail(groupId, idx) {
+    const panel = document.getElementById(`boxDetailPanel-${groupId}-${idx}`);
+    const key = getCanvasKey(groupId, idx);
+    const state = pdfCanvasStates[key];
+    if (panel) {
+        panel.style.display = 'none';
+    }
+    if (state) {
+        state.selectedBoxIndex = -1;
+    }
+    const grid = document.getElementById(`boxPreviewsGrid-${groupId}-${idx}`);
+    if (grid) {
+        grid.querySelectorAll('.box-preview-item').forEach(el => {
+            el.style.borderColor = 'transparent';
+            el.style.backgroundColor = 'transparent';
+        });
+    }
+}
+
 function autoGenerateFirstEffect(groupId, idx) {
     const group = specGroups.find(g => g.id === groupId);
     const effects = PRODUCT_EFFECT_MAP[group.product_name];
@@ -1908,6 +2068,10 @@ function autoGenerateFirstEffect(groupId, idx) {
         const firstBtn = document.querySelector(`#effectBtnGroup-${groupId}-${idx} .effect-btn`);
         if (firstBtn) {
             switchEffect(groupId, idx, effects[0].key, firstBtn);
+        } else if (effects.length === 1) {
+            const dummyBtn = document.createElement('button');
+            dummyBtn.dataset.effect = effects[0].key;
+            switchEffect(groupId, idx, effects[0].key, dummyBtn);
         }
     }
 }
@@ -1937,7 +2101,7 @@ function updateFileEffectButtons(groupId) {
 // ========== Three.js 3D 预览 ==========
 const threeScenes = {}; // 存储已创建的3D场景 { key: { scene, camera, renderer, controls, mesh } }
 
-function generate3DPreview(groupId, idx, effectKey) {
+function generate3DPreview(groupId, idx, effectKey, boxData) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
     const key = getCanvasKey(groupId, idx);
@@ -1951,11 +2115,24 @@ function generate3DPreview(groupId, idx, effectKey) {
     container.innerHTML = '<div class="effect-loading"><i class="fa-solid fa-spinner fa-spin me-1"></i>正在生成3D预览...</div>';
     
     const formData = new FormData();
-    formData.append('file_path', f.file_path);
+    
+    let filePath = f.file_path;
+    let isImage = '0';
+    
+    if (boxData && boxData.file_path) {
+        filePath = boxData.file_path;
+        isImage = '1';
+    } else if (state.selectedBoxIndex >= 0 && f.box_previews && f.box_previews[state.selectedBoxIndex]) {
+        filePath = f.box_previews[state.selectedBoxIndex].file_path;
+        isImage = '1';
+    }
+    
+    formData.append('file_path', filePath);
     formData.append('product_name', group.product_name);
     formData.append('effect_type', effectKey);
     formData.append('emboss_direction', state.embossDirection);
     formData.append('emboss_strength', state.embossStrength);
+    formData.append('is_image', isImage);
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
     
     fetch('{% url "api_preview_3d" %}', {
@@ -2183,34 +2360,59 @@ function addMouseInteraction(container, mesh, key) {
 
 const EMBOSS_EFFECT_KEYS = ['emboss', 'gold_flat', 'gold_satin', 'emboss_deboss', 'relief_strong', 'deboss_strong', 'relief_gold', 'relief_gold_multi'];
 
-function switchEffect(groupId, idx, effectKey, btnEl) {
+function switchEffect(groupId, idx, effectKey, btnEl, boxData) {
     const group = specGroups.find(g => g.id === groupId);
     const f = group.recognizedFiles[idx];
     const key = getCanvasKey(groupId, idx);
     const state = pdfCanvasStates[key];
 
-    // 更新按钮状态
+    if (!state) return;
+
     const container = document.getElementById(`effectBtnGroup-${groupId}-${idx}`);
-    container.querySelectorAll('.effect-btn').forEach(b => b.classList.remove('active'));
-    btnEl.classList.add('active');
+    if (container) {
+        container.querySelectorAll('.effect-btn').forEach(b => b.classList.remove('active'));
+        btnEl.classList.add('active');
+    }
 
     state.currentEffect = effectKey;
 
-    // 显示/隐藏浮雕控制面板
+    const productDirection = getProductDirection(group.product_name);
+    state.embossDirection = productDirection;
+
     const embossControls = document.getElementById(`embossControls-${groupId}-${idx}`);
     if (embossControls) {
-        embossControls.style.display = EMBOSS_EFFECT_KEYS.includes(effectKey) ? 'block' : 'none';
+        embossControls.style.display = ['relief_strong', 'relief_gold', 'relief_gold_multi', 'gold_satin', 'gold_flat'].includes(effectKey) ? 'block' : 'none';
+        
+        const directionBtns = embossControls.querySelectorAll('.emboss-direction');
+        directionBtns.forEach(b => b.classList.remove('active'));
+        const activeBtn = embossControls.querySelector(`.emboss-direction[data-direction="${productDirection}"]`);
+        if (activeBtn) {
+            activeBtn.classList.add('active');
+        }
     }
 
     const previewArea = document.getElementById(`effectPreviewArea-${groupId}-${idx}`);
     previewArea.innerHTML = '<div class="effect-loading"><i class="fa-solid fa-spinner fa-spin me-1"></i>正在生成效果图...</div>';
 
     const formData = new FormData();
-    formData.append('file_path', f.file_path);
+    
+    let filePath = f.file_path;
+    let isImage = '0';
+    
+    if (boxData && boxData.file_path) {
+        filePath = boxData.file_path;
+        isImage = '1';
+    } else if (state.selectedBoxIndex >= 0 && f.box_previews && f.box_previews[state.selectedBoxIndex]) {
+        filePath = f.box_previews[state.selectedBoxIndex].file_path;
+        isImage = '1';
+    }
+    
+    formData.append('file_path', filePath);
     formData.append('product_name', group.product_name);
     formData.append('effect_type', effectKey);
     formData.append('emboss_direction', state.embossDirection);
     formData.append('emboss_strength', state.embossStrength);
+    formData.append('is_image', isImage);
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
     fetch('{% url "api_preview_effect" %}', {
@@ -2230,7 +2432,6 @@ function switchEffect(groupId, idx, effectKey, btnEl) {
             <div class="small text-muted mt-1">${data.effect_name}</div>
         `;
 
-        // 同步显示到右侧统一预览图面板
         const previewPlaceholder = document.getElementById('previewPlaceholder');
         const previewImageContainer = document.getElementById('previewImageContainer');
         const previewImage = document.getElementById('previewImage');
@@ -2241,9 +2442,8 @@ function switchEffect(groupId, idx, effectKey, btnEl) {
             previewImage.alt = data.effect_name;
         }
 
-        // 同时生成3D预览（仅对浮雕/凹陷/烫金效果启用）
         if (['emboss', 'relief_strong', 'emboss_deboss', 'deboss_strong', 'relief_gold', 'relief_gold_multi', 'gold_flat', 'gold_satin'].includes(effectKey)) {
-            generate3DPreview(groupId, idx, effectKey);
+            generate3DPreview(groupId, idx, effectKey, boxData);
         }
     })
     .catch(err => {
@@ -2254,6 +2454,7 @@ function switchEffect(groupId, idx, effectKey, btnEl) {
 function setEmbossDirection(groupId, idx, direction, btnEl) {
     const key = getCanvasKey(groupId, idx);
     const state = pdfCanvasStates[key];
+    if (!state) return;
     state.embossDirection = direction;
 
     const controls = document.getElementById(`embossControls-${groupId}-${idx}`);
@@ -2275,6 +2476,7 @@ function setEmbossDirection(groupId, idx, direction, btnEl) {
 function setEmbossStrength(groupId, idx, value) {
     const key = getCanvasKey(groupId, idx);
     const state = pdfCanvasStates[key];
+    if (!state) return;
     state.embossStrength = parseFloat(value);
 
     const controls = document.getElementById(`embossControls-${groupId}-${idx}`);

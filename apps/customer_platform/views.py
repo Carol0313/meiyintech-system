@@ -866,26 +866,63 @@ def quick_order_upload(request):
         # 获取页面尺寸
         pdf_w_mm, pdf_h_mm = _get_pdf_page_dimensions(local_path)
 
-        # 【临时关闭】PDF转纯黑（耗时太长，通过异步任务或单独接口处理）
-        # 预览图恢复生成
+        from utils.customer_media_urls import customer_upload_asset_url
+
+        box_previews = []
+        merged_preview_url = None
+        try:
+            from utils.pdf_processor import extract_box_images, merge_box_images
+            boxes_dir = f"order_files/{request.user.id}/box_previews/{uuid.uuid4().hex}"
+            boxes_result = extract_box_images(
+                local_path,
+                boxes_dir,
+                dpi=72,
+                color_mode="binary",
+            )
+
+            if boxes_result and boxes_result.get('boxes'):
+                for box in boxes_result['boxes']:
+                    box_url = customer_upload_asset_url(request, box['file_path'])
+                    box_previews.append({
+                        'index': box['index'],
+                        'page': box['page'],
+                        'x': box['x'],
+                        'y': box['y'],
+                        'width': box['width'],
+                        'height': box['height'],
+                        'width_mm': box['width_mm'],
+                        'height_mm': box['height_mm'],
+                        'area_mm2': box['area_mm2'],
+                        'preview_url': box_url,
+                        'file_path': box['file_path'],
+                    })
+
+                merged_filename = f"order_files/{request.user.id}/previews/{uuid.uuid4().hex}_merged.png"
+                box_images_for_merge = [
+                    {'file_path': b['file_path']}
+                    for b in box_previews
+                ]
+                merge_box_images(box_images_for_merge, merged_filename, max_cols=4)
+                merged_preview_url = customer_upload_asset_url(request, merged_filename)
+
+            logger.info('框预览图生成成功: %d 个框, 文件: %s', len(box_previews), file.name)
+        except Exception:
+            logger.exception('框预览图生成失败')
+
         preview_url = None
         try:
             from utils.pdf_processor import generate_pdf_preview
-            from utils.customer_media_urls import (
-                customer_preview_storage_path,
-                customer_upload_asset_url,
-            )
+            from utils.customer_media_urls import customer_preview_storage_path
             preview_path = customer_preview_storage_path(request.user.id)
             preview_result = generate_pdf_preview(
                 local_path, preview_path, dpi=72, black_only=True,
             )
             if preview_result:
                 preview_url = customer_upload_asset_url(request, preview_path)
-            logger.info('预览图生成成功: %s, 文件: %s', preview_url, file.name)
+            logger.info('整体预览图生成成功: %s, 文件: %s', preview_url, file.name)
         except Exception:
-            logger.exception('预览图生成失败')
+            logger.exception('整体预览图生成失败')
 
-        # 清理临时文件
         if local_path != os.path.join(settings.MEDIA_ROOT, path):
             try:
                 os.unlink(local_path)
@@ -900,9 +937,10 @@ def quick_order_upload(request):
             'pdf_width_mm': pdf_w_mm,
             'pdf_height_mm': pdf_h_mm,
             'preview_url': preview_url,
+            'merged_preview_url': merged_preview_url,
+            'box_previews': box_previews,
         }
 
-        # 如果有识别到框，返回框信息
         if box_info:
             response_data['box_count'] = box_info['box_count']
             response_data['first_length'] = box_info['first_length']
@@ -971,23 +1009,48 @@ def batch_upload_files(request):
 
             result_data = task.result or {}
             if task.status == 'done':
-                payload = {
-                    'success': True,
-                    'task_id': str(task.id),
-                    'file_path': path,
-                    'file_name': file.name,
-                    'status': task.status,
-                    'preview_url': result_data.get('preview_url'),
-                    'preview_path': result_data.get('preview_path'),
-                    'area': result_data.get('area', 0),
-                    'pdf_width_mm': result_data.get('pdf_width_mm'),
-                    'pdf_height_mm': result_data.get('pdf_height_mm'),
-                    'box_count': result_data.get('box_count', 0),
-                    'first_length': result_data.get('first_length', 0),
-                    'first_width': result_data.get('first_width', 0),
-                    'first_quantity': result_data.get('first_quantity', 1),
-                    'boxes': result_data.get('boxes', []),
-                }
+                    from utils.customer_media_urls import rewrite_preview_url
+                    result_data = dict(result_data)
+                    result_data['preview_url'] = rewrite_preview_url(
+                        request,
+                        preview_url=result_data.get('preview_url') or '',
+                        preview_path=result_data.get('preview_path') or '',
+                    )
+                    merged_preview_url = None
+                    if result_data.get('merged_preview_path'):
+                        merged_preview_url = rewrite_preview_url(
+                            request,
+                            preview_url='',
+                            preview_path=result_data.get('merged_preview_path'),
+                        )
+                    box_previews_with_url = []
+                    for bp in result_data.get('box_previews', []):
+                        bp_copy = dict(bp)
+                        bp_copy['preview_url'] = rewrite_preview_url(
+                            request,
+                            preview_url='',
+                            preview_path=bp.get('file_path', ''),
+                        )
+                        box_previews_with_url.append(bp_copy)
+                    payload = {
+                        'success': True,
+                        'task_id': str(task.id),
+                        'file_path': path,
+                        'file_name': file.name,
+                        'status': task.status,
+                        'preview_url': result_data.get('preview_url'),
+                        'preview_path': result_data.get('preview_path'),
+                        'merged_preview_url': merged_preview_url,
+                        'box_previews': box_previews_with_url,
+                        'area': result_data.get('area', 0),
+                        'pdf_width_mm': result_data.get('pdf_width_mm'),
+                        'pdf_height_mm': result_data.get('pdf_height_mm'),
+                        'box_count': result_data.get('box_count', 0),
+                        'first_length': result_data.get('first_length', 0),
+                        'first_width': result_data.get('first_width', 0),
+                        'first_quantity': result_data.get('first_quantity', 1),
+                        'boxes': result_data.get('boxes', []),
+                    }
             else:
                 payload = {
                     'success': False,
@@ -1040,6 +1103,22 @@ def api_upload_task_status(request):
             preview_url=result.get('preview_url') or '',
             preview_path=result.get('preview_path') or '',
         )
+        if result.get('merged_preview_path'):
+            result['merged_preview_url'] = rewrite_preview_url(
+                request,
+                preview_url='',
+                preview_path=result.get('merged_preview_path'),
+            )
+        box_previews_with_url = []
+        for bp in result.get('box_previews', []):
+            bp_copy = dict(bp)
+            bp_copy['preview_url'] = rewrite_preview_url(
+                request,
+                preview_url='',
+                preview_path=bp.get('file_path', ''),
+            )
+            box_previews_with_url.append(bp_copy)
+        result['box_previews'] = box_previews_with_url
 
     return JsonResponse({
         'success': True,
@@ -1839,6 +1918,7 @@ def api_preview_effect(request):
     AJAX：根据产品类型生成版类效果图
     参数：file_path, product_name, effect_type(可选)
     effect_type 直接传入效果函数 key，如 'gold_flat', 'emboss_deboss' 等
+    支持 PDF 文件和图片文件（PNG/JPG 等）
     【修复】针对 runserver + SQLite 测试环境优化：降低DPI、限制并发、快速返回
     """
     if request.method != 'POST':
@@ -1849,6 +1929,7 @@ def api_preview_effect(request):
     effect_type = request.POST.get('effect_type', '')
     emboss_direction = request.POST.get('emboss_direction', 'up')
     emboss_strength = float(request.POST.get('emboss_strength', '1.5'))
+    is_image = request.POST.get('is_image', '0') == '1'
 
     if not file_path:
         return JsonResponse({'success': False, 'error': '缺少文件路径'})
@@ -1861,7 +1942,6 @@ def api_preview_effect(request):
         return JsonResponse({'success': False, 'error': err})
 
     try:
-        import fitz
         from PIL import Image
         from utils.plate_preview_effects import apply_plate_effect, get_effect_name, get_effect_type
 
@@ -1871,52 +1951,61 @@ def api_preview_effect(request):
         else:
             actual_effect_type = get_effect_type(product_name)
 
-        # 获取 PDF 本地路径（支持 OSS 文件自动下载到临时文件）
-        from utils.pdf_processor import _get_pdf_local_path, generate_pdf_preview2
-        pdf_path = _get_pdf_local_path(file_path)
-        if not pdf_path:
-            return JsonResponse({'success': False, 'error': 'PDF文件不存在或无法读取'})
-
         output_filename = f"customer_previews/{uuid.uuid4().hex}.png"
         output_path = os.path.join(settings.MEDIA_ROOT, output_filename)
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
-        doc = fitz.open(pdf_path)
-        if len(doc) == 0:
+        img = None
+        temp_file_to_clean = None
+
+        if is_image or file_path.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff')):
+            from utils.pdf_processor import _get_pdf_local_path
+            local_img_path = _get_pdf_local_path(file_path)
+            if not local_img_path:
+                return JsonResponse({'success': False, 'error': '图片文件不存在或无法读取'})
+            img = Image.open(local_img_path).convert('RGB')
+            if local_img_path != file_path and not local_img_path.startswith(str(settings.MEDIA_ROOT)):
+                temp_file_to_clean = local_img_path
+        else:
+            import fitz
+            from utils.pdf_processor import _get_pdf_local_path
+            pdf_path = _get_pdf_local_path(file_path)
+            if not pdf_path:
+                return JsonResponse({'success': False, 'error': 'PDF文件不存在或无法读取'})
+
+            doc = fitz.open(pdf_path)
+            if len(doc) == 0:
+                doc.close()
+                return JsonResponse({'success': False, 'error': 'PDF为空'})
+
+            from utils.plate_preview_effects import remove_red_boxes_from_pdf
+            remove_red_boxes_from_pdf(doc)
+
+            page = doc[0]
+            zoom = 72 / 72
+            mat = fitz.Matrix(zoom, zoom)
+            pix = page.get_pixmap(matrix=mat)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
             doc.close()
-            return JsonResponse({'success': False, 'error': 'PDF为空'})
 
-        # 去除红框标记线：红框仅用于计价，不应出现在效果预览图中
-        from utils.plate_preview_effects import remove_red_boxes_from_pdf
-        remove_red_boxes_from_pdf(doc)
-        
-        # page = doc[0]
-        # 【修复】降低DPI从150到72，大幅减少处理时间和内存占用
-        # runserver 单线程 + SQLite 环境下，大图处理会导致后续请求全部阻塞
-        # zoom = 72 / 72
-        # mat = fitz.Matrix(zoom, zoom)
-        # pix = page.get_pixmap(matrix=mat)
-        # img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        # doc.close()
+            if pdf_path != file_path and not pdf_path.startswith(str(settings.MEDIA_ROOT)):
+                temp_file_to_clean = pdf_path
 
-        output_path = generate_pdf_preview2(pdf_path, output_path, output_type='path', color_mode='binary') 
-        # 【修复】限制最大处理尺寸，避免超大PDF卡死
-        # max_size = 1200
-        # if img.width > max_size or img.height > max_size:
-        #     img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-         
-        # result = apply_plate_effect(img, actual_effect_type,
-        #                             emboss_direction=emboss_direction,
-        #                             emboss_strength=emboss_strength)
+        max_size = 1200
+        if img.width > max_size or img.height > max_size:
+            img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+
+        result = apply_plate_effect(img, actual_effect_type,
+                                    emboss_direction=emboss_direction,
+                                    emboss_strength=emboss_strength)
+
+        result.save(output_path, "PNG")
         
-        # result.save(output_path, "PNG")
-        
-        # 清理临时文件
-        if pdf_path != file_path and not pdf_path.startswith(str(settings.MEDIA_ROOT)):
+        if temp_file_to_clean:
             try:
-                os.unlink(pdf_path)
+                os.unlink(temp_file_to_clean)
             except Exception:
-                logger.warning('效果预览清理临时PDF文件失败', exc_info=True)
+                logger.warning('效果预览清理临时文件失败', exc_info=True)
 
         effect_name = get_effect_name(product_name, effect_type or None)
 
@@ -1937,8 +2026,9 @@ def api_preview_effect(request):
 def api_preview_3d(request):
     """
     AJAX：生成 Three.js 3D 预览所需的贴图
-    参数：file_path, product_name, effect_type(可选)
+    参数：file_path, product_name, effect_type(可选), is_image(可选)
     返回：color_url, displacement_url, normal_url, width, height
+    支持 PDF 文件和图片文件（PNG/JPG 等）
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': '请使用POST请求'})
@@ -1948,6 +2038,7 @@ def api_preview_3d(request):
     effect_type = request.POST.get('effect_type', '')
     emboss_direction = request.POST.get('emboss_direction', 'up')
     emboss_strength = float(request.POST.get('emboss_strength', '1.5'))
+    is_image = request.POST.get('is_image', '0') == '1'
 
     if not file_path:
         return JsonResponse({'success': False, 'error': '缺少文件路径'})
@@ -1969,7 +2060,8 @@ def api_preview_3d(request):
             effect_type or None,
             dpi=72,
             emboss_direction=emboss_direction,
-            emboss_strength=emboss_strength
+            emboss_strength=emboss_strength,
+            is_image=is_image
         )
 
         if not maps:

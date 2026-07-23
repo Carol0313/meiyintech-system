@@ -272,6 +272,8 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 
+SILENCED_SYSTEM_CHECKS = ['auth.W004']
+
 # Login / Logout redirects
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
