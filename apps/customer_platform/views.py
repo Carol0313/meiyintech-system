@@ -1451,6 +1451,10 @@ def _handle_quick_order_post(request, profile, tier):
             scale_ratio = sanitize_scale_ratio(file_scale_ratio)
             # 深度要求
             depth = _sanitize_order_depth(fd.get('depth', '') or sg.get('depth', ''))
+            emboss_direction = fd.get('emboss_direction', '') or sg.get('emboss_direction', '')
+            emboss_strength_val = fd.get('emboss_strength') or sg.get('emboss_strength')
+            emboss_strength = Decimal(str(emboss_strength_val)) if emboss_strength_val else None
+
             item = OrderItem.objects.create(
                 order=order,
                 product_name=product_name,
@@ -1469,6 +1473,8 @@ def _handle_quick_order_post(request, profile, tier):
                 special_requests=group_special_requests,
                 scale_ratio=scale_ratio,
                 depth=depth,
+                emboss_direction=emboss_direction,
+                emboss_strength=emboss_strength,
             )
 
             # 【修复】如果用户在下单页选中了效果图，保存为订单预览图

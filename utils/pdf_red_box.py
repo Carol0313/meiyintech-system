@@ -559,14 +559,14 @@ def extract_global_quantity_semantic(text):
     if match:
         return int(match.group(1)), 'each'
 
-    # 【新增】"3块"（无"各"字前缀，但带制版上下文）
-    # 如"2.0烫板 3块 送小彭" → 默认理解为每个框都做3块
     match = re.search(r'(\d+)\s*[块个只片张]', text)
     if match:
         plate_keywords = ['烫板', '烫金版', '腐蚀版', '雕刻版', '版', '板']
         has_plate_context = any(kw in text for kw in plate_keywords)
         if has_plate_context:
-            return int(match.group(1)), 'each'
+            number = int(match.group(1))
+            if number <= 50:
+                return number, 'each'
     
     return None, None
 
@@ -577,13 +577,24 @@ def smart_extract_boxes(file_path):
     支持全局数量语义理解（如"各3块"）
     对尺寸相同的框去重（认为是同一内容的重复）
     返回: [{'length_mm': ..., 'width_mm': ..., 'quantity': ..., 'nearby_text': ...}, ...]
+    
+    优先使用基于图像的OpenCV HSV检测方法（find_red_boxes_by_image），
+    该方法能够正确识别完整的红框，不受PDF内部矢量结构影响。
+    如果图像法未识别到框，再回退到矢量绘图检测方法。
     """
     start_time = time.time()
     
     # 【优化】只打开一次文件，复用文档对象
     doc = fitz.open(file_path)
     
-    rects = find_colored_rectangles(doc)
+    # 优先使用基于图像的检测方法（能够正确识别完整的红框）
+    rects = find_red_boxes_by_image(doc)
+    
+    # 如果图像法未识别到框，回退到原有的矢量绘图检测方法
+    if not rects:
+        logger.info(f"[红框识别] 图像法未识别到框，尝试矢量绘图检测")
+        rects = find_colored_rectangles(doc)
+    
     if not rects:
         logger.info(f"[红框识别] {file_path} 未识别到框")
         doc.close()
@@ -690,3 +701,121 @@ def smart_extract_boxes_for_order(file_path):
     }
     logger.info(f"[红框识别] {file_path} 订单框信息: {result}")
     return result
+
+
+def find_red_boxes_by_image(file_path_or_doc, dpi=150):
+    """
+    使用基于图像的OpenCV HSV检测方法识别红框
+    参考 generate_pdf_preview2 / generate_red_box_previews 的实现方式
+    返回 [{x, y, width, height, area, page, is_red, length_mm, width_mm}, ...] 列表
+    
+    该方法通过渲染PDF页面为图像，检测红色像素区域，能够正确识别完整的红框
+    不受PDF内部矢量结构影响，适合处理复杂PDF文件
+    """
+    import numpy as np
+    import cv2
+    
+    start_time = time.time()
+    
+    if isinstance(file_path_or_doc, str):
+        doc = fitz.open(file_path_or_doc)
+        should_close = True
+    else:
+        doc = file_path_or_doc
+        should_close = False
+    
+    try:
+        mat = fitz.Matrix(dpi / 72, dpi / 72)
+        pt_to_mm = 25.4 / 72.0
+        
+        boxes = []
+        pages_to_process = min(len(doc), MAX_PAGES)
+        
+        for page_num in range(pages_to_process):
+            page = doc[page_num]
+            page_rect = page.rect
+            page_pt_width = page_rect.width
+            page_pt_height = page_rect.height
+            
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+            img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+            
+            if pix.n == 4:
+                img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+            else:
+                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+            
+            h, w = img.shape[:2]
+            
+            hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+            
+            lower1 = np.array([0, 80, 80])
+            upper1 = np.array([15, 255, 255])
+            lower2 = np.array([160, 80, 80])
+            upper2 = np.array([180, 255, 255])
+            
+            mask1 = cv2.inRange(hsv, lower1, upper1)
+            mask2 = cv2.inRange(hsv, lower2, upper2)
+            mask = cv2.bitwise_or(mask1, mask2)
+            
+            kernel = np.ones((5, 5), np.uint8)
+            mask = cv2.dilate(mask, kernel, iterations=2)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+            
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            
+            filled_mask = np.zeros_like(mask)
+            cv2.drawContours(filled_mask, contours, -1, 255, thickness=cv2.FILLED)
+            
+            contours, _ = cv2.findContours(filled_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            
+            for c in contours:
+                x, y, bw, bh = cv2.boundingRect(c)
+                
+                if bw * bh < 1500:
+                    continue
+                
+                pad = 10
+                x1 = max(x + pad, 0)
+                y1 = max(y + pad, 0)
+                x2 = min(x + bw - pad, w)
+                y2 = min(y + bh - pad, h)
+                
+                if x2 <= x1 or y2 <= y1:
+                    continue
+                
+                box_width = x2 - x1
+                box_height = y2 - y1
+                
+                scale_x = page_pt_width / w
+                scale_y = page_pt_height / h
+                
+                pt_x = round(x1 * scale_x, 2)
+                pt_y = round(y1 * scale_y, 2)
+                pt_width = round(box_width * scale_x, 2)
+                pt_height = round(box_height * scale_y, 2)
+                pt_area = round(pt_width * pt_height, 2)
+                
+                boxes.append({
+                    'page': page_num,
+                    'x': pt_x,
+                    'y': pt_y,
+                    'width': pt_width,
+                    'height': pt_height,
+                    'area': pt_area,
+                    'is_red': True,
+                    'length_mm': round(pt_width * pt_to_mm, 2),
+                    'width_mm': round(pt_height * pt_to_mm, 2),
+                })
+        
+        boxes = _dedup_rects(boxes)
+        boxes.sort(key=lambda r: -r['area'])
+        
+        elapsed = time.time() - start_time
+        logger.info(f"[红框识别-图像法] 识别到 {len(boxes)} 个框，耗时 {elapsed:.2f}s")
+        
+        return boxes
+    
+    finally:
+        if should_close:
+            doc.close()

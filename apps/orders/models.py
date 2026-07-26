@@ -485,6 +485,16 @@ class OrderItem(models.Model):
         '深度要求', max_length=100, blank=True, default='常规深度',
         help_text='常规深度按厚度默认；特殊深度请填写具体备注'
     )
+    # 浮雕效果参数
+    emboss_direction = models.CharField(
+        '浮雕方向', max_length=10, blank=True, default='',
+        choices=[('up', '凸起'), ('down', '凹陷')],
+        help_text='雕刻版类的浮雕方向，腐蚀版不使用此字段'
+    )
+    emboss_strength = models.DecimalField(
+        '浮雕强度', max_digits=4, decimal_places=2, blank=True, null=True,
+        help_text='浮雕深度强度，范围0.5-3.0，默认1.5'
+    )
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
 
     class Meta:

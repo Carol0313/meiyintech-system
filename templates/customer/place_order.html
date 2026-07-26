@@ -1151,34 +1151,38 @@ function calcTotalPrice() {
     specGroups.forEach((g, gi) => {
         const up = g.unit_price;
         const productName = g.product_name;
-        const isEtching = productName && productName.startsWith('etching_');
         let groupArea = 0;
         let groupTotal = 0;
+
+        let border = 20;
+        if (productName && productName.startsWith('etching_')) {
+            border = parseFloat(g.thickness) >= 3.0 ? 10 : 5;
+        } else if (productName && productName.startsWith('carving_')) {
+            border = 10;
+        } else if (productName && productName.startsWith('resin_')) {
+            border = 5;
+        } else if (productName && productName.startsWith('film_')) {
+            border = 0;
+        }
 
         if (up > 0) {
             g.recognizedFiles.forEach(f => {
                 let fileArea = 0;
-                // 【修复】所有产品类型都支持多框计价
                 if (f.boxes && f.boxes.length > 0) {
                     fileArea = f.boxes.reduce((sum, box) => {
                         const bl = parseFloat(box.length_mm) || 0;
                         const bw = parseFloat(box.width_mm) || 0;
                         const bq = parseInt(box.quantity) || 1;
                         if (bl > 0 && bw > 0) {
-                            // 根据产品类型确定版边大小（腐蚀版≥3.0mm按+10mm，其他+5mm）
-                            const border = isEtching ? (parseFloat(g.thickness) >= 3.0 ? 10 : 5) : 20;
                             return sum + ((bl + border) * (bw + border) / 100.0 * bq);
                         }
                         return sum;
                     }, 0);
                 } else {
-                    // 没有框信息时，使用文件尺寸
                     const l = parseFloat(f.length_mm) || 0;
                     const w = parseFloat(f.width_mm) || 0;
                     const q = parseInt(f.quantity) || 1;
                     if (l > 0 && w > 0) {
-                        // 腐蚀版≥3.0mm按+10mm，其他+5mm
-                        const border = isEtching ? (parseFloat(g.thickness) >= 3.0 ? 10 : 5) : 20;
                         fileArea = ((l + border) * (w + border)) / 100.0 * q;
                     }
                 }
@@ -1351,6 +1355,9 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
             }
         }
 
+        const groupEmbossDirection = g.recognizedFiles.length > 0 ? getProductDirection(g.product_name) : '';
+        const groupEmbossStrength = 1.5;
+
         specGroupsData.push({
             product_name: g.product_name,
             material: g.material,
@@ -1358,14 +1365,22 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
             unit_price: g.unit_price,
             special_requests: groupSpecialRequests,
             scale_ratio: scaleRatio,
-            files: g.recognizedFiles.map(f => ({
-                file_path: f.file_path,
-                file_name: f.file_name || '',
-                length_mm: f.length_mm,
-                width_mm: f.width_mm,
-                quantity: f.quantity,
-                boxes: f.boxes,
-            })),
+            emboss_direction: groupEmbossDirection,
+            emboss_strength: groupEmbossStrength,
+            files: g.recognizedFiles.map((f, idx) => {
+                const key = getCanvasKey(g.id, idx);
+                const state = pdfCanvasStates[key] || {};
+                return {
+                    file_path: f.file_path,
+                    file_name: f.file_name || '',
+                    length_mm: f.length_mm,
+                    width_mm: f.width_mm,
+                    quantity: f.quantity,
+                    boxes: f.boxes,
+                    emboss_direction: state.embossDirection || groupEmbossDirection,
+                    emboss_strength: state.embossStrength || groupEmbossStrength,
+                };
+            }),
         });
     }
 
@@ -1389,17 +1404,16 @@ const CONCAVE_PRODUCTS = ['etching_concave', 'carving_flat_concave'];
 
 const PRODUCT_EFFECT_MAP = {
     'etching_convex':  [
-        { key: 'gold_satin', name: '金色平雕' },
-        { key: 'relief_strong', name: '凸起效果' },
+        { key: 'normal', name: '灰度效果' },
     ],
     'etching_concave':  [
-        { key: 'relief_strong', name: '凹陷效果' },
+        { key: 'normal', name: '灰度效果' },
     ],
     'etching_magnesium_concave_resin_convex': [
-        { key: 'relief_strong', name: '凸起效果' },
+        { key: 'normal', name: '灰度效果' },
     ],
     'etching_double_sided_magnesium_bump': [
-        { key: 'relief_strong', name: '凸起效果' },
+        { key: 'normal', name: '灰度效果' },
     ],
     'carving_flat_convex': [
         { key: 'gold_satin', name: '金色平雕' },
@@ -1407,21 +1421,24 @@ const PRODUCT_EFFECT_MAP = {
     ],
     'carving_flat_concave': [
         { key: 'gold_satin', name: '金色平雕' },
-        { key: 'relief_strong', name: '凹陷效果' },
+        { key: 'emboss_deboss', name: '凹陷效果' },
     ],
     'carving_relief_bump_gold': [
         { key: 'relief_gold', name: '金色浮雕' },
         { key: 'relief_strong', name: '凸起效果' },
+        { key: 'emboss_deboss', name: '凹陷效果' },
     ],
     'carving_relief_multi_bump_gold': [
         { key: 'relief_gold_multi', name: '多层金色浮雕' },
         { key: 'relief_gold', name: '金色浮雕' },
         { key: 'relief_strong', name: '凸起效果' },
+        { key: 'emboss_deboss', name: '凹陷效果' },
     ],
     'carving_relief_complex': [
         { key: 'relief_gold_multi', name: '多层金色浮雕' },
         { key: 'relief_gold', name: '金色浮雕' },
         { key: 'relief_strong', name: '凸起效果' },
+        { key: 'emboss_deboss', name: '凹陷效果' },
     ],
     'resin_mold': [
         { key: 'normal', name: '普通' },
@@ -1455,6 +1472,16 @@ function getEffectButtons(productName, groupId, fileIdx) {
     }
     const effects = PRODUCT_EFFECT_MAP[productName] || [{ key: 'normal', name: '普通' }];
     if (effects.length === 1) {
+        const isEtchingProduct = productName.startsWith('etching_');
+        if (isEtchingProduct) {
+            const firstEffect = effects[0];
+            setTimeout(() => {
+                const dummyBtn = document.createElement('button');
+                dummyBtn.dataset.effect = firstEffect.key;
+                switchEffect(groupId, fileIdx, firstEffect.key, dummyBtn);
+            }, 500);
+            return `<span class="text-muted small">${firstEffect.name}</span>`;
+        }
         return '';
     }
     return effects.map((e, i) =>
@@ -1877,7 +1904,6 @@ function updateDimensionsFromBoxes(groupId, idx) {
     if (!cardEl) return;
 
     if (state.boxes.length > 0) {
-        // 以第一个框作为文件尺寸
         const first = state.boxes[0];
         f.length_mm = parseFloat(first.length_mm.toFixed(1));
         f.width_mm = parseFloat(first.width_mm.toFixed(1));
@@ -1890,15 +1916,84 @@ function updateDimensionsFromBoxes(groupId, idx) {
         }));
         f.box_count = state.boxes.length;
 
-        const lengthInput = cardEl.querySelector('.file-length');
-        const widthInput = cardEl.querySelector('.file-width');
-        if (lengthInput) lengthInput.value = f.length_mm.toFixed(1);
-        if (widthInput) widthInput.value = f.width_mm.toFixed(1);
+        renderDimensionsArea(groupId, idx);
     } else {
         f.boxes = [];
         f.box_count = 0;
+        renderDimensionsArea(groupId, idx);
     }
     calcTotalPrice();
+}
+
+function renderDimensionsArea(groupId, idx) {
+    const group = specGroups.find(g => g.id === groupId);
+    const f = group.recognizedFiles[idx];
+    const dimensionsArea = document.getElementById(`dimensionsArea-${groupId}-${idx}`);
+    if (!dimensionsArea) return;
+
+    if (f.boxes && f.boxes.length > 0) {
+        dimensionsArea.innerHTML = f.boxes.map((box, bidx) => `
+            <div class="row g-2 mt-1 box-dimension-row" data-box-index="${bidx}">
+                <div class="col-4">
+                    <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-4">
+                    <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-4">
+                    <label class="form-label small mb-0">框${bidx + 1} 数量</label>
+                    <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
+                </div>
+            </div>
+        `).join('');
+    } else {
+        dimensionsArea.innerHTML = `
+            <div class="row g-2 mt-1">
+                <div class="col-4">
+                    <label class="form-label small mb-0">长(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
+                </div>
+                <div class="col-4">
+                    <label class="form-label small mb-0">宽(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
+                </div>
+                <div class="col-4">
+                    <label class="form-label small mb-0">数量</label>
+                    <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity}">
+                </div>
+            </div>
+        `;
+    }
+
+    document.querySelectorAll('.box-length, .box-width, .box-qty').forEach(input => {
+        input.addEventListener('input', () => {
+            const gid = parseInt(input.dataset.group);
+            const iidx = parseInt(input.dataset.index);
+            const bidx = parseInt(input.dataset.boxIndex);
+            const g = specGroups.find(x => x.id === gid);
+            const cardEl = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`);
+            const boxRow = cardEl.querySelector(`.box-dimension-row[data-box-index="${bidx}"]`);
+            g.recognizedFiles[iidx].boxes[bidx].length_mm = parseFloat(boxRow.querySelector('.box-length').value) || 0;
+            g.recognizedFiles[iidx].boxes[bidx].width_mm = parseFloat(boxRow.querySelector('.box-width').value) || 0;
+            g.recognizedFiles[iidx].boxes[bidx].quantity = parseInt(boxRow.querySelector('.box-qty').value) || 1;
+            calcTotalPrice();
+        });
+    });
+
+    document.querySelectorAll('.file-length, .file-width, .file-qty').forEach(input => {
+        input.addEventListener('input', () => {
+            const gid = parseInt(input.dataset.group);
+            const iidx = parseInt(input.dataset.index);
+            const g = specGroups.find(x => x.id === gid);
+            const cardEl = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`);
+            g.recognizedFiles[iidx].length_mm = parseFloat(cardEl.querySelector('.file-length').value) || 0;
+            g.recognizedFiles[iidx].width_mm = parseFloat(cardEl.querySelector('.file-width').value) || 0;
+            g.recognizedFiles[iidx].quantity = parseInt(cardEl.querySelector('.file-qty').value) || 1;
+            calcTotalPrice();
+        });
+    });
 }
 
 function toggleDrawMode(groupId, idx) {
@@ -2381,13 +2476,18 @@ function switchEffect(groupId, idx, effectKey, btnEl, boxData) {
 
     const embossControls = document.getElementById(`embossControls-${groupId}-${idx}`);
     if (embossControls) {
-        embossControls.style.display = ['relief_strong', 'relief_gold', 'relief_gold_multi', 'gold_satin', 'gold_flat'].includes(effectKey) ? 'block' : 'none';
-        
-        const directionBtns = embossControls.querySelectorAll('.emboss-direction');
-        directionBtns.forEach(b => b.classList.remove('active'));
-        const activeBtn = embossControls.querySelector(`.emboss-direction[data-direction="${productDirection}"]`);
-        if (activeBtn) {
-            activeBtn.classList.add('active');
+        const isEtchingProduct = group.product_name.startsWith('etching_');
+        if (isEtchingProduct) {
+            embossControls.style.display = 'none';
+        } else {
+            embossControls.style.display = ['relief_strong', 'relief_gold', 'relief_gold_multi', 'gold_satin', 'gold_flat'].includes(effectKey) ? 'block' : 'none';
+            
+            const directionBtns = embossControls.querySelectorAll('.emboss-direction');
+            directionBtns.forEach(b => b.classList.remove('active'));
+            const activeBtn = embossControls.querySelector(`.emboss-direction[data-direction="${productDirection}"]`);
+            if (activeBtn) {
+                activeBtn.classList.add('active');
+            }
         }
     }
 

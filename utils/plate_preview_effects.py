@@ -23,11 +23,11 @@ logger = logging.getLogger(__name__)
 
 # ========== 版类 → 视觉效果映射 ==========
 PLATE_EFFECT_MAP = {
-    # 腐蚀版
-    'etching_gold':      'gold_flat',       # 烫金版 → 金色平面光泽
-    'emboss':            'emboss_deboss',   # 压纹版 → 凹陷压纹
-    'relief_convex':     'relief_strong',   # 激凸版 → 强浮雕凸起
-    'relief_concave':    'deboss_strong',   # 激凹版 → 强凹陷
+    # 腐蚀版 - 灰度效果
+    'etching_gold':      'normal',          # 烫金版 → 灰度效果
+    'emboss':            'normal',          # 压纹版 → 灰度效果
+    'relief_convex':     'normal',          # 激凸版 → 灰度效果
+    'relief_concave':    'normal',          # 激凹版 → 灰度效果
     # 雕刻版
     'carving_flat':      'gold_satin',      # 平雕版 → 金色 satin（烫金/击凸共用）
     'carving_relief':    'relief_gold',     # 浮雕版 → 金色浮雕

@@ -775,7 +775,17 @@ const unitPriceDisplay = document.getElementById('unitPriceDisplay');
 function calcPrice() {
     const up = parseFloat(unitPriceInput.value) || 0;
     const productName = productInput.value;
-    const isEtching = productName && (productName.startsWith('etching_'));
+
+    let border = 20;
+    if (productName && productName.startsWith('etching_')) {
+        border = 5;
+    } else if (productName && productName.startsWith('carving_')) {
+        border = 10;
+    } else if (productName && productName.startsWith('resin_')) {
+        border = 5;
+    } else if (productName && productName.startsWith('film_')) {
+        border = 0;
+    }
 
     let totalArea = 0;
     let total = 0;
@@ -786,20 +796,16 @@ function calcPrice() {
             const w = parseFloat(f.width_mm) || 0;
             const q = parseInt(f.quantity) || 1;
             let fileArea = 0;
-            if (f.boxes && f.boxes.length > 0 && isEtching) {
+            if (f.boxes && f.boxes.length > 0) {
                 fileArea = f.boxes.reduce((sum, box) => {
                     const bl = parseFloat(box.length_mm) || 0;
                     const bw = parseFloat(box.width_mm) || 0;
                     const bq = parseInt(box.quantity) || 1;
-                    if (bl > 0 && bw > 0) return sum + ((bl + 5) * (bw + 5) / 100.0 * bq);
+                    if (bl > 0 && bw > 0) return sum + ((bl + border) * (bw + border) / 100.0 * bq);
                     return sum;
                 }, 0);
             } else if (l > 0 && w > 0) {
-                if (isEtching) {
-                    fileArea = ((l + 5) * (w + 5)) / 100.0 * q;
-                } else {
-                    fileArea = ((l + 20) * (w + 20)) / 100.0 * q;
-                }
+                fileArea = ((l + border) * (w + border)) / 100.0 * q;
             }
             totalArea += fileArea;
         });
