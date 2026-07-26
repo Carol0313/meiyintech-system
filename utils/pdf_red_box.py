@@ -628,6 +628,7 @@ def smart_extract_boxes(file_path):
             'y': r['y'],
             'width': r['width'],
             'height': r['height'],
+            'page': r['page'],
             'length_mm': length_mm,
             'width_mm': width_mm,
             'quantity': quantity,

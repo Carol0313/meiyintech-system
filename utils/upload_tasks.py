@@ -135,6 +135,7 @@ def process_upload_task(task_id, already_processing=False):
                 boxes_dir,
                 dpi=target_dpi,
                 color_mode="binary",
+                box_info=box_info,
             )
 
             if boxes_result and boxes_result.get('boxes'):

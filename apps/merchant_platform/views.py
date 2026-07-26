@@ -1502,20 +1502,27 @@ def merchant_order_detail(request, order_id):
             except Exception:
                 pass
 
-        # 【新增】为没有红框预览图的订单生成红框预览图
-        if item.file and item.red_box_data and not item.red_box_previews:
-            try:
-                import json
-                from utils.pdf_processor import generate_red_box_previews
-                red_box_data = json.loads(item.red_box_data)
-                if isinstance(red_box_data, list) and len(red_box_data) > 0:
+        # 为没有红框预览图或预览图不是精确坐标生成的订单项，重新生成红框预览图
+        if item.file:
+            needs_regen = False
+            if not item.red_box_previews:
+                needs_regen = True
+            else:
+                previews = item.red_box_previews
+                if isinstance(previews, list) and len(previews) > 0:
+                    first = previews[0]
+                    if isinstance(first, dict) and first.get('source') != 'precise':
+                        needs_regen = True
+            if needs_regen:
+                try:
+                    from utils.pdf_processor import generate_red_box_previews
                     storage_dir = f"previews/red_boxes/{item.id}"
-                    previews = generate_red_box_previews(item.file.name, red_box_data, storage_dir, dpi=150)
+                    previews = generate_red_box_previews(item.file.name, storage_dir, dpi=150)
                     if previews:
                         item.red_box_previews = previews
                         item.save(update_fields=['red_box_previews'])
-            except Exception:
-                pass
+                except Exception:
+                    pass
         
 
 
