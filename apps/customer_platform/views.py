@@ -744,6 +744,44 @@ def order_detail(request, order_id):
     from utils.order_preview import enrich_customer_order_items
     enrich_customer_order_items(order)
 
+    # 为没有红框预览图的订单生成红框预览图
+    import os
+    from django.conf import settings
+    for item in order.items.all():
+        if item.file and item.red_box_data and not item.red_box_previews:
+            try:
+                import json
+                from utils.pdf_processor import generate_red_box_previews
+                red_box_data = json.loads(item.red_box_data)
+                if isinstance(red_box_data, list) and len(red_box_data) > 0:
+                    storage_dir = f"previews/red_boxes/{item.id}"
+                    previews = generate_red_box_previews(item.file.name, red_box_data, storage_dir, dpi=150)
+                    if previews:
+                        item.red_box_previews = previews
+                        item.save(update_fields=['red_box_previews'])
+            except Exception:
+                pass
+        
+        # 【修复】实时生成红框预览图的签名 URL（支持相对路径和旧签名 URL）
+        if item.red_box_previews and isinstance(item.red_box_previews, list):
+            try:
+                from django.core.files.storage import default_storage
+                from urllib.parse import unquote
+                import re
+                for preview in item.red_box_previews:
+                    if 'file_path' in preview:
+                        file_path = preview['file_path']
+                        if 'oss-cn-shanghai.aliyuncs.com' in file_path:
+                            decoded_path = unquote(file_path)
+                            match = re.search(r'(previews/red_boxes/[^?]+)', decoded_path)
+                            if match:
+                                rel_path = match.group(1)
+                                preview['file_path'] = default_storage.url(rel_path)
+                        elif file_path.startswith('previews/'):
+                            preview['file_path'] = default_storage.url(file_path)
+            except Exception:
+                pass
+
     # 查询快递100物流轨迹
     tracking_data = None
     tracking_query_error = ''
@@ -1141,6 +1179,7 @@ def api_customer_upload_asset(request):
     if not ok:
         return HttpResponse(status=404)
     try:
+        print(type(default_storage))
         if not default_storage.exists(path):
             return HttpResponse(status=404)
         with default_storage.open(path) as fh:

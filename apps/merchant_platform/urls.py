@@ -31,6 +31,7 @@ urlpatterns = [
     path('orders/<uuid:order_id>/remake/', views.remake_order_create, name='remake_order_create'),
     path('orders/<uuid:order_id>/download-files/', views.download_order_files, name='download_order_files'),
     path('orders/<uuid:order_id>/items/<uuid:item_id>/download/', views.download_order_file, name='download_order_file'),
+    path('orders/<uuid:order_id>/items/<uuid:item_id>/red-box/<int:index>/', views.serve_red_box_preview, name='serve_red_box_preview'),
     # 制版文件上传（阶段1新增）
     path('pending-plate-orders/', views.pending_plate_orders, name='pending_plate_orders'),
     path('upload-plate-file/', views.upload_plate_file, name='upload_plate_file'),

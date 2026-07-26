@@ -54,9 +54,10 @@
         </div>
         {% endif %}
 
-        <!-- 文件预览：找到第一个有文件的 item -->
-        {% with item=order.first_item_with_file %}
-        {% if item %}
+        <!-- 文件预览：显示所有有文件的 item -->
+        {% with items_with_file=order_items|dictsort:"id" %}
+        {% for item in items_with_file %}
+        {% if item.file %}
         <div class="card mb-3">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="fa-solid fa-file"></i> 文件预览</span>
@@ -73,8 +74,24 @@
             <div class="card-body">
                 {% if item.file.name|lower|slice:"-4:" == '.pdf' %}
                 <div class="text-center py-3">
-                    <!-- PDF 预览图 -->
-                    {% if item.preview_image %}
+                    {% if item.red_box_previews %}
+                    <div class="mb-3">
+                        <div class="text-muted small mb-2">红框预览（{{ item.red_box_previews|length }}个）</div>
+                        <div class="d-flex flex-wrap justify-content-center gap-3">
+                            {% for preview in item.red_box_previews %}
+                            <div class="text-center" style="min-width:140px;" data-image-url="{{ preview.file_path|default:'' }}" data-image-name="red_box_{{ preview.index }}.png">
+                                <div style="cursor:pointer;" onclick="openImageModal(this)">
+                                    <img src="{{ preview.file_path|default:'' }}" class="img-fluid rounded border" style="max-height:150px;max-width:200px;" alt="红框预览{{ preview.index }}">
+                                    <div class="text-muted small mt-1">{{ preview.width_mm }}×{{ preview.height_mm }}mm</div>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="downloadImage(this)">
+                                    <i class="fa-solid fa-download"></i> 下载
+                                </button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% elif item.preview_image %}
                     <img src="{{ item.preview_image.url }}" class="img-fluid rounded border mb-2" style="max-height:200px;" alt="PDF预览">
                     {% else %}
                     <i class="fa-solid fa-file-pdf" style="font-size:48px; color:var(--primary);"></i>
@@ -111,6 +128,7 @@
             </div>
         </div>
         {% endif %}
+        {% endfor %}
         {% endwith %}
 
         {% if order.status == 'pending_payment' %}
@@ -607,7 +625,7 @@
                     </div>
                     {% endif %}
 
-                    {% for item in order.items.all %}
+                    {% for item in order_items %}
                     {% if edit_policy.can_edit_item_notes or edit_policy.can_edit_depth %}
                     <div class="border rounded p-2 mb-2 bg-light">
                         <div class="fw-medium small mb-1">{{ item.get_product_name_display }} · {{ item.get_material_display }} {{ item.thickness }}mm</div>
@@ -828,7 +846,48 @@
 }
 .ship-fields { display: none; }
 .ship-fields.active { display: block; }
+
+.image-modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 10000;
+    justify-content: center;
+    align-items: center;
+}
+.image-modal-overlay.show {
+    display: flex;
+}
+.image-modal-content {
+    max-width: 90%;
+    max-height: 90%;
+    position: relative;
+}
+.image-modal-content img {
+    max-width: 100%;
+    max-height: 80vh;
+    border-radius: 8px;
+}
+.image-modal-close {
+    position: absolute;
+    top: -40px;
+    right: 0;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+}
 </style>
+
+<div class="image-modal-overlay" id="imageModal" onclick="closeImageModal()">
+    <div class="image-modal-content" onclick="event.stopPropagation()">
+        <span class="image-modal-close"><i class="fa-solid fa-xmark"></i></span>
+        <img id="modalImage" src="" alt="大图预览">
+    </div>
+</div>
 
 <script>
 function renderMerchantTrackingTimeline(tracks) {
@@ -1052,6 +1111,50 @@ function updateBoxNumbers(container) {
             if (name.startsWith('box_qty_')) input.name = `box_qty_${idx}`;
         });
     });
+}
+
+function openImageModal(el) {
+    const container = el.closest('[data-image-url]');
+    if (!container) return;
+    const url = container.getAttribute('data-image-url');
+    if (!url) return;
+    const modal = document.getElementById('imageModal');
+    const img = document.getElementById('modalImage');
+    img.src = url;
+    modal.classList.add('show');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeImageModal() {
+    const modal = document.getElementById('imageModal');
+    modal.classList.remove('show');
+    document.body.style.overflow = '';
+}
+
+function downloadImage(el) {
+    const container = el.closest('[data-image-url]');
+    if (!container) return;
+    const url = container.getAttribute('data-image-url');
+    const name = container.getAttribute('data-image-name') || 'image.png';
+    if (!url) return;
+    fetch(url)
+        .then(function(response) {
+            if (!response.ok) throw new Error('Network response was not ok');
+            return response.blob();
+        })
+        .then(function(blob) {
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = name;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(blobUrl);
+        })
+        .catch(function() {
+            window.open(url, '_blank');
+        });
 }
 </script>
 {% endblock %}

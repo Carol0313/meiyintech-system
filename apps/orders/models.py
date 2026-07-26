@@ -454,6 +454,7 @@ class OrderItem(models.Model):
     # 版类识别 + 红框数据
     plate_type = models.CharField('版类', max_length=50, blank=True, help_text='如:烫金版/压纹版/激凸版/平雕版等')
     red_box_data = models.TextField('红框识别数据', blank=True, help_text='JSON格式: [{x,y,width,height,area}]')
+    red_box_previews = models.JSONField('红框预览图列表', blank=True, null=True, help_text='JSON格式: [{index, file_path, width_mm, height_mm}]')
     # 拼版批次关联（快速查询）
     plate_batch = models.ForeignKey(
         'PlateBatch', on_delete=models.SET_NULL, null=True, blank=True,

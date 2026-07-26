@@ -522,6 +522,146 @@ def extract_box_images(
         doc.close()
 
 
+def generate_red_box_previews(pdf_path, red_box_data, storage_dir, dpi=150):
+    """
+    根据红框识别数据裁剪PDF，为每个红框生成独立的预览图
+    :param pdf_path: PDF文件路径（绝对路径或相对于MEDIA_ROOT的路径）
+    :param red_box_data: 红框识别数据列表（JSON解析后的列表）
+    :param storage_dir: 存储目录（相对于MEDIA_ROOT）
+    :param dpi: 分辨率
+    :return: 预览图信息列表 [{index, file_path, width_mm, height_mm}], 失败返回空列表
+    """
+    try:
+        local_pdf_path = _get_pdf_local_path(pdf_path)
+        if not local_pdf_path:
+            logger.warning("[generate_red_box_previews] PDF 文件不存在: %s", pdf_path)
+            return []
+
+        mat = fitz.Matrix(dpi / 72, dpi / 72)
+        doc = fitz.open(local_pdf_path)
+
+        try:
+            results = []
+
+            for page in doc:
+                pix = page.get_pixmap(matrix=mat, alpha=False)
+
+                img = np.frombuffer(
+                    pix.samples,
+                    dtype=np.uint8
+                ).reshape(pix.height, pix.width, pix.n)
+
+                if pix.n == 4:
+                    img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+                else:
+                    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+                h, w = img.shape[:2]
+
+                hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+
+                lower1 = np.array([0, 80, 80])
+                upper1 = np.array([15, 255, 255])
+
+                lower2 = np.array([160, 80, 80])
+                upper2 = np.array([180, 255, 255])
+
+                mask1 = cv2.inRange(hsv, lower1, upper1)
+                mask2 = cv2.inRange(hsv, lower2, upper2)
+
+                mask = cv2.bitwise_or(mask1, mask2)
+
+                kernel = np.ones((5, 5), np.uint8)
+
+                mask = cv2.dilate(mask, kernel, iterations=2)
+                mask = cv2.morphologyEx(
+                    mask,
+                    cv2.MORPH_CLOSE,
+                    kernel,
+                    iterations=2
+                )
+
+                contours, _ = cv2.findContours(
+                    mask,
+                    cv2.RETR_EXTERNAL,
+                    cv2.CHAIN_APPROX_SIMPLE
+                )
+
+                filled_mask = np.zeros_like(mask)
+
+                cv2.drawContours(
+                    filled_mask,
+                    contours,
+                    -1,
+                    255,
+                    thickness=cv2.FILLED
+                )
+
+                contours, _ = cv2.findContours(
+                    filled_mask,
+                    cv2.RETR_EXTERNAL,
+                    cv2.CHAIN_APPROX_SIMPLE
+                )
+
+                for idx, c in enumerate(contours):
+                    x, y, bw, bh = cv2.boundingRect(c)
+
+                    if bw * bh < 1500:
+                        continue
+
+                    pad = 10
+
+                    x1 = max(x + pad, 0)
+                    y1 = max(y + pad, 0)
+                    x2 = min(x + bw - pad, w)
+                    y2 = min(y + bh - pad, h)
+
+                    if x2 <= x1 or y2 <= y1:
+                        continue
+
+                    crop = img[y1:y2, x1:x2]
+
+                    output_filename = f"red_box_{page.number}_{idx}.png"
+                    storage_path = f"{storage_dir}/{output_filename}"
+
+                    pil = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+
+                    buffer = io.BytesIO()
+                    pil.save(buffer, "PNG", optimize=False)
+                    buffer.seek(0)
+                    default_storage.save(storage_path, buffer)
+
+                    box_width = x2 - x1
+                    box_height = y2 - y1
+                    box_width_mm = round(box_width / dpi * 25.4, 2)
+                    box_height_mm = round(box_height / dpi * 25.4, 2)
+
+                    results.append({
+                        'index': idx,
+                        'file_path': storage_path,
+                        'width_mm': box_width_mm,
+                        'height_mm': box_height_mm,
+                    })
+
+            results.sort(key=lambda b: -b['width_mm'] * b['height_mm'])
+
+            logger.info(f"[generate_red_box_previews] 生成 {len(results)} 个红框预览图")
+            return results
+
+        finally:
+            doc.close()
+
+        if local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
+            try:
+                os.unlink(local_pdf_path)
+            except:
+                pass
+
+    except Exception as e:
+        logger.exception("[generate_red_box_previews] 生成红框预览图失败: %s", e)
+        return []
+
+
 def merge_box_images(box_images, storage_path, max_cols=4, max_thumb_width=200):
     if not box_images:
         return None

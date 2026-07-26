@@ -1,8 +1,6 @@
-"""Same-origin URLs for customer upload assets (avoids OSS CORS on canvas)."""
+"""Direct storage URLs for customer upload assets."""
 
-from urllib.parse import quote
-
-from django.urls import reverse
+from django.core.files.storage import default_storage
 
 
 def customer_preview_storage_path(user_id, name=None):
@@ -16,13 +14,11 @@ def customer_preview_storage_path(user_id, name=None):
 def customer_upload_asset_url(request, rel_path: str) -> str:
     if not rel_path:
         return ''
-    return request.build_absolute_uri(
-        reverse('api_customer_upload_asset') + '?path=' + quote(rel_path, safe=''),
-    )
+    return default_storage.url(rel_path)
 
 
 def rewrite_preview_url(request, preview_url: str = '', preview_path: str = '') -> str:
-    """Prefer same-origin asset URL when storage path is known."""
+    """Return direct storage URL when path is known."""
     if preview_path:
-        return customer_upload_asset_url(request, preview_path)
+        return default_storage.url(preview_path)
     return preview_url or ''

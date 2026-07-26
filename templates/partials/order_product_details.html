@@ -53,11 +53,19 @@
         </tr>
     </thead>
     <tbody>
-        {% for item in order.items.all %}
+        {% for item in order_items|default:order.items.all %}
         {% with boxes=item.parse_red_boxes %}
         <tr>
-            <td class="text-center p-1">
-                {% if item.preview_url %}
+            <td class="p-1">
+                {% if item.red_box_previews %}
+                <div class="d-flex flex-wrap gap-1">
+                    {% for preview in item.red_box_previews %}
+                    <a href="{{ preview.file_path|default:'' }}" target="_blank" rel="noopener" title="红框{{ preview.index }}">
+                        <img src="{{ preview.file_path|default:'' }}" class="order-item-preview-thumb" alt="红框{{ preview.index }}">
+                    </a>
+                    {% endfor %}
+                </div>
+                {% elif item.preview_url %}
                 <a href="{{ item.preview_url }}" target="_blank" rel="noopener" title="点击查看大图">
                     <img src="{{ item.preview_url }}" class="order-item-preview-thumb" alt="preview">
                 </a>
@@ -68,13 +76,6 @@
                 {% else %}
                 <div class="order-item-preview-empty"><i class="fa-solid fa-file"></i></div>
                 {% endif %}
-                {% comment %}
-                {% if item.preview_url %}
-                <img src="{{ item.preview_url }}" style="width:48px;height:48px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid #eee;" alt="预览">
-                {% else %}
-                <div style="width:48px;height:48px;background:#f0f0f0;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#bbb;"><i class="fa-solid fa-file"></i></div>
-                {% endif %}
-                {% endcomment %}
             </td>
             <td>{{ item.get_product_name_display }}</td>
             <td>{{ item.get_material_display }}</td>

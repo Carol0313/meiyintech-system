@@ -1502,6 +1502,23 @@ def merchant_order_detail(request, order_id):
             except Exception:
                 pass
 
+        # 【新增】为没有红框预览图的订单生成红框预览图
+        if item.file and item.red_box_data and not item.red_box_previews:
+            try:
+                import json
+                from utils.pdf_processor import generate_red_box_previews
+                red_box_data = json.loads(item.red_box_data)
+                if isinstance(red_box_data, list) and len(red_box_data) > 0:
+                    storage_dir = f"previews/red_boxes/{item.id}"
+                    previews = generate_red_box_previews(item.file.name, red_box_data, storage_dir, dpi=150)
+                    if previews:
+                        item.red_box_previews = previews
+                        item.save(update_fields=['red_box_previews'])
+            except Exception:
+                pass
+        
+
+
     # 查询快递100物流轨迹
     tracking_data = None
     tracking_query_error = ''
@@ -1549,11 +1566,22 @@ def merchant_order_detail(request, order_id):
     from utils.order_preview import enrich_merchant_order_items
     enrich_merchant_order_items(order)
 
+    # 【修复】使用本地代理 URL 显示红框预览图，避免 OSS 跨域问题
+    from django.core.files.storage import default_storage
+    order_items_list = list(order.items.all())
+    for idx, item in enumerate(order_items_list):
+        if item.red_box_previews and isinstance(item.red_box_previews, list):
+            for i, preview in enumerate(item.red_box_previews):
+                file_path = preview.get('file_path', '')
+                if file_path.startswith('previews/'):
+                    preview['file_path'] = default_storage.url(file_path)
+
     edit_policy = get_merchant_edit_policy(order)
     source_file_items = list(order.items.filter(file__isnull=False).exclude(file=''))
 
     return render(request, 'merchant/order_detail.html', {
         'order': order,
+        'order_items': order_items_list,
         'factories': factories,
         'designers': designers,
         'preflight_reports': preflight_reports,
@@ -4001,6 +4029,53 @@ def download_order_file(request, order_id, item_id):
         logger.error(f"下载文件失败: {e}", exc_info=True)
         messages.error(request, '文件不存在或已被删除')
         return redirect('merchant_order_detail', order_id=order.id)
+
+
+@login_required
+@merchant_required
+def serve_red_box_preview(request, item_id, index):
+    """
+    代理服务红框预览图，避免 OSS 跨域问题
+    从 OSS 读取文件内容，通过服务器返回给浏览器
+    """
+    merchant = get_merchant(request)
+    if not merchant:
+        return HttpResponse(status=403)
+
+    item = get_object_or_404(OrderItem, id=item_id)
+    if item.order.merchant != merchant:
+        return HttpResponse(status=403)
+
+    if not item.red_box_previews or index >= len(item.red_box_previews):
+        return HttpResponse(status=404)
+
+    preview = item.red_box_previews[index]
+    file_path = preview.get('file_path', '')
+    
+    if not file_path:
+        return HttpResponse(status=404)
+
+    from urllib.parse import unquote
+    import re
+    
+    rel_path = file_path
+    if 'oss-cn-shanghai.aliyuncs.com' in file_path:
+        decoded_path = unquote(file_path)
+        match = re.search(r'(previews/red_boxes/[^?]+)', decoded_path)
+        if match:
+            rel_path = match.group(1)
+        else:
+            return HttpResponse(status=404)
+
+    try:
+        with default_storage.open(rel_path, 'rb') as f:
+            content = f.read()
+            response = HttpResponse(content, content_type='image/png')
+            response['Cache-Control'] = 'public, max-age=86400'
+            return response
+    except Exception as e:
+        logger.error(f"服务红框预览图失败: {e}", exc_info=True)
+        return HttpResponse(status=404)
 
 
 @login_required

@@ -109,19 +109,15 @@ class AliyunOSSStorage(Storage):
 
     def url(self, name):
         """获取文件的访问 URL
-        私有Bucket下返回带签名的临时URL（默认1小时有效）。
-        注意：返回给浏览器访问的 URL 必须使用外网 Endpoint，
-        因此这里使用 _get_public_bucket() 而非内网 bucket。
+        返回带签名的临时 URL（7天有效期），使用外网 Endpoint。
         """
         object_name = self._get_object_name(name)
 
-        # 如果配置了自定义 CDN 域名（且CDN本身有鉴权或Bucket为公共读）
         if self.custom_domain:
             domain = self.custom_domain.rstrip('/')
             return f"{domain}/{object_name}"
 
-        # 私有Bucket：返回带签名的临时URL（1小时有效），使用外网 Endpoint
-        return self._get_public_bucket().sign_url('GET', object_name, 3600)
+        return self._get_public_bucket().sign_url('GET', object_name, 3600 * 24 * 7)
 
     def get_signed_url(self, name, expires=3600):
         """获取自定义有效期的签名URL（使用外网 Endpoint）"""
