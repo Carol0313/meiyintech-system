@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 
 logger = logging.getLogger(__name__)
@@ -56,12 +57,12 @@ def _get_pdf_local_path(file_path):
         if not default_storage.exists(file_path):
             logger.warning('[pdf_processor] 存储中不存在文件: %s', file_path)
             return None
-        f = default_storage.open(file_path, 'rb')
-        suffix = os.path.splitext(file_path)[1] or '.pdf'
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            for chunk in f.chunks():
-                tmp.write(chunk)
-            return tmp.name
+        with default_storage.open(file_path, 'rb') as f:
+            suffix = os.path.splitext(file_path)[1] or '.pdf'
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                for chunk in f.chunks():
+                    tmp.write(chunk)
+                return tmp.name
     except Exception:
         logger.exception('从存储后端读取文件失败: %s', file_path)
     return None
@@ -79,6 +80,24 @@ def cleanup_temp_pdf_path(local_path, original_path=None):
         os.unlink(local_path)
     except OSError:
         logger.warning('清理临时PDF文件失败: %s', local_path, exc_info=True)
+
+
+def _get_safe_dpi(rect, max_pixels=4000*4000, base_dpi=300):
+    """针对大页面自动降低 DPI，防止渲染时内存和 CPU 激增。"""
+    page_w_in = rect.width / 72.0
+    page_h_in = rect.height / 72.0
+    estimated_pixels = (page_w_in * base_dpi) * (page_h_in * base_dpi)
+    if estimated_pixels > max_pixels:
+        return max(72, int(base_dpi * (max_pixels / estimated_pixels) ** 0.5))
+    return base_dpi
+
+
+def _save_png_to_storage(image_array, storage_path):
+    """将 OpenCV 图像数组编码为 PNG 并保存到默认存储。"""
+    success, encoded = cv2.imencode('.png', image_array)
+    if not success:
+        raise RuntimeError('PNG 编码失败')
+    default_storage.save(storage_path, ContentFile(encoded.tobytes()))
 
 
 def calculate_pdf_area(file_path):
@@ -191,63 +210,50 @@ def generate_pdf_preview(pdf_path, output_filename, dpi=150, black_only=False, r
         if not local_pdf_path:
             logger.warning("[generate_pdf_preview] PDF 文件不存在: %s", pdf_path)
             return None
-        
-        # 1. 生成预览图到临时文件
-        import tempfile
-        suffix = os.path.splitext(output_filename)[1] or '.png'
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp_path = tmp.name
-        
+
         doc = fitz.open(local_pdf_path)
         page = doc[0]
         zoom = dpi / 72
         mat = fitz.Matrix(zoom, zoom)
-        
+
+        safe_dpi = _get_safe_dpi(page.rect, base_dpi=dpi)
+        mat = fitz.Matrix(safe_dpi / 72, safe_dpi / 72)
+
         if black_only:
             try:
-                # 【修复】使用 Colorspace 对象而非整数
-                cs = fitz.Colorspace(fitz.CS_GRAY)
-                pix = page.get_pixmap(matrix=mat, colorspace=cs)
-                img = Image.frombytes("L", [pix.width, pix.height], pix.samples)
-                img_bw = img.point(lambda x: 0 if x < 240 else 255, 'L')
-                img_rgb = img_bw.convert("RGB")
-                img_rgb.save(tmp_path)
+                pix = page.get_pixmap(matrix=mat, colorspace=fitz.CS_GRAY)
+                img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+                _, img_bw = cv2.threshold(img, 240, 255, cv2.THRESH_BINARY)
+                success, buf = cv2.imencode('.png', img_bw)
+                if not success:
+                    raise RuntimeError('PNG 编码失败')
+                png_bytes = buf.tobytes()
             except Exception as e:
                 logger.warning("[generate_pdf_preview] 灰度渲染失败，回退到RGB: %s", e)
                 pix = page.get_pixmap(matrix=mat)
-                pix.save(tmp_path)
+                png_bytes = pix.tobytes("png")
         else:
             pix = page.get_pixmap(matrix=mat)
-            pix.save(tmp_path)
+            png_bytes = pix.tobytes("png")
+
+        img_width = pix.width
+        img_height = pix.height
         doc.close()
-        
-        # 2. 读取预览图尺寸
-        with Image.open(tmp_path) as im:
-            img_width, img_height = im.size
-        
-        # 3. 上传到Django默认存储后端（本地或OSS）
-        from django.core.files.base import File
+
         if not default_storage.exists(output_filename):
-            with open(tmp_path, 'rb') as f:
-                default_storage.save(output_filename, File(f))
-        
-        # 4. 清理临时文件
-        try:
-            os.unlink(tmp_path)
-        except:
-            pass
+            default_storage.save(output_filename, ContentFile(png_bytes))
+
         if local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
             try:
                 os.unlink(local_pdf_path)
-            except:
+            except Exception:
                 pass
-        
-        # 5. 返回存储后端的URL
+
         url = default_storage.url(output_filename)
         if return_size:
             return url, img_width, img_height
         return url
-        
+
     except Exception as e:
         logger.exception("[generate_pdf_preview] 生成预览图失败: %s", e)
         return None
@@ -258,7 +264,6 @@ def generate_pdf_preview2(
     input_path,
     dpi=120,
 ):
-    mat = fitz.Matrix(dpi / 72, dpi / 72)
     doc = fitz.open(input_path)
 
     try:
@@ -266,6 +271,8 @@ def generate_pdf_preview2(
         box_results = []
 
         for page in doc:
+            safe_dpi = _get_safe_dpi(page.rect, base_dpi=dpi)
+            mat = fitz.Matrix(safe_dpi / 72, safe_dpi / 72)
             pix = page.get_pixmap(matrix=mat, alpha=False)
 
             img = np.frombuffer(
@@ -385,7 +392,6 @@ def extract_box_images(
     color_mode="binary",
     box_info=None,
 ):
-    mat = fitz.Matrix(dpi / 72, dpi / 72)
     doc = fitz.open(input_path)
 
     try:
@@ -393,6 +399,8 @@ def extract_box_images(
         result = []
 
         for page in doc:
+            safe_dpi = _get_safe_dpi(page.rect, base_dpi=dpi)
+            mat = fitz.Matrix(safe_dpi / 72, safe_dpi / 72)
             pix = page.get_pixmap(matrix=mat, alpha=False)
 
             img = np.frombuffer(
@@ -408,6 +416,18 @@ def extract_box_images(
             h, w = img.shape[:2]
 
             pt_scale = dpi / 72.0
+
+            gray_page = None
+            binary_page = None
+            if color_mode in ("gray", "binary"):
+                gray_page = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            if color_mode == "binary":
+                _, binary_page = cv2.threshold(
+                    gray_page,
+                    0,
+                    255,
+                    cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+                )
 
             if box_info and box_info.get('boxes'):
                 boxes_on_page = [
@@ -432,16 +452,12 @@ def extract_box_images(
                     if x2 <= x1 or y2 <= y1:
                         continue
 
-                    crop = img[y1:y2, x1:x2]
-
-                    if color_mode == "gray":
-                        crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-                    elif color_mode == "binary":
-                        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-                        _, crop = cv2.threshold(
-                            gray, 0, 255,
-                            cv2.THRESH_BINARY + cv2.THRESH_OTSU
-                        )
+                    if color_mode == "color":
+                        crop = img[y1:y2, x1:x2]
+                    elif color_mode == "gray":
+                        crop = gray_page[y1:y2, x1:x2]
+                    else:
+                        crop = binary_page[y1:y2, x1:x2]
 
                     box_width = x2 - x1
                     box_height = y2 - y1
@@ -451,16 +467,7 @@ def extract_box_images(
 
                     output_filename = f"box_{page.number}_{idx}.png"
                     storage_path = f"{storage_dir}/{output_filename}"
-
-                    if color_mode == "color":
-                        pil = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-                    else:
-                        pil = Image.fromarray(crop)
-                    
-                    buffer = io.BytesIO()
-                    pil.save(buffer, "PNG")
-                    buffer.seek(0)
-                    default_storage.save(storage_path, buffer)
+                    _save_png_to_storage(crop, storage_path)
 
                     result.append({
                         'index': idx,
@@ -555,16 +562,7 @@ def extract_box_images(
 
                     output_filename = f"box_{page.number}_{idx}.png"
                     storage_path = f"{storage_dir}/{output_filename}"
-
-                    if color_mode == "color":
-                        pil = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-                    else:
-                        pil = Image.fromarray(crop)
-                    
-                    buffer = io.BytesIO()
-                    pil.save(buffer, "PNG")
-                    buffer.seek(0)
-                    default_storage.save(storage_path, buffer)
+                    _save_png_to_storage(crop, storage_path)
 
                     result.append({
                         'index': idx,
@@ -606,13 +604,14 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
             logger.warning("[generate_red_box_previews] PDF 文件不存在: %s", pdf_path)
             return []
 
-        mat = fitz.Matrix(dpi / 72, dpi / 72)
         doc = fitz.open(local_pdf_path)
 
         try:
             results = []
 
             for page in doc:
+                safe_dpi = _get_safe_dpi(page.rect, base_dpi=dpi)
+                mat = fitz.Matrix(safe_dpi / 72, safe_dpi / 72)
                 pix = page.get_pixmap(matrix=mat, alpha=False)
 
                 img = np.frombuffer(
@@ -693,12 +692,7 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
                     output_filename = f"red_box_{page.number}_{idx}.png"
                     storage_path = f"{storage_dir}/{output_filename}"
 
-                    pil = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-
-                    buffer = io.BytesIO()
-                    pil.save(buffer, "PNG", optimize=False)
-                    buffer.seek(0)
-                    default_storage.save(storage_path, buffer)
+                    _save_png_to_storage(crop, storage_path)
 
                     box_width = x2 - x1
                     box_height = y2 - y1
@@ -713,18 +707,12 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
                     })
 
             results.sort(key=lambda b: -b['width_mm'] * b['height_mm'])
-
             logger.info(f"[generate_red_box_previews] 生成 {len(results)} 个红框预览图")
             return results
 
         finally:
             doc.close()
-
-        if local_pdf_path != pdf_path and not local_pdf_path.startswith(str(settings.MEDIA_ROOT)):
-            try:
-                os.unlink(local_pdf_path)
-            except:
-                pass
+            cleanup_temp_pdf_path(local_pdf_path, pdf_path)
 
     except Exception as e:
         logger.exception("[generate_red_box_previews] 生成红框预览图失败: %s", e)
