@@ -7,6 +7,9 @@ import logging
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
+from dotenv import load_dotenv
+load_dotenv()
+
 # PyMySQL 兼容（宝塔面板使用 MySQL 时无需安装 mysqlclient）
 try:
     import pymysql
