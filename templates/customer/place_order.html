@@ -2373,11 +2373,6 @@ function animate(key) {
     
     requestAnimationFrame(() => animate(key));
     
-    // 如果没有用户交互，缓慢自动旋转
-    if (!sceneData.isInteracting) {
-        sceneData.mesh.rotation.y += 0.002;
-    }
-    
     sceneData.renderer.render(sceneData.scene, sceneData.camera);
 }
 
@@ -2394,9 +2389,7 @@ function addMouseInteraction(container, mesh, key) {
     
     document.addEventListener('mouseup', () => {
         isDragging = false;
-        setTimeout(() => {
-            sceneData.isInteracting = false;
-        }, 2000); // 停止交互2秒后恢复自动旋转
+        sceneData.isInteracting = false;
     });
     
     container.addEventListener('mousemove', (e) => {
@@ -2447,9 +2440,7 @@ function addMouseInteraction(container, mesh, key) {
     
     container.addEventListener('touchend', () => {
         isDragging = false;
-        setTimeout(() => {
-            sceneData.isInteracting = false;
-        }, 2000);
+        sceneData.isInteracting = false;
     });
 }
 
