@@ -352,13 +352,10 @@
                         <label class="form-label">快捷选项</label>
                         <div class="d-flex flex-wrap gap-2">
                             <label class="preset-option" data-value="urgent">
-                                <input type="checkbox" name="preset_options" value="urgent"> 加急
+                                <input type="checkbox" name="preset_options" value="urgent"> 加急（费用+10%）
                             </label>
                             <label class="preset-option" data-value="no_cut">
                                 <input type="checkbox" name="preset_options" value="no_cut"> 不需要裁切
-                            </label>
-                            <label class="preset-option" data-value="special_pack">
-                                <input type="checkbox" name="preset_options" value="special_pack"> 特殊包装
                             </label>
                         </div>
                     </div>
@@ -618,7 +615,7 @@ function renderSpecGroup(id) {
             <!-- 规格组特殊要求备注 -->
             <div class="spec-subgroup mt-3 pt-3 border-top">
                 <label class="form-label text-danger fw-bold"><i class="fa-solid fa-comment-dots"></i> 特殊要求备注</label>
-                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该规格组的特殊要求（如：加急、不需要裁切、特殊包装等）" data-group="${id}"></textarea>
+                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该规格组的特殊要求（如：加急、不需要裁切等）" data-group="${id}"></textarea>
             </div>
         </div>
     </div>`;

@@ -443,7 +443,6 @@ def order_step5(request, draft_id):
     preset_options = [
         ('no_cut', '不需要裁切'),
         ('double_check', '要求复检'),
-        ('special_pack', '特殊包装'),
     ]
     if request.method == 'POST':
         draft['special_requests'] = request.POST.get('special_requests', '')
