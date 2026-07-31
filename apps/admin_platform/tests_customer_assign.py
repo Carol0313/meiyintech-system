@@ -3,7 +3,7 @@
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from apps.accounts.models import CustomerProfile, Merchant, User
+from apps.accounts.models import Address, CustomerProfile, Merchant, User
 
 
 class CustomerRegisterNoInviteTest(TestCase):
@@ -17,9 +17,13 @@ class CustomerRegisterNoInviteTest(TestCase):
             'password': 'pass1234',
             'password_confirm': 'pass1234',
             'company_name': 'Unassigned Co',
-            'province': '\u4e0a\u6d77',
-            'city': '\u4e0a\u6d77',
             'real_name': 'Test',
+            'ship_contact_name': 'Test',
+            'ship_phone': '13912345001',
+            'ship_province': '\u4e0a\u6d77',
+            'ship_city': '\u4e0a\u6d77',
+            'ship_district': '\u6d66\u4e1c\u65b0\u533a',
+            'ship_detail': 'Road 1 No.1',
             'agree_terms': True,
         })
         self.assertEqual(response.status_code, 302)
@@ -28,6 +32,10 @@ class CustomerRegisterNoInviteTest(TestCase):
         self.assertIsNone(profile.merchant_id)
         self.assertEqual(profile.registration_status, 'pending')
         self.assertFalse(user.is_approved)
+        self.assertEqual(profile.province, '\u4e0a\u6d77')
+        addr = Address.objects.get(user=user, is_default=True)
+        self.assertEqual(addr.detail, 'Road 1 No.1')
+        self.assertEqual(addr.district, '\u6d66\u4e1c\u65b0\u533a')
 
 
 class PlatformAssignCustomerTest(TestCase):

@@ -200,9 +200,11 @@ def customer_register(request):
                 user.user_type = 'customer'
                 user.is_approved = False
                 user.save(update_fields=['user_type', 'is_approved'])
-                # 创建客户资料
+                # 创建客户资料（省市取自收货地址，便于定价档位）
                 from utils.pricing_tiers import get_tier_by_province
-                province = form.cleaned_data.get('province', '')
+                province = form.cleaned_data.get('ship_province', '')
+                city = form.cleaned_data.get('ship_city', '')
+                real_name = form.cleaned_data.get('real_name', '')
                 CustomerProfile.objects.create(
                     user=user,
                     merchant=None,
@@ -210,9 +212,20 @@ def customer_register(request):
                     registration_status='pending',
                     company_name=form.cleaned_data.get('company_name', ''),
                     province=province,
-                    city=form.cleaned_data.get('city', ''),
-                    real_name=form.cleaned_data.get('real_name', ''),
+                    city=city,
+                    real_name=real_name,
                     pricing_tier=get_tier_by_province(province),
+                )
+                # 注册时必填收货地址 → 设为默认，方便首次下单
+                Address.objects.create(
+                    user=user,
+                    contact_name=form.cleaned_data['ship_contact_name'].strip() or real_name,
+                    phone=form.cleaned_data['ship_phone'].strip() or phone,
+                    province=province,
+                    city=city,
+                    district=form.cleaned_data.get('ship_district', ''),
+                    detail=form.cleaned_data.get('ship_detail', ''),
+                    is_default=True,
                 )
             messages.success(
                 request,
@@ -439,9 +452,8 @@ def address_delete(request, pk):
     return redirect('my_addresses')
 
 
-@login_required
 def api_regions(request):
-    """AJAX：全国省/市/区县/乡镇街道级联数据"""
+    """AJAX：全国省/市/区县/乡镇街道级联数据（公开，供注册页等未登录场景使用）"""
     from utils.china_regions_loader import (
         list_provinces, list_cities, list_areas, list_streets,
     )

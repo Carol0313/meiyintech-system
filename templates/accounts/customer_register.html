@@ -1,17 +1,32 @@
 {% extends 'base.html' %}
 {% block title %}用户注册 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .region-manual { display: none; margin-top: 6px; }
+    .region-manual.show { display: block; }
+    .address-region-grid .form-label { font-size: 13px; font-weight: 600; }
+    .reg-section-title {
+        font-size: 15px; font-weight: 600; margin: 1.25rem 0 0.75rem;
+        padding-bottom: 0.4rem; border-bottom: 1px solid #e9ecef;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-6">
         <div class="card">
             <div class="card-body p-4">
                 <h4 class="card-title mb-4 text-center">用户注册</h4>
-                <form method="post" action="" novalidate>
+                <form method="post" action="" id="customerRegisterForm" novalidate>
                     {% csrf_token %}
+
+                    <div class="reg-section-title">账号信息</div>
                     {% for field in form %}
-                        {% if field.name != 'agree_terms' %}
+                        {% if field.name != 'agree_terms' and field.name|slice:":5" != "ship_" %}
                         <div class="mb-3">
-                            <label class="form-label">{{ field.label }}</label>
+                            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                             {{ field }}
                             {% if field.errors %}
                                 <div class="text-danger small">{{ field.errors.0 }}</div>
@@ -20,7 +35,53 @@
                         {% endif %}
                     {% endfor %}
 
-                    <!-- 协议同意 -->
+                    <div class="reg-section-title">收货地址 <span class="text-danger">*</span></div>
+                    <p class="small text-muted mb-3">首次下单将默认使用此地址，注册后也可在「我的地址」中修改。</p>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.ship_contact_name.id_for_label }}">{{ form.ship_contact_name.label }}</label>
+                        {{ form.ship_contact_name }}
+                        {% if form.ship_contact_name.errors %}<div class="text-danger small">{{ form.ship_contact_name.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.ship_phone.id_for_label }}">{{ form.ship_phone.label }}</label>
+                        {{ form.ship_phone }}
+                        {% if form.ship_phone.errors %}<div class="text-danger small">{{ form.ship_phone.errors.0 }}</div>{% endif %}
+                    </div>
+
+                    <div class="address-region-grid mb-3 p-3 bg-light rounded border">
+                        <div class="small text-muted mb-2">
+                            <i class="fa-solid fa-map-location-dot text-primary"></i>
+                            请选择省 / 市 / 区县；若无对应选项，请选「其他（手动填写）」
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">省份</label>
+                            <select class="form-select form-select-sm" id="selProvince" data-level="province"></select>
+                            <input type="text" class="form-control form-control-sm region-manual" id="manualProvince" placeholder="手动填写省份">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">城市</label>
+                            <select class="form-select form-select-sm" id="selCity" data-level="city" disabled></select>
+                            <input type="text" class="form-control form-control-sm region-manual" id="manualCity" placeholder="手动填写城市">
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label">区 / 县</label>
+                            <select class="form-select form-select-sm" id="selArea" data-level="area" disabled></select>
+                            <input type="text" class="form-control form-control-sm region-manual" id="manualArea" placeholder="手动填写区县">
+                        </div>
+                        {% if form.ship_province.errors or form.ship_city.errors or form.ship_district.errors %}
+                        <div class="text-danger small mt-2">请完整选择或填写省、市、区县</div>
+                        {% endif %}
+                    </div>
+                    {{ form.ship_province }}{{ form.ship_city }}{{ form.ship_district }}
+
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.ship_detail.id_for_label }}">{{ form.ship_detail.label }}</label>
+                        {{ form.ship_detail }}
+                        {% if form.ship_detail.errors %}<div class="text-danger small">{{ form.ship_detail.errors.0 }}</div>{% endif %}
+                        <div class="form-text">区县级以下信息请写在详细地址中，如：新源路1356号B303</div>
+                    </div>
+
                     {% with agree_field=form.agree_terms %}
                     <div class="mb-3">
                         <div class="form-check">
@@ -51,4 +112,200 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const OTHER = '__OTHER__';
+    const API = '{% url "api_regions" %}';
+    const initial = {
+        province: '{{ form.ship_province.value|default:""|escapejs }}',
+        city: '{{ form.ship_city.value|default:""|escapejs }}',
+        district: '{{ form.ship_district.value|default:""|escapejs }}',
+    };
+
+    const selProvince = document.getElementById('selProvince');
+    const selCity = document.getElementById('selCity');
+    const selArea = document.getElementById('selArea');
+    const manual = {
+        province: document.getElementById('manualProvince'),
+        city: document.getElementById('manualCity'),
+        area: document.getElementById('manualArea'),
+    };
+    const hidden = {
+        province: document.getElementById('id_ship_province'),
+        city: document.getElementById('id_ship_city'),
+        district: document.getElementById('id_ship_district'),
+    };
+    const codes = { province: '', city: '' };
+
+    // 联系人/电话默认带入账号真实姓名与手机号（可改）
+    const phoneInput = document.getElementById('id_phone');
+    const realNameInput = document.getElementById('id_real_name');
+    const shipContact = document.getElementById('id_ship_contact_name');
+    const shipPhone = document.getElementById('id_ship_phone');
+    function syncDefaults() {
+        if (shipContact && !shipContact.value.trim() && realNameInput && realNameInput.value.trim()) {
+            shipContact.value = realNameInput.value.trim();
+        }
+        if (shipPhone && !shipPhone.value.trim() && phoneInput && phoneInput.value.trim()) {
+            shipPhone.value = phoneInput.value.trim();
+        }
+    }
+    phoneInput && phoneInput.addEventListener('blur', syncDefaults);
+    realNameInput && realNameInput.addEventListener('blur', syncDefaults);
+
+    function fillSelect(select, items, placeholder) {
+        select.innerHTML = '';
+        const opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = placeholder || '请选择';
+        select.appendChild(opt0);
+        items.forEach(it => {
+            const o = document.createElement('option');
+            o.value = it.code;
+            o.textContent = it.name;
+            o.dataset.name = it.name;
+            select.appendChild(o);
+        });
+        const other = document.createElement('option');
+        other.value = OTHER;
+        other.textContent = '其他（手动填写）';
+        select.appendChild(other);
+    }
+
+    async function fetchRegions(level, params) {
+        const qs = new URLSearchParams({ level, ...params });
+        const r = await fetch(API + '?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        const data = await r.json();
+        if (!data.success) throw new Error(data.error || '加载失败');
+        return data.items;
+    }
+
+    function toggleManual(level, show) {
+        const el = manual[level];
+        if (!el) return;
+        el.classList.toggle('show', show);
+        if (show) el.focus();
+    }
+
+    function resetBelow(level) {
+        if (level === 'province') {
+            selCity.disabled = true;
+            fillSelect(selCity, [], '请先选择省份');
+            codes.city = '';
+        }
+        if (level === 'province' || level === 'city') {
+            selArea.disabled = true;
+            fillSelect(selArea, [], '请先选择城市');
+        }
+    }
+
+    function syncHidden() {
+        hidden.province.value = selProvince.value === OTHER ? manual.province.value.trim() : (selProvince.selectedOptions[0]?.dataset.name || '');
+        hidden.city.value = selCity.value === OTHER ? manual.city.value.trim() : (selCity.selectedOptions[0]?.dataset.name || '');
+        hidden.district.value = selArea.value === OTHER ? manual.area.value.trim() : (selArea.selectedOptions[0]?.dataset.name || '');
+    }
+
+    selProvince.addEventListener('change', async () => {
+        resetBelow('province');
+        toggleManual('province', selProvince.value === OTHER);
+        if (!selProvince.value || selProvince.value === OTHER) { syncHidden(); return; }
+        codes.province = selProvince.value;
+        const items = await fetchRegions('city', { province_code: codes.province });
+        fillSelect(selCity, items, '请选择城市');
+        selCity.disabled = false;
+        syncHidden();
+    });
+
+    selCity.addEventListener('change', async () => {
+        resetBelow('city');
+        toggleManual('city', selCity.value === OTHER);
+        if (!selCity.value || selCity.value === OTHER) { syncHidden(); return; }
+        codes.city = selCity.value;
+        const items = await fetchRegions('area', { city_code: codes.city });
+        fillSelect(selArea, items, '请选择区县');
+        selArea.disabled = false;
+        syncHidden();
+    });
+
+    selArea.addEventListener('change', () => {
+        toggleManual('area', selArea.value === OTHER);
+        syncHidden();
+    });
+
+    ['province', 'city', 'area'].forEach(k => {
+        manual[k]?.addEventListener('input', syncHidden);
+    });
+
+    document.getElementById('customerRegisterForm').addEventListener('submit', function (e) {
+        syncDefaults();
+        syncHidden();
+        if (!hidden.province.value || !hidden.city.value || !hidden.district.value) {
+            e.preventDefault();
+            alert('请完整选择或填写收货省、市、区县');
+            return;
+        }
+        const detail = document.getElementById('id_ship_detail');
+        if (detail && !detail.value.trim()) {
+            e.preventDefault();
+            alert('请填写详细地址');
+        }
+    });
+
+    async function matchByName(select, name) {
+        if (!name) return false;
+        for (const opt of select.options) {
+            if (opt.dataset.name === name || opt.textContent === name) {
+                select.value = opt.value;
+                return opt.value !== OTHER;
+            }
+        }
+        return false;
+    }
+
+    async function init() {
+        const provinces = await fetchRegions('province', {});
+        fillSelect(selProvince, provinces, '请选择省份');
+        if (!initial.province) return;
+
+        if (await matchByName(selProvince, initial.province)) {
+            await selProvince.dispatchEvent(new Event('change'));
+            if (initial.city && await matchByName(selCity, initial.city)) {
+                await selCity.dispatchEvent(new Event('change'));
+                if (initial.district && !(await matchByName(selArea, initial.district))) {
+                    selArea.value = OTHER;
+                    manual.area.value = initial.district;
+                    toggleManual('area', true);
+                }
+            } else if (initial.city) {
+                selCity.value = OTHER;
+                manual.city.value = initial.city;
+                toggleManual('city', true);
+            }
+        } else {
+            selProvince.value = OTHER;
+            manual.province.value = initial.province;
+            toggleManual('province', true);
+            if (initial.city) {
+                manual.city.value = initial.city;
+                toggleManual('city', true);
+            }
+            if (initial.district) {
+                manual.area.value = initial.district;
+                toggleManual('area', true);
+            }
+        }
+        syncHidden();
+    }
+
+    init().catch(err => {
+        console.error(err);
+        alert('区划数据加载失败，可使用「其他（手动填写）」输入省市区县');
+        fillSelect(selProvince, [{ code: OTHER, name: '其他（手动填写）' }], '请选择');
+        selProvince.disabled = false;
+    });
+})();
+</script>
 {% endblock %}

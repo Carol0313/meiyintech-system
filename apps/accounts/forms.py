@@ -109,7 +109,7 @@ class PhoneLoginForm(AuthenticationForm):
 
 
 class CustomerRegisterForm(forms.ModelForm):
-    """终端用户注册表单（无需商家邀请码，注册后由总平台分配商家）"""
+    """终端用户注册表单（无需商家邀请码；须填写收货地址，便于首次下单）"""
     password = forms.CharField(
         label='密码', min_length=6,
         widget=forms.PasswordInput(attrs={'class': 'form-control'})
@@ -122,24 +122,37 @@ class CustomerRegisterForm(forms.ModelForm):
         label='公司名称', max_length=200,
         widget=forms.TextInput(attrs={'class': 'form-control'})
     )
-    province = forms.ChoiceField(
-        label='所在省份', choices=[(p, p) for p in [
-            '北京', '上海', '天津', '重庆',
-            '河北', '山西', '内蒙古', '辽宁', '吉林', '黑龙江',
-            '江苏', '浙江', '安徽', '福建', '江西', '山东',
-            '河南', '湖北', '湖南', '广东', '广西', '海南',
-            '四川', '贵州', '云南', '西藏', '陕西', '甘肃',
-            '青海', '宁夏', '新疆', '香港', '澳门', '台湾'
-        ]],
-        widget=forms.Select(attrs={'class': 'form-select'})
-    )
-    city = forms.CharField(
-        label='城市', max_length=100,
-        widget=forms.TextInput(attrs={'class': 'form-control'})
-    )
     real_name = forms.CharField(
         label='真实姓名', max_length=50,
         widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
+    # 收货地址（必填）→ 注册后写入 Address，并同步到客户资料省市
+    ship_contact_name = forms.CharField(
+        label='收货联系人', max_length=50,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '收货人姓名'}),
+    )
+    ship_phone = forms.CharField(
+        label='收货电话', max_length=20,
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '收货联系电话'}),
+    )
+    ship_province = forms.CharField(
+        label='收货省份', max_length=50,
+        widget=forms.HiddenInput(attrs={'id': 'id_ship_province'}),
+    )
+    ship_city = forms.CharField(
+        label='收货城市', max_length=50,
+        widget=forms.HiddenInput(attrs={'id': 'id_ship_city'}),
+    )
+    ship_district = forms.CharField(
+        label='收货区县', max_length=50,
+        widget=forms.HiddenInput(attrs={'id': 'id_ship_district'}),
+    )
+    ship_detail = forms.CharField(
+        label='详细地址',
+        widget=forms.Textarea(attrs={
+            'class': 'form-control', 'rows': 2,
+            'placeholder': '街道、门牌号、楼栋楼层等',
+        }),
     )
     agree_terms = forms.BooleanField(
         label=_terms_label(),
@@ -170,6 +183,26 @@ class CustomerRegisterForm(forms.ModelForm):
         if phone_taken_for_type(phone, 'customer'):
             raise forms.ValidationError('该手机号已注册终端客户账号，请直接登录或使用其他手机号')
         return phone
+
+    def clean_ship_phone(self):
+        phone = (self.cleaned_data.get('ship_phone') or '').strip()
+        if not phone:
+            raise forms.ValidationError('请填写收货电话')
+        return phone
+
+    def clean(self):
+        cleaned = super().clean()
+        for key, label in (
+            ('ship_province', '省份'),
+            ('ship_city', '城市'),
+            ('ship_district', '区县'),
+            ('ship_detail', '详细地址'),
+        ):
+            val = (cleaned.get(key) or '').strip()
+            cleaned[key] = val
+            if not val:
+                self.add_error(key, f'请填写收货{label}')
+        return cleaned
 
 
 class UserAvatarForm(forms.Form):
