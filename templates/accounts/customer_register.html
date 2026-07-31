@@ -162,17 +162,21 @@
         opt0.value = '';
         opt0.textContent = placeholder || '请选择';
         select.appendChild(opt0);
+        let hasOther = false;
         items.forEach(it => {
             const o = document.createElement('option');
             o.value = it.code;
             o.textContent = it.name;
             o.dataset.name = it.name;
             select.appendChild(o);
+            if (it.code === OTHER) hasOther = true;
         });
-        const other = document.createElement('option');
-        other.value = OTHER;
-        other.textContent = '其他（手动填写）';
-        select.appendChild(other);
+        if (!hasOther) {
+            const other = document.createElement('option');
+            other.value = OTHER;
+            other.textContent = '其他（手动填写）';
+            select.appendChild(other);
+        }
     }
 
     async function fetchRegions(level, params) {
