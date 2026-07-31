@@ -1352,7 +1352,7 @@ def _handle_quick_order_post(request, profile, tier):
         }]
 
     if not spec_groups:
-        messages.error(request, '请添加至少一个规格组并上传文件')
+        messages.error(request, '请添加至少一组文件并上传')
         return redirect('place_order')
 
     merchant = getattr(profile, 'merchant', None)
@@ -1363,21 +1363,22 @@ def _handle_quick_order_post(request, profile, tier):
     # 检查所有规格组数据
     total_files = 0
     for gi, sg in enumerate(spec_groups):
+        group_label = f'{gi + 1:03d}号文件'
         if not sg.get('product_name'):
-            messages.error(request, f'规格组 {gi+1}：请选择细分产品')
+            messages.error(request, f'{group_label}：请选择细分产品')
             return redirect('place_order')
         if is_hidden_order_product(sg.get('product_name')):
-            messages.error(request, f'规格组 {gi+1}：该产品已下架，请重新选择')
+            messages.error(request, f'{group_label}：该产品已下架，请重新选择')
             return redirect('place_order')
         if not sg.get('material'):
-            messages.error(request, f'规格组 {gi+1}：请选择材质')
+            messages.error(request, f'{group_label}：请选择材质')
             return redirect('place_order')
         if not sg.get('thickness'):
-            messages.error(request, f'规格组 {gi+1}：请选择厚度')
+            messages.error(request, f'{group_label}：请选择厚度')
             return redirect('place_order')
         files = sg.get('files', [])
         if not files:
-            messages.error(request, f'规格组 {gi+1}：请上传至少一个文件')
+            messages.error(request, f'{group_label}：请上传至少一个文件')
             return redirect('place_order')
         total_files += len(files)
 

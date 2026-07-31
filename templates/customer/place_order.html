@@ -339,9 +339,9 @@
             <!-- 规格组容器 -->
             <div id="specGroupsContainer"></div>
 
-            <!-- 添加规格组按钮 -->
+            <!-- 添加文件组按钮 -->
             <button type="button" class="btn btn-outline-primary w-100 mb-3" id="addSpecGroupBtn">
-                <i class="fa-solid fa-plus"></i> 添加规格组
+                <i class="fa-solid fa-plus"></i> 添加文件组
             </button>
 
             <!-- 全局特殊要求（快捷选项保留） -->
@@ -475,6 +475,10 @@ const SPEC_DATA = {{ spec_data_json|safe }};
 let specGroupCounter = 0;
 const specGroups = []; // { id, product_name, material, thickness, unit_price, files: [] }
 
+function fileGroupLabel(index1Based) {
+    return String(index1Based).padStart(3, '0') + '号文件';
+}
+
 function createSpecGroup() {
     const id = specGroupCounter++;
     const group = {
@@ -494,7 +498,7 @@ function createSpecGroup() {
 
 function removeSpecGroup(id) {
     if (specGroups.length <= 1) {
-        alert('至少需要保留一个规格组');
+        alert('至少需要保留一组文件');
         return;
     }
     const idx = specGroups.findIndex(g => g.id === id);
@@ -510,7 +514,7 @@ function removeSpecGroup(id) {
 function updateGroupHeaders() {
     specGroups.forEach((g, idx) => {
         const title = document.querySelector(`#specGroup-${g.id} .group-title`);
-        if (title) title.textContent = `规格组 ${idx + 1}`;
+        if (title) title.textContent = fileGroupLabel(idx + 1);
     });
     const countDisplay = document.getElementById('groupCountDisplay');
     if (countDisplay) countDisplay.textContent = specGroups.length;
@@ -521,7 +525,7 @@ function renderSpecGroup(id) {
     const html = `
     <div class="spec-group-card" id="specGroup-${id}" data-group-id="${id}">
         <div class="card-header">
-            <span class="group-title">规格组 ${specGroups.length}</span>
+            <span class="group-title">${fileGroupLabel(specGroups.length)}</span>
             <button type="button" class="btn btn-sm btn-link text-danger" onclick="removeSpecGroup(${id})">
                 <i class="fa-solid fa-trash-can"></i> 删除
             </button>
@@ -615,7 +619,7 @@ function renderSpecGroup(id) {
             <!-- 规格组特殊要求备注 -->
             <div class="spec-subgroup mt-3 pt-3 border-top">
                 <label class="form-label text-danger fw-bold"><i class="fa-solid fa-comment-dots"></i> 特殊要求备注</label>
-                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该规格组的特殊要求（如：加急、不需要裁切等）" data-group="${id}"></textarea>
+                <textarea name="group_special_requests_${id}" class="form-control group-special-requests border-danger" rows="2" placeholder="该组文件的特殊要求（如：加急、不需要裁切等）" data-group="${id}"></textarea>
             </div>
         </div>
     </div>`;
@@ -1199,7 +1203,7 @@ function calcTotalPrice() {
         if (groupTotal > 0) {
             detailsHtml += `
                 <div class="d-flex justify-content-between small mb-1">
-                    <span class="text-muted">规格组 ${gi + 1}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}）</span>
+                    <span class="text-muted">${fileGroupLabel(gi + 1)}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}）</span>
                     <span>¥${groupTotal.toFixed(2)}</span>
                 </div>`;
         }
@@ -1337,7 +1341,7 @@ document.getElementById('addSpecGroupBtn').addEventListener('click', () => {
 // ===== 表单验证 =====
 document.getElementById('quickOrderForm').addEventListener('submit', function(e) {
     if (specGroups.length === 0) {
-        alert('请至少添加一个规格组');
+        alert('请至少添加一组文件');
         e.preventDefault();
         return;
     }
@@ -1347,22 +1351,22 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
     for (let gi = 0; gi < specGroups.length; gi++) {
         const g = specGroups[gi];
         if (!g.product_name) {
-            alert(`规格组 ${gi + 1}：请选择细分产品`);
+            alert(`${fileGroupLabel(gi + 1)}：请选择细分产品`);
             e.preventDefault();
             return;
         }
         if (!g.material) {
-            alert(`规格组 ${gi + 1}：请选择材质`);
+            alert(`${fileGroupLabel(gi + 1)}：请选择材质`);
             e.preventDefault();
             return;
         }
         if (!g.thickness) {
-            alert(`规格组 ${gi + 1}：请选择厚度`);
+            alert(`${fileGroupLabel(gi + 1)}：请选择厚度`);
             e.preventDefault();
             return;
         }
         if (g.recognizedFiles.length === 0) {
-            alert(`规格组 ${gi + 1}：请上传至少一个PDF文件`);
+            alert(`${fileGroupLabel(gi + 1)}：请上传至少一个PDF文件`);
             e.preventDefault();
             return;
         }
@@ -1370,7 +1374,7 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
         for (let i = 0; i < g.recognizedFiles.length; i++) {
             const f = g.recognizedFiles[i];
             if (!f.length_mm || !f.width_mm) {
-                alert(`规格组 ${gi + 1}：第 ${i + 1} 个文件（${f.file_name}）未填写尺寸`);
+                alert(`${fileGroupLabel(gi + 1)}：第 ${i + 1} 个文件（${f.file_name}）未填写尺寸`);
                 e.preventDefault();
                 return;
             }
