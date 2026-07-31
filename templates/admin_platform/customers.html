@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}客户分配{% endblock %}
+{% block page_title %}客户分配{% endblock %}
+{% block page_subtitle %}将新注册客户分配到商家；商家仍负责审核定价开通{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="btn-group btn-group-sm">
+            <a href="?status=unassigned" class="btn btn-outline-secondary {% if status_filter == 'unassigned' %}active{% endif %}">
+                待分配{% if unassigned_count %} ({{ unassigned_count }}){% endif %}
+            </a>
+            <a href="?status=assigned" class="btn btn-outline-secondary {% if status_filter == 'assigned' %}active{% endif %}">已分配</a>
+            <a href="?status=" class="btn btn-outline-secondary {% if not status_filter %}active{% endif %}">全部</a>
+        </div>
+        <span class="small text-muted">分配后客户会出现在该商家【客户管理】中，由商家完成审价开通</span>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>公司 / 联系人</th>
+                    <th>手机号</th>
+                    <th>省市</th>
+                    <th>注册时间</th>
+                    <th>当前商家</th>
+                    <th>审核状态</th>
+                    <th style="min-width:260px;">分配商家</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td>
+                        <div class="fw-medium">{{ c.company_name|default:"-" }}</div>
+                        <div class="small text-muted">{{ c.real_name|default:"-" }}</div>
+                    </td>
+                    <td>{{ c.user.phone|default:c.user.username }}</td>
+                    <td>{{ c.province|default:"-" }} {{ c.city|default:"" }}</td>
+                    <td class="small">{{ c.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        {% if c.merchant %}
+                            {{ c.merchant.name }}
+                        {% else %}
+                            <span class="badge bg-warning text-dark">未分配</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge bg-{% if c.registration_status == 'approved' %}success{% elif c.registration_status == 'rejected' %}danger{% else %}secondary{% endif %}">
+                            {{ c.get_registration_status_display }}
+                        </span>
+                    </td>
+                    <td>
+                        <form method="post" action="{% url 'admin_customer_assign' c.id %}" class="d-flex gap-2 align-items-center">
+                            {% csrf_token %}
+                            <input type="hidden" name="status" value="{{ status_filter }}">
+                            <select name="merchant_id" class="form-select form-select-sm" required>
+                                <option value="">选择商家…</option>
+                                {% for m in merchants %}
+                                <option value="{{ m.id }}" {% if c.merchant_id == m.id %}selected{% endif %}>{{ m.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-primary text-nowrap">
+                                {% if c.merchant %}改派{% else %}分配{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">暂无客户</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

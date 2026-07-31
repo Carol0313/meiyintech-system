@@ -63,6 +63,7 @@
     <div class="nav-section">平台运营</div>
     <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}"><i class="fa-solid fa-chart-line"></i> 首页</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'admin_merchants' %}active{% endif %}" href="{% url 'admin_merchants' %}"><i class="fa-solid fa-store"></i> 商家管理</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'admin_customers' or request.resolver_match.url_name == 'admin_customer_assign' %}active{% endif %}" href="{% url 'admin_customers' %}"><i class="fa-solid fa-user-plus"></i> 客户分配</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'admin_roles' %}active{% endif %}" href="{% url 'admin_roles' %}"><i class="fa-solid fa-user-shield"></i> 权限预设</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'admin_spec_requests' %}active{% endif %}" href="{% url 'admin_spec_requests' %}"><i class="fa-solid fa-box-open"></i> 非标申请</a>
 {% endif %}

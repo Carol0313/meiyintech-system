@@ -244,7 +244,7 @@ def _place_order_impl(request):
 
     merchant = getattr(profile, 'merchant', None)
     if not profile.merchant_id or merchant is None:
-        messages.error(request, '账号未关联商家，无法下单，请联系客服。')
+        messages.error(request, '账号尚未分配商家，无法下单。请等待总平台分配商家并由商家审核开通，或联系客服。')
         return redirect('customer_dashboard')
 
     # GET: 构建规格数据
@@ -1358,7 +1358,7 @@ def _handle_quick_order_post(request, profile, tier):
 
     merchant = getattr(profile, 'merchant', None)
     if not profile.merchant_id or merchant is None:
-        messages.error(request, '账号未关联商家，无法下单，请联系客服。')
+        messages.error(request, '账号尚未分配商家，无法下单。请等待总平台分配商家并由商家审核开通，或联系客服。')
         return redirect('place_order')
 
     # 检查所有规格组数据
@@ -1581,6 +1581,9 @@ def subaccount_list(request):
 def subaccount_add(request):
     """主账号添加子账号"""
     profile = request.user.customer_profile
+    if not profile.merchant_id:
+        messages.error(request, '账号尚未分配商家，无法创建子账号，请等待总平台分配。')
+        return redirect('customer_subaccount_list')
     if profile.sub_accounts.count() >= profile.max_sub_accounts:
         messages.error(request, f'子账号数量已达上限 ({profile.max_sub_accounts})')
         return redirect('customer_subaccount_list')

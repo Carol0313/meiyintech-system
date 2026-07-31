@@ -7,8 +7,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
+from django.urls import reverse
 from django.views.decorators.http import require_POST
-from apps.accounts.models import User, Merchant, Role
+from apps.accounts.models import User, Merchant, Role, CustomerProfile
 from apps.orders.models import Order
 from apps.products.models import CustomSpecRequest
 
@@ -34,10 +35,14 @@ def admin_dashboard(request):
     """总平台首页"""
     merchant_count = Merchant.objects.count()
     pending_merchants = Merchant.objects.filter(status='pending').count()
+    pending_customers = CustomerProfile.objects.filter(
+        merchant__isnull=True, is_main_account=True,
+    ).count()
     order_count = Order.objects.filter(is_submitted=True).count()
     ctx = {
         'merchant_count': merchant_count,
         'pending_merchants': pending_merchants,
+        'pending_customers': pending_customers,
         'order_count': order_count,
     }
     return render(request, 'admin_platform/dashboard.html', ctx)
@@ -171,6 +176,62 @@ def merchant_edit(request, merchant_id):
         messages.success(request, '商家信息已更新')
         return redirect('admin_merchants')
     return render(request, 'admin_platform/merchant_edit.html', {'merchant': merchant})
+
+
+# ==================== 客户分配商家 ====================
+
+@login_required
+@platform_admin_required
+def admin_customers(request):
+    """客户分配：待分配 / 已分配列表"""
+    status_filter = request.GET.get('status', 'unassigned')
+    qs = CustomerProfile.objects.select_related('user', 'merchant').filter(
+        is_main_account=True,
+    )
+    if status_filter == 'unassigned':
+        qs = qs.filter(merchant__isnull=True)
+    elif status_filter == 'assigned':
+        qs = qs.filter(merchant__isnull=False)
+    customers = qs.order_by('-created_at')
+    merchants = Merchant.objects.filter(status='approved').order_by('name')
+    return render(request, 'admin_platform/customers.html', {
+        'customers': customers,
+        'merchants': merchants,
+        'status_filter': status_filter,
+        'unassigned_count': CustomerProfile.objects.filter(
+            merchant__isnull=True, is_main_account=True,
+        ).count(),
+    })
+
+
+@login_required
+@platform_admin_required
+@require_POST
+def admin_customer_assign(request, profile_id):
+    """将客户分配到指定已审核商家（不改变报价逻辑，商家仍负责审价开通）"""
+    profile = get_object_or_404(CustomerProfile, pk=profile_id, is_main_account=True)
+    merchant_id = request.POST.get('merchant_id', '').strip()
+    merchant = Merchant.objects.filter(pk=merchant_id, status='approved').first()
+    if not merchant:
+        messages.error(request, '请选择有效的已通过审核商家')
+        return redirect('admin_customers')
+
+    profile.merchant = merchant
+    profile.save(update_fields=['merchant'])
+    # 子账号一并跟随主账号商家
+    profile.sub_accounts.update(merchant=merchant)
+
+    display = profile.company_name or profile.real_name or profile.user.phone
+    messages.success(
+        request,
+        f'已将客户「{display}」分配至商家「{merchant.name}」。'
+        f'请通知商家在【客户管理】中完成审核定价后客户方可登录下单。',
+    )
+    status_filter = (request.POST.get('status') or 'unassigned').strip()
+    url = reverse('admin_customers')
+    if status_filter:
+        url = f'{url}?status={status_filter}'
+    return redirect(url)
 
 
 # ==================== 权限预设 ====================

@@ -135,7 +135,8 @@ class CustomerProfile(models.Model):
     real_name = models.CharField('真实姓名', max_length=50, blank=True)
     merchant = models.ForeignKey(
         Merchant, on_delete=models.CASCADE, related_name='customers',
-        verbose_name='关联商家'
+        verbose_name='关联商家', null=True, blank=True,
+        help_text='注册后由总平台分配商家；未分配前为空',
     )
     credit_limit = models.DecimalField('信用额度', max_digits=12, decimal_places=2, default=0)
     credit_used = models.DecimalField('已用额度', max_digits=12, decimal_places=2, default=0)

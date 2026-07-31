@@ -47,7 +47,6 @@ class RegistrationAgreeTermsTest(TestCase):
             'username': 'cust1',
             'password': 'pass1234',
             'password_confirm': 'pass1234',
-            'invite_code': 'MREG001',
             'company_name': 'Test Co',
             'province': _SHANGHAI,
             'city': _SHANGHAI,

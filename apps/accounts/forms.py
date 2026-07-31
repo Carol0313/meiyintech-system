@@ -84,8 +84,8 @@ class PhoneLoginForm(AuthenticationForm):
             )
         if not user.is_approved:
             raise forms.ValidationError(
-                '账号尚未审核通过。请等待商家管理员在【客户管理 → 待审核】中审核通过后再登录，'
-                '或联系商家客服。',
+                '账号尚未开通。请等待总平台分配商家，并由商家管理员在【客户管理】中审核定价通过后再登录，'
+                '或联系平台/商家客服。',
                 code='unapproved',
             )
         # 商户管理员/员工需校验商户状态
@@ -109,7 +109,7 @@ class PhoneLoginForm(AuthenticationForm):
 
 
 class CustomerRegisterForm(forms.ModelForm):
-    """终端用户注册表单"""
+    """终端用户注册表单（无需商家邀请码，注册后由总平台分配商家）"""
     password = forms.CharField(
         label='密码', min_length=6,
         widget=forms.PasswordInput(attrs={'class': 'form-control'})
@@ -117,10 +117,6 @@ class CustomerRegisterForm(forms.ModelForm):
     password_confirm = forms.CharField(
         label='确认密码',
         widget=forms.PasswordInput(attrs={'class': 'form-control'})
-    )
-    invite_code = forms.CharField(
-        label='商家邀请码', max_length=20,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '请输入商家邀请码'})
     )
     company_name = forms.CharField(
         label='公司名称', max_length=200,
@@ -159,14 +155,6 @@ class CustomerRegisterForm(forms.ModelForm):
             'phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '请输入手机号'}),
             'username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '登录用户名'}),
         }
-
-    def clean_invite_code(self):
-        code = self.cleaned_data.get('invite_code')
-        try:
-            self.merchant = Merchant.objects.get(invite_code=code, status='approved')
-        except Merchant.DoesNotExist:
-            raise forms.ValidationError('邀请码无效或商家未通过审核')
-        return code
 
     def clean_password_confirm(self):
         pwd = self.cleaned_data.get('password')

@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="row g-4 mb-4">
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="card stat-card">
             <div class="stat-icon primary"><i class="fa-solid fa-store"></i></div>
             <div class="stat-content">
@@ -14,7 +14,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
         <div class="card stat-card">
             <div class="stat-icon warning"><i class="fa-solid fa-hourglass-half"></i></div>
             <div class="stat-content">
@@ -23,7 +23,16 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="stat-icon success"><i class="fa-solid fa-user-plus"></i></div>
+            <div class="stat-content">
+                <div class="stat-label">待分配客户</div>
+                <div class="stat-value" style="color:var(--green);">{{ pending_customers }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
         <div class="card stat-card">
             <div class="stat-icon info"><i class="fa-solid fa-clipboard-list"></i></div>
             <div class="stat-content">
@@ -39,6 +48,10 @@
     <div class="card-body d-flex gap-3 flex-wrap">
         <a href="{% url 'admin_merchants' %}" class="btn btn-outline-primary">
             <i class="fa-solid fa-store me-2"></i>商家管理
+        </a>
+        <a href="{% url 'admin_customers' %}?status=unassigned" class="btn btn-outline-primary">
+            <i class="fa-solid fa-user-plus me-2"></i>客户分配
+            {% if pending_customers %}<span class="badge bg-warning text-dark ms-1">{{ pending_customers }}</span>{% endif %}
         </a>
         <a href="{% url 'admin_roles' %}" class="btn btn-outline-primary">
             <i class="fa-solid fa-shield-halved me-2"></i>权限预设

@@ -205,8 +205,8 @@ def customer_register(request):
                 province = form.cleaned_data.get('province', '')
                 CustomerProfile.objects.create(
                     user=user,
-                    merchant=form.merchant,
-                    invite_code=form.cleaned_data['invite_code'],
+                    merchant=None,
+                    invite_code='',
                     registration_status='pending',
                     company_name=form.cleaned_data.get('company_name', ''),
                     province=province,
@@ -217,7 +217,7 @@ def customer_register(request):
             messages.success(
                 request,
                 '注册成功！请使用注册时的手机号或用户名登录。'
-                '账号需商家审核通过后方可使用，请耐心等待或联系商家客服。',
+                '账号需总平台分配商家、并由商家审核定价通过后方可使用，请耐心等待或联系客服。',
             )
             return redirect(f"{reverse('login')}?portal=customer")
     else:
