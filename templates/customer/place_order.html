@@ -429,6 +429,10 @@
                             <input class="form-check-input" type="checkbox" name="urgent" id="urgentCheck">
                             <label class="form-check-label" for="urgentCheck">加急（总价 +10%，3小时出货）</label>
                         </div>
+                        <div class="small mt-2" id="etaDisplay">
+                            <i class="fa-solid fa-clock text-primary"></i>
+                            预期交货时间：<span id="etaText" class="fw-medium">选择版类后显示</span>
+                        </div>
                     </div>
 
                     <!-- 各规格组小计 -->
@@ -1217,6 +1221,41 @@ function calcTotalPrice() {
     document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(2);
     document.getElementById('urgentDisplay').style.display = isUrgent ? 'inline' : 'none';
     document.getElementById('deliveryFeeDisplay2').style.display = deliveryFee > 0 ? 'inline' : 'none';
+    updateEtaDisplay();
+}
+
+/** 预期交货时间：加急 3h > 浮雕需客服确认 > 平雕 12h > 腐蚀等 8h */
+function updateEtaDisplay() {
+    const etaText = document.getElementById('etaText');
+    if (!etaText) return;
+
+    const isUrgent = document.getElementById('urgentCheck')?.checked;
+    if (isUrgent) {
+        etaText.textContent = '约 3 小时出货（加急）';
+        etaText.className = 'fw-medium text-danger';
+        return;
+    }
+
+    const names = specGroups.map(g => g.product_name).filter(Boolean);
+    if (!names.length) {
+        etaText.textContent = '选择版类后显示';
+        etaText.className = 'fw-medium text-muted';
+        return;
+    }
+
+    if (names.some(n => n.startsWith('carving_relief_'))) {
+        etaText.textContent = '浮雕需与客服确认交货时间';
+        etaText.className = 'fw-medium text-warning';
+        return;
+    }
+    if (names.some(n => n.startsWith('carving_flat_'))) {
+        etaText.textContent = '约 12 小时出货（雕刻平雕）';
+        etaText.className = 'fw-medium text-primary';
+        return;
+    }
+    // 腐蚀版及其它已选产品默认按腐蚀时效
+    etaText.textContent = '约 8 小时出货（腐蚀版）';
+    etaText.className = 'fw-medium text-primary';
 }
 
 // ===== 运费预估 =====
@@ -1282,6 +1321,7 @@ if (document.getElementById('addressSelect').value) {
 }
 
 document.getElementById('urgentCheck').addEventListener('change', calcTotalPrice);
+updateEtaDisplay();
 
 // ===== 快捷选项切换 =====
 document.querySelectorAll('.preset-option').forEach(label => {
