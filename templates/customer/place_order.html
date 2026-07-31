@@ -479,6 +479,102 @@ function fileGroupLabel(index1Based) {
     return String(index1Based).padStart(3, '0') + '号文件';
 }
 
+/** 红框净面积 cm²（不含版边）：长(mm)×宽(mm)/100×数量 */
+function boxAreaCm2(lengthMm, widthMm, qty) {
+    const l = parseFloat(lengthMm) || 0;
+    const w = parseFloat(widthMm) || 0;
+    const q = parseInt(qty, 10) || 1;
+    return l > 0 && w > 0 ? (l * w / 100) * q : 0;
+}
+
+function buildDimensionsHtml(groupId, idx, f) {
+    let rowsHtml;
+    if (f.boxes && f.boxes.length > 0) {
+        rowsHtml = f.boxes.map((box, bidx) => {
+            const area = boxAreaCm2(box.length_mm, box.width_mm, box.quantity || 1);
+            return `
+            <div class="row g-2 mt-1 box-dimension-row align-items-end" data-box-index="${bidx}">
+                <div class="col-3">
+                    <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">框${bidx + 1} 数量</label>
+                    <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">框${bidx + 1} 面积(cm²)</label>
+                    <div class="form-control form-control-sm bg-light box-area" data-box-index="${bidx}">${area.toFixed(2)}</div>
+                </div>
+            </div>`;
+        }).join('');
+    } else {
+        const area = boxAreaCm2(f.length_mm, f.width_mm, f.quantity || 1);
+        rowsHtml = `
+            <div class="row g-2 mt-1 file-dimension-row align-items-end">
+                <div class="col-3">
+                    <label class="form-label small mb-0">长(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? parseFloat(f.length_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">宽(mm)</label>
+                    <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? parseFloat(f.width_mm).toFixed(1) : ''}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">数量</label>
+                    <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity || 1}">
+                </div>
+                <div class="col-3">
+                    <label class="form-label small mb-0">面积(cm²)</label>
+                    <div class="form-control form-control-sm bg-light file-area">${area.toFixed(2)}</div>
+                </div>
+            </div>`;
+    }
+    let total = 0;
+    if (f.boxes && f.boxes.length > 0) {
+        total = f.boxes.reduce((sum, box) => sum + boxAreaCm2(box.length_mm, box.width_mm, box.quantity || 1), 0);
+    } else {
+        total = boxAreaCm2(f.length_mm, f.width_mm, f.quantity || 1);
+    }
+    return rowsHtml + `
+        <div class="small text-muted mt-2 file-area-total">面积合计：<strong>${total.toFixed(2)}</strong> cm²</div>`;
+}
+
+/** 根据当前输入刷新某文件卡片内的面积显示 */
+function refreshFileAreaDisplay(cardEl) {
+    if (!cardEl) return;
+    const dimArea = cardEl.querySelector('[id^="dimensionsArea-"]');
+    if (!dimArea) return;
+
+    let total = 0;
+    const boxRows = dimArea.querySelectorAll('.box-dimension-row');
+    if (boxRows.length > 0) {
+        boxRows.forEach(row => {
+            const l = row.querySelector('.box-length')?.value;
+            const w = row.querySelector('.box-width')?.value;
+            const q = row.querySelector('.box-qty')?.value;
+            const area = boxAreaCm2(l, w, q);
+            total += area;
+            const areaEl = row.querySelector('.box-area');
+            if (areaEl) areaEl.textContent = area.toFixed(2);
+        });
+    } else {
+        const l = dimArea.querySelector('.file-length')?.value;
+        const w = dimArea.querySelector('.file-width')?.value;
+        const q = dimArea.querySelector('.file-qty')?.value;
+        const area = boxAreaCm2(l, w, q);
+        total = area;
+        const areaEl = dimArea.querySelector('.file-area');
+        if (areaEl) areaEl.textContent = area.toFixed(2);
+    }
+    const totalEl = dimArea.querySelector('.file-area-total strong');
+    if (totalEl) totalEl.textContent = total.toFixed(2);
+}
+
 function createSpecGroup() {
     const id = specGroupCounter++;
     const group = {
@@ -1062,39 +1158,9 @@ function renderRecognizedFiles(groupId) {
                     </div>
                 </div>
 
-                <!-- 尺寸和数量：多框时显示每个框的尺寸 -->
+                <!-- 尺寸和数量：多框时显示每个框的尺寸与面积 -->
                 <div class="mt-2 pt-2 border-top" id="dimensionsArea-${groupId}-${idx}">
-                    ${f.boxes && f.boxes.length > 0 ? f.boxes.map((box, bidx) => `
-                    <div class="row g-2 mt-1 box-dimension-row" data-box-index="${bidx}">
-                        <div class="col-4">
-                            <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
-                            <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
-                            <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small mb-0">框${bidx + 1} 数量</label>
-                            <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
-                        </div>
-                    </div>
-                    `).join('') : `
-                    <div class="row g-2 mt-1">
-                        <div class="col-4">
-                            <label class="form-label small mb-0">长(mm)</label>
-                            <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small mb-0">宽(mm)</label>
-                            <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label small mb-0">数量</label>
-                            <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity}">
-                        </div>
-                    </div>
-                    `}
+                    ${buildDimensionsHtml(groupId, idx, f)}
                 </div>
             </div>
         </div>`;
@@ -1110,6 +1176,7 @@ function renderRecognizedFiles(groupId) {
             g.recognizedFiles[idx].length_mm = parseFloat(cardEl.querySelector('.file-length').value) || 0;
             g.recognizedFiles[idx].width_mm = parseFloat(cardEl.querySelector('.file-width').value) || 0;
             g.recognizedFiles[idx].quantity = parseInt(cardEl.querySelector('.file-qty').value) || 1;
+            refreshFileAreaDisplay(cardEl);
             calcTotalPrice();
         });
     });
@@ -1126,6 +1193,7 @@ function renderRecognizedFiles(groupId) {
             g.recognizedFiles[idx].boxes[bidx].length_mm = parseFloat(boxRow.querySelector('.box-length').value) || 0;
             g.recognizedFiles[idx].boxes[bidx].width_mm = parseFloat(boxRow.querySelector('.box-width').value) || 0;
             g.recognizedFiles[idx].boxes[bidx].quantity = parseInt(boxRow.querySelector('.box-qty').value) || 1;
+            refreshFileAreaDisplay(cardEl);
             calcTotalPrice();
         });
     });
@@ -1972,66 +2040,39 @@ function renderDimensionsArea(groupId, idx) {
     const dimensionsArea = document.getElementById(`dimensionsArea-${groupId}-${idx}`);
     if (!dimensionsArea) return;
 
-    if (f.boxes && f.boxes.length > 0) {
-        dimensionsArea.innerHTML = f.boxes.map((box, bidx) => `
-            <div class="row g-2 mt-1 box-dimension-row" data-box-index="${bidx}">
-                <div class="col-4">
-                    <label class="form-label small mb-0">框${bidx + 1} 长(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm box-length" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? parseFloat(box.length_mm).toFixed(1) : ''}">
-                </div>
-                <div class="col-4">
-                    <label class="form-label small mb-0">框${bidx + 1} 宽(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm box-width" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? parseFloat(box.width_mm).toFixed(1) : ''}">
-                </div>
-                <div class="col-4">
-                    <label class="form-label small mb-0">框${bidx + 1} 数量</label>
-                    <input type="number" min="1" class="form-control form-control-sm box-qty" data-group="${groupId}" data-index="${idx}" data-box-index="${bidx}" value="${box.quantity || 1}">
-                </div>
-            </div>
-        `).join('');
-    } else {
-        dimensionsArea.innerHTML = `
-            <div class="row g-2 mt-1">
-                <div class="col-4">
-                    <label class="form-label small mb-0">长(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
-                </div>
-                <div class="col-4">
-                    <label class="form-label small mb-0">宽(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
-                </div>
-                <div class="col-4">
-                    <label class="form-label small mb-0">数量</label>
-                    <input type="number" min="1" class="form-control form-control-sm file-qty" data-group="${groupId}" data-index="${idx}" value="${f.quantity}">
-                </div>
-            </div>
-        `;
-    }
+    dimensionsArea.innerHTML = buildDimensionsHtml(groupId, idx, f);
 
-    document.querySelectorAll('.box-length, .box-width, .box-qty').forEach(input => {
+    const cardEl = document.querySelector(`.file-result-card[data-group="${groupId}"][data-index="${idx}"]`)
+        || dimensionsArea.closest('.file-result-card');
+
+    dimensionsArea.querySelectorAll('.box-length, .box-width, .box-qty').forEach(input => {
         input.addEventListener('input', () => {
             const gid = parseInt(input.dataset.group);
             const iidx = parseInt(input.dataset.index);
             const bidx = parseInt(input.dataset.boxIndex);
             const g = specGroups.find(x => x.id === gid);
-            const cardEl = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`);
-            const boxRow = cardEl.querySelector(`.box-dimension-row[data-box-index="${bidx}"]`);
+            const card = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`)
+                || input.closest('.file-result-card');
+            const boxRow = card.querySelector(`.box-dimension-row[data-box-index="${bidx}"]`);
             g.recognizedFiles[iidx].boxes[bidx].length_mm = parseFloat(boxRow.querySelector('.box-length').value) || 0;
             g.recognizedFiles[iidx].boxes[bidx].width_mm = parseFloat(boxRow.querySelector('.box-width').value) || 0;
             g.recognizedFiles[iidx].boxes[bidx].quantity = parseInt(boxRow.querySelector('.box-qty').value) || 1;
+            refreshFileAreaDisplay(card);
             calcTotalPrice();
         });
     });
 
-    document.querySelectorAll('.file-length, .file-width, .file-qty').forEach(input => {
+    dimensionsArea.querySelectorAll('.file-length, .file-width, .file-qty').forEach(input => {
         input.addEventListener('input', () => {
             const gid = parseInt(input.dataset.group);
             const iidx = parseInt(input.dataset.index);
             const g = specGroups.find(x => x.id === gid);
-            const cardEl = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`);
-            g.recognizedFiles[iidx].length_mm = parseFloat(cardEl.querySelector('.file-length').value) || 0;
-            g.recognizedFiles[iidx].width_mm = parseFloat(cardEl.querySelector('.file-width').value) || 0;
-            g.recognizedFiles[iidx].quantity = parseInt(cardEl.querySelector('.file-qty').value) || 1;
+            const card = document.querySelector(`.file-result-card[data-group="${gid}"][data-index="${iidx}"]`)
+                || input.closest('.file-result-card');
+            g.recognizedFiles[iidx].length_mm = parseFloat(card.querySelector('.file-length').value) || 0;
+            g.recognizedFiles[iidx].width_mm = parseFloat(card.querySelector('.file-width').value) || 0;
+            g.recognizedFiles[iidx].quantity = parseInt(card.querySelector('.file-qty').value) || 1;
+            refreshFileAreaDisplay(card);
             calcTotalPrice();
         });
     });
