@@ -16,12 +16,12 @@ class ProductSpec(models.Model):
         ('etching_concave', '凹版（压纹板）'),
         ('etching_double_sided_magnesium_bump', '凹凸版（双面镁击凸）'),
         ('etching_magnesium_concave_resin_convex', '凹凸版（镁配树脂-击凸）'),
-        # 雕刻版
-        ('carving_flat_concave', '平雕凹版（压纹）'),
-        ('carving_flat_convex', '平雕凸版（烫金）'),
-        ('carving_relief_bump_gold', '烫凸一体（浮雕）'),
-        ('carving_relief_multi_bump_gold', '浮雕击凸'),
-        ('carving_relief_complex', '浮雕击凹'),
+        # 雕刻版（客户下单：凸版=烫金，凹版=压纹，凹凸=烫金击凸/浮雕类）
+        ('carving_flat_convex', '凸版（烫金）'),
+        ('carving_flat_concave', '凹版（压纹）'),
+        ('carving_relief_bump_gold', '凹凸版（烫金击凸一体）'),
+        ('carving_relief_multi_bump_gold', '凹凸版（浮雕击凸）'),
+        ('carving_relief_complex', '凹凸版（浮雕击凹）'),
         # 树脂版
         ('resin_mold', '树脂版-倒模树脂版'),
         ('resin_water', '树脂版-水洗树脂版'),

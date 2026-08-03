@@ -470,6 +470,9 @@
 {% block extra_js %}
 <script>
 const SPEC_DATA = {{ spec_data_json|safe }};
+const TEXTURE_SURCHARGE_PRODUCTS = new Set(['carving_flat_convex', 'carving_flat_concave']);
+const UNPRICED_ORDER_PRODUCTS = new Set(['carving_relief_bump_gold', 'carving_relief_multi_bump_gold', 'carving_relief_complex']);
+const TEXTURE_SURCHARGE_RATE = 0.30;
 
 // ===== 规格组管理器 =====
 let specGroupCounter = 0;
@@ -583,6 +586,7 @@ function createSpecGroup() {
         material: '',
         thickness: '',
         unit_price: 0,
+        add_texture: false,
         pendingFiles: [],
         recognizedFiles: [],
     };
@@ -656,6 +660,18 @@ function renderSpecGroup(id) {
                     <div class="alert alert-warning py-2 mb-0 d-flex align-items-center" style="font-size:13px;">
                         <i class="fa-solid fa-circle-info me-2"></i>
                         <span class="border-tip-text"></span>
+                    </div>
+                </div>
+                <div class="mt-2 carving-texture-option" data-group="${id}" style="display:none;">
+                    <div class="form-check">
+                        <input class="form-check-input carving-add-texture" type="checkbox" id="addTexture-${id}" data-group="${id}">
+                        <label class="form-check-label small" for="addTexture-${id}">添加底纹（版费 +30%）</label>
+                    </div>
+                </div>
+                <div class="mt-2 unpriced-tip" data-group="${id}" style="display:none;">
+                    <div class="alert alert-info py-2 mb-0" style="font-size:13px;">
+                        <i class="fa-solid fa-headset me-1"></i>
+                        浮雕/凹凸复杂工艺暂不自动报价，请上传文件后联系客服确认。
                     </div>
                 </div>
             </div>
@@ -736,7 +752,31 @@ function bindSpecEvents(groupId) {
     const thicknessGrid = card.querySelector('.thickness-grid');
     const priceDisplay = card.querySelector('.price-display');
     const priceValue = card.querySelector('.price-value');
+    const textureOption = card.querySelector('.carving-texture-option');
+    const textureCheck = card.querySelector('.carving-add-texture');
+    const unpricedTip = card.querySelector('.unpriced-tip');
     const group = specGroups.find(g => g.id === groupId);
+
+    function updateCarvingOptions() {
+        const showTexture = TEXTURE_SURCHARGE_PRODUCTS.has(group.product_name);
+        const showUnpriced = UNPRICED_ORDER_PRODUCTS.has(group.product_name);
+        if (textureOption) textureOption.style.display = showTexture ? 'block' : 'none';
+        if (unpricedTip) unpricedTip.style.display = showUnpriced ? 'block' : 'none';
+        if (!showTexture) {
+            group.add_texture = false;
+            if (textureCheck) textureCheck.checked = false;
+        }
+        if (showUnpriced) {
+            priceDisplay.style.display = 'none';
+        }
+    }
+
+    if (textureCheck) {
+        textureCheck.addEventListener('change', () => {
+            group.add_texture = textureCheck.checked;
+            calcTotalPrice();
+        });
+    }
 
     function renderCategories() {
         categoryGrid.innerHTML = '';
@@ -755,7 +795,9 @@ function bindSpecEvents(groupId) {
         group.material = '';
         group.thickness = '';
         group.unit_price = 0;
+        group.add_texture = false;
         priceDisplay.style.display = 'none';
+        updateCarvingOptions();
         calcTotalPrice();
 
         categoryGrid.querySelectorAll('.spec-option').forEach(el => {
@@ -786,7 +828,10 @@ function bindSpecEvents(groupId) {
         group.material = '';
         group.thickness = '';
         group.unit_price = 0;
+        group.add_texture = false;
+        if (textureCheck) textureCheck.checked = false;
         priceDisplay.style.display = 'none';
+        updateCarvingOptions();
         calcTotalPrice();
         updateBorderTip(groupId, prodKey);
 
@@ -843,18 +888,27 @@ function bindSpecEvents(groupId) {
             item.className = 'spec-option';
             item.dataset.value = t.value;
             item.dataset.price = t.price;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + ' <span class="text-muted small">(¥' + t.price + '/cm²)</span>';
-            item.addEventListener('click', () => selectThickness(t.value, t.price));
+            item.dataset.hasPrice = t.has_price ? '1' : '0';
+            const priceText = t.has_price
+                ? `<span class="text-muted small">(¥${t.price}/cm²)</span>`
+                : `<span class="text-warning small">(${t.price_label || '待客服报价'})</span>`;
+            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + ' ' + priceText;
+            item.addEventListener('click', () => selectThickness(t.value, t.price, t.has_price));
             thicknessGrid.appendChild(item);
         });
     }
 
-    function selectThickness(value, price) {
+    function selectThickness(value, price, hasPrice) {
         group.thickness = value;
-        group.unit_price = parseFloat(price);
-        priceValue.textContent = group.unit_price.toFixed(2);
-        priceDisplay.style.display = 'inline-block';
+        group.unit_price = hasPrice === false || hasPrice === 0 || hasPrice === '0' ? 0 : parseFloat(price) || 0;
+        if (group.unit_price > 0) {
+            priceValue.textContent = group.unit_price.toFixed(2);
+            priceDisplay.style.display = 'inline-block';
+        } else {
+            priceDisplay.style.display = 'none';
+        }
         updateBorderTip(groupId, group.product_name);
+        updateCarvingOptions();
         calcTotalPrice();
 
         thicknessGrid.querySelectorAll('.spec-option').forEach(el => {
@@ -1263,16 +1317,26 @@ function calcTotalPrice() {
             });
             if (groupArea > 0) {
                 groupTotal = groupArea * up;
+                if (g.add_texture && TEXTURE_SURCHARGE_PRODUCTS.has(productName) && groupTotal > 0) {
+                    groupTotal *= (1 + TEXTURE_SURCHARGE_RATE);
+                }
             }
         }
 
         total += groupTotal;
 
         if (groupTotal > 0) {
+            const textureNote = (g.add_texture && TEXTURE_SURCHARGE_PRODUCTS.has(productName)) ? ' · 含底纹+30%' : '';
             detailsHtml += `
                 <div class="d-flex justify-content-between small mb-1">
-                    <span class="text-muted">${fileGroupLabel(gi + 1)}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}）</span>
+                    <span class="text-muted">${fileGroupLabel(gi + 1)}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}${textureNote}）</span>
                     <span>¥${groupTotal.toFixed(2)}</span>
+                </div>`;
+        } else if (UNPRICED_ORDER_PRODUCTS.has(productName) && g.recognizedFiles.length > 0) {
+            detailsHtml += `
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">${fileGroupLabel(gi + 1)}（待客服报价）</span>
+                    <span class="text-warning">待报价</span>
                 </div>`;
         }
     });
@@ -1318,7 +1382,7 @@ function updateEtaDisplay() {
         return;
     }
     if (names.some(n => n.startsWith('carving_flat_'))) {
-        etaText.textContent = '约 12 小时出货（雕刻平雕）';
+        etaText.textContent = '约 12 小时出货（雕刻凸/凹版）';
         etaText.className = 'fw-medium text-primary';
         return;
     }
@@ -1450,7 +1514,14 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
 
         // 获取该规格组的特殊要求备注
         const groupNoteEl = document.querySelector(`textarea[name="group_special_requests_${g.id}"]`);
-        const groupSpecialRequests = groupNoteEl ? groupNoteEl.value.trim() : '';
+        let groupSpecialRequests = groupNoteEl ? groupNoteEl.value.trim() : '';
+        const addTexture = !!(g.add_texture && TEXTURE_SURCHARGE_PRODUCTS.has(g.product_name));
+        if (addTexture) {
+            const textureNote = '添加底纹（版费+30%）';
+            groupSpecialRequests = groupSpecialRequests
+                ? `${groupSpecialRequests}；${textureNote}`
+                : textureNote;
+        }
 
         // 获取缩放比例
         let scaleRatio = 100;
@@ -1472,6 +1543,7 @@ document.getElementById('quickOrderForm').addEventListener('submit', function(e)
             material: g.material,
             thickness: g.thickness,
             unit_price: g.unit_price,
+            add_texture: addTexture,
             special_requests: groupSpecialRequests,
             scale_ratio: scaleRatio,
             emboss_direction: groupEmbossDirection,

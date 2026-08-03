@@ -1434,11 +1434,17 @@ def _handle_quick_order_post(request, profile, tier):
             unit_price = get_customer_price(profile, product_name, material, thickness)
             if not unit_price:
                 unit_price = Decimal('0')
+        add_texture = bool(sg.get('add_texture'))
+        from utils.pricing_tiers import apply_texture_surcharge
+        unit_price = apply_texture_surcharge(unit_price, product_name, add_texture)
         if unit_price <= 0:
             has_unpriced_items = True
 
         files = sg.get('files', [])
         group_special_requests = sg.get('special_requests', '')
+        if add_texture and '添加底纹' not in (group_special_requests or ''):
+            note = '添加底纹（版费+30%）'
+            group_special_requests = f'{group_special_requests}；{note}' if group_special_requests else note
         for fd in files:
             item_length = Decimal(str(fd.get('length_mm', 0) or 0))
             item_width = Decimal(str(fd.get('width_mm', 0) or 0))

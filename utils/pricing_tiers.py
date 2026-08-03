@@ -38,10 +38,10 @@ HIDDEN_ORDER_PRODUCTS = frozenset({
     'etching_copper_steel_set',
 })
 
-# 雕刻版/树脂版/菲林产品列表（固定价）
+# 雕刻版/树脂版/菲林产品列表（固定价；下单展示顺序：凸→凹→凹凸→树脂/菲林）
 CARVING_PRODUCTS = [
-    'carving_flat_concave',
     'carving_flat_convex',
+    'carving_flat_concave',
     'carving_relief_bump_gold',
     'carving_relief_multi_bump_gold',
     'carving_relief_complex',
@@ -51,12 +51,19 @@ CARVING_PRODUCTS = [
     'film_uv',
 ]
 
-# 下单时允许上传但先不自动报价的产品。
+# 下单时允许上传但先不自动报价的产品（浮雕/凹凸复杂工艺）
 UNPRICED_ORDER_PRODUCTS = frozenset({
     'carving_relief_bump_gold',
     'carving_relief_multi_bump_gold',
     'carving_relief_complex',
 })
+
+# 可勾选「添加底纹」的平雕产品（版费 +30%）
+TEXTURE_SURCHARGE_PRODUCTS = frozenset({
+    'carving_flat_convex',
+    'carving_flat_concave',
+})
+TEXTURE_SURCHARGE_RATE = Decimal('0.30')
 
 # ========== 腐蚀版档位价格表 ==========
 PROVINCE_TIER_MAP = {
@@ -219,6 +226,17 @@ def get_carving_price(product_name, material, thickness):
         return CARVING_PRICE_TABLE[product_name][material][str(thickness)]
     except KeyError:
         return Decimal('0')
+
+
+def apply_texture_surcharge(unit_price, product_name, add_texture):
+    """平雕凸/凹版勾选底纹时，版费单价 +30%。"""
+    product_name = resolve_product_code(product_name)
+    price = Decimal(str(unit_price or 0))
+    if not add_texture or product_name not in TEXTURE_SURCHARGE_PRODUCTS:
+        return price
+    if price <= 0:
+        return price
+    return (price * (Decimal('1') + TEXTURE_SURCHARGE_RATE)).quantize(Decimal('0.01'))
 
 
 def get_tier_by_province(province_name):

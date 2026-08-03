@@ -4,11 +4,12 @@
 LEGACY_PRODUCT_NAME_LABELS = {
     'etching_bump_set': '腐蚀版-击凸/凹版（配套）',
     'etching_copper_steel_set': '腐蚀版-铜版/钢版（配套）',
-    'carving_flat_gold': '雕刻版-平雕（烫金版）',
-    'carving_flat_bump': '雕刻版-平雕（击凸版）',
-    'carving_relief_gold_bump': '雕刻版-浮雕（烫金击凸一体）',
-    'carving_relief_bump_set': '雕刻版-浮雕（击凸/凹版）',
-    'pingdiao': '雕刻版-平雕',
+    'carving_flat_gold': '凸版（烫金）',
+    'carving_flat_bump': '凹版（压纹）',
+    'carving_relief_gold_bump': '凹凸版（烫金击凸一体）',
+    'carving_relief_bump_set': '凹凸版（浮雕击凹）',
+    'pingdiao': '凸版（烫金）',
+    'fudiao': '凹凸版（烫金击凸一体）',
 }
 
 

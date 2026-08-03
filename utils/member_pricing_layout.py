@@ -23,7 +23,7 @@ MATERIAL_LABELS = {
     'film': '菲林',
 }
 
-# 平雕凹/凸同价，表单合并为一行
+# 凸/凹版（平雕）同价，表单合并为一行
 CARVING_FLAT_PRODUCTS = ['carving_flat_convex', 'carving_flat_concave']
 
 RESIN_PRODUCTS = ['resin_mold', 'resin_water']
@@ -32,8 +32,8 @@ FILM_PRODUCTS = ['film_alignment', 'film_uv']
 CARVING_BLOCKS = [
     {
         'id': 'carving_flat',
-        'title': '平雕（凹版 / 凸版）',
-        'hint': '烫金版、击凸版共用以下价格',
+        'title': '凸版 / 凹版（烫金 / 压纹）',
+        'hint': '烫金（凸）、压纹（凹）共用以下价格；下单可勾选底纹 +30%',
         'merged': True,
         'products': CARVING_FLAT_PRODUCTS,
         'rows': [
@@ -42,7 +42,8 @@ CARVING_BLOCKS = [
     },
     {
         'id': 'carving_relief_bump_gold',
-        'title': '浮雕（激凸 / 烫凸一体）',
+        'title': '凹凸版（烫金击凸一体）',
+        'hint': '下单暂不自动报价，需客服确认',
         'products': ['carving_relief_bump_gold'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0']},
@@ -51,7 +52,8 @@ CARVING_BLOCKS = [
     },
     {
         'id': 'carving_relief_multi_bump_gold',
-        'title': '浮雕（多层次激凸 / 烫凸一体）',
+        'title': '凹凸版（浮雕击凸）',
+        'hint': '下单暂不自动报价，需客服确认',
         'products': ['carving_relief_multi_bump_gold'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0']},
@@ -60,7 +62,8 @@ CARVING_BLOCKS = [
     },
     {
         'id': 'carving_relief_complex',
-        'title': '多层次浮雕',
+        'title': '凹凸版（浮雕击凹）',
+        'hint': '下单暂不自动报价，需客服确认',
         'products': ['carving_relief_complex'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0', '6.35']},
