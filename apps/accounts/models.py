@@ -188,7 +188,7 @@ class Role(models.Model):
         ('admin', '总管理员'),
     ]
     VALID_PERMISSIONS = {
-        'order_view', 'order_audit', 'order_edit', 'order_production', 'order_ship',
+        'order_view', 'order_audit', 'order_edit', 'order_delete', 'order_production', 'order_ship',
         'design_layout', 'member_manage', 'factory_manage', 'spec_manage',
         'subaccount_manage', 'finance_manage',
     }

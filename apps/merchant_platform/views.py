@@ -17,6 +17,7 @@ from django.contrib import messages
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.db import transaction, models
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from django.core.paginator import Paginator
 from django.core.files.storage import default_storage
 from apps.accounts.models import User, CustomerProfile, Merchant, StaffProfile, Role, MerchantLoginLog
@@ -1116,7 +1117,26 @@ def merchant_orders(request):
         'status_choices': Order.STATUS_CHOICES,
         'status_filter': status_filter,
         'statement_status': statement_status,
+        'can_order_delete': staff_has_permission(request.user, 'order_delete'),
     })
+
+
+@login_required
+@merchant_required
+@staff_permission('order_delete')
+@require_POST
+@transaction.atomic
+def merchant_delete_order(request, order_id):
+    """总管理员删除订单（硬删除，用于清理测试单等）。已支付未结清时退回信用额度。"""
+    merchant = get_merchant(request)
+    order = get_object_or_404(Order, pk=order_id, merchant=merchant, is_submitted=True)
+    order_sn = order.sn
+    if order.status == 'paid' and not order.is_settled:
+        from utils.credit import release_credit
+        release_credit(order.customer, order.total_amount)
+    order.delete()
+    messages.success(request, f'已删除订单 {order_sn}')
+    return redirect('merchant_orders')
 
 
 @login_required
@@ -1606,6 +1626,7 @@ def merchant_order_detail(request, order_id):
         'can_order_message': staff_has_permission(request.user, 'order_view', 'order_edit', 'order_production', 'design_layout'),
         'can_order_production': staff_has_permission(request.user, 'order_production'),
         'can_finance_manage': staff_has_permission(request.user, 'finance_manage'),
+        'can_order_delete': staff_has_permission(request.user, 'order_delete'),
         'customer_billing': customer_billing,
         'customer_addresses': Address.objects.filter(user=order.customer),
         'source_file_count': len(source_file_items),
@@ -2124,6 +2145,7 @@ def role_edit(request, role_id):
         ('order_view', '查看订单'),
         ('order_audit', '审核订单'),
         ('order_edit', '改单/取消（客服）'),
+        ('order_delete', '删除订单（总管理员）'),
         ('order_production', '安排生产'),
         ('order_ship', '发货管理'),
         ('design_layout', '拼版设计'),

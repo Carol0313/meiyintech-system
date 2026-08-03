@@ -261,6 +261,7 @@ def admin_role_edit(request, role_id):
         return redirect('admin_roles')
     all_permissions = [
         ('order_view', '查看订单'), ('order_audit', '审核订单'), ('order_edit', '改单/取消（客服）'),
+        ('order_delete', '删除订单（总管理员）'),
         ('order_production', '安排生产'),
         ('order_ship', '发货管理'), ('design_layout', '拼版设计'), ('member_manage', '客户管理'),
         ('factory_manage', '工厂管理'), ('spec_manage', '商品管理'),

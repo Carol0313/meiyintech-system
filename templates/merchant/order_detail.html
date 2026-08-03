@@ -767,6 +767,19 @@
         </div>
         {% endif %}
 
+        {% if can_order_delete %}
+        <div class="card mb-3 border-danger">
+            <div class="card-header text-danger">删除订单</div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">永久删除本订单及明细，不可恢复。已支付未结清将退回信用额度。</p>
+                <form method="post" action="{% url 'merchant_delete_order' order.id %}" onsubmit="return confirm('确定永久删除订单 {{ order.sn }}？删除后不可恢复。');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">删除订单</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
         <div class="card">
             <div class="card-header">状态流转</div>
             <div class="card-body small">

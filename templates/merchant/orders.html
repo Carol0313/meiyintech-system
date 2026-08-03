@@ -287,6 +287,12 @@
                         {% if o.status == 'pending_confirm' or o.status == 'design_confirmed' or o.status == 'paid' or o.status == 'in_production' %}
                         <a href="{% url 'merchant_order_detail' o.id %}" class="btn btn-sm btn-primary mb-1">处理</a>
                         {% endif %}
+                        {% if can_order_delete %}
+                        <form method="post" action="{% url 'merchant_delete_order' o.id %}" class="d-inline" onsubmit="return confirm('确定永久删除订单 {{ o.sn }}？删除后不可恢复，已支付未结清的额度将退回。');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger mb-1">删除</button>
+                        </form>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}

@@ -25,6 +25,7 @@ urlpatterns = [
     # 订单管理
     path('orders/', views.merchant_orders, name='merchant_orders'),
     path('orders/batch-process/', views.batch_process_orders, name='batch_process_orders'),
+    path('orders/<uuid:order_id>/delete/', views.merchant_delete_order, name='merchant_delete_order'),
     path('orders/<uuid:order_id>/', views.merchant_order_detail, name='merchant_order_detail'),
     path('orders/<uuid:order_id>/tracking/', views.api_merchant_tracking_query, name='merchant_api_tracking_query'),
     path('orders/<uuid:order_id>/upload-photo/', views.upload_production_photo, name='upload_production_photo'),
