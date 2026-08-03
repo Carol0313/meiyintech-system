@@ -339,9 +339,9 @@
             <!-- 规格组容器 -->
             <div id="specGroupsContainer"></div>
 
-            <!-- 添加文件组按钮 -->
+            <!-- 添加文件按钮 -->
             <button type="button" class="btn btn-outline-primary w-100 mb-3" id="addSpecGroupBtn">
-                <i class="fa-solid fa-plus"></i> 添加文件组
+                <i class="fa-solid fa-plus"></i> 添加文件
             </button>
 
             <!-- 全局特殊要求（快捷选项保留） -->
@@ -470,6 +470,7 @@
 {% block extra_js %}
 <script>
 const SPEC_DATA = {{ spec_data_json|safe }};
+const PRODUCT_HOVER_TIPS = {{ product_hover_tips_json|safe }};
 const TEXTURE_SURCHARGE_PRODUCTS = new Set(['carving_flat_convex', 'carving_flat_concave']);
 const UNPRICED_ORDER_PRODUCTS = new Set(['carving_relief_bump_gold', 'carving_relief_multi_bump_gold', 'carving_relief_complex']);
 const TEXTURE_SURCHARGE_RATE = 0.30;
@@ -479,7 +480,7 @@ let specGroupCounter = 0;
 const specGroups = []; // { id, product_name, material, thickness, unit_price, files: [] }
 
 function fileGroupLabel(index1Based) {
-    return String(index1Based).padStart(3, '0') + '号文件';
+    return '客户订单编号' + String(index1Based).padStart(3, '0');
 }
 
 /** 红框净面积 cm²（不含版边）：长(mm)×宽(mm)/100×数量 */
@@ -656,12 +657,6 @@ function renderSpecGroup(id) {
                 <div class="mt-2 price-display" data-group="${id}" style="display:none;">
                     <span class="badge bg-primary">单价：¥<span class="price-value">0.00</span> / cm²</span>
                 </div>
-                <div class="mt-2 border-tip" data-group="${id}" style="display:none;">
-                    <div class="alert alert-warning py-2 mb-0 d-flex align-items-center" style="font-size:13px;">
-                        <i class="fa-solid fa-circle-info me-2"></i>
-                        <span class="border-tip-text"></span>
-                    </div>
-                </div>
                 <div class="mt-2 carving-texture-option" data-group="${id}" style="display:none;">
                     <div class="form-check">
                         <input class="form-check-input carving-add-texture" type="checkbox" id="addTexture-${id}" data-group="${id}">
@@ -815,6 +810,8 @@ function bindSpecEvents(groupId) {
             const item = document.createElement('div');
             item.className = 'spec-option';
             item.dataset.value = prodKey;
+            const tip = (PRODUCT_HOVER_TIPS && PRODUCT_HOVER_TIPS[prodKey]) || '';
+            if (tip) item.title = tip;
             item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + SPEC_DATA[key].products[prodKey].label;
             item.addEventListener('click', () => selectProduct(prodKey));
             productGrid.appendChild(item);
@@ -833,8 +830,6 @@ function bindSpecEvents(groupId) {
         priceDisplay.style.display = 'none';
         updateCarvingOptions();
         calcTotalPrice();
-        updateBorderTip(groupId, prodKey);
-
         // 更新已上传文件的效果按钮
         updateFileEffectButtons(groupId);
 
@@ -907,7 +902,6 @@ function bindSpecEvents(groupId) {
         } else {
             priceDisplay.style.display = 'none';
         }
-        updateBorderTip(groupId, group.product_name);
         updateCarvingOptions();
         calcTotalPrice();
 
@@ -917,36 +911,6 @@ function bindSpecEvents(groupId) {
     }
 
     renderCategories();
-}
-
-function updateBorderTip(groupId, prodKey) {
-    const card = document.getElementById(`specGroup-${groupId}`);
-    const tipBox = card.querySelector('.border-tip');
-    const tipText = card.querySelector('.border-tip-text');
-    if (!tipBox || !tipText) return;
-    if (!prodKey) {
-        tipBox.style.display = 'none';
-        return;
-    }
-    const g = specGroups.find(x => x.id === groupId);
-    const thickness = g && g.thickness ? parseFloat(g.thickness) : 0;
-    let msg = '';
-    if (prodKey.startsWith('etching_')) {
-        const border = thickness >= 3.0 ? 10 : 5;
-        msg = `腐蚀版：红框识别后，单边自动 +${border}mm 版边计算面积`;
-    } else if (prodKey.startsWith('carving_')) {
-        msg = '雕刻版：红框识别后，单边自动 +10mm 版边计算面积';
-    } else if (prodKey.startsWith('resin_')) {
-        msg = '树脂版：红框识别后，单边自动 +5mm 版边计算面积';
-    } else if (prodKey.startsWith('film_')) {
-        msg = '菲林：按实际尺寸计算，不添加版边';
-    }
-    if (msg) {
-        tipText.textContent = msg;
-        tipBox.style.display = 'block';
-    } else {
-        tipBox.style.display = 'none';
-    }
 }
 
 // ===== 文件上传（按组）=====

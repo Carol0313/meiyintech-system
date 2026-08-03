@@ -91,7 +91,29 @@ PRODUCT_HELP_TEXT = {
     },
 }
 
+# 下单页细分产品悬停提示（约 20 字内，仅鼠标移入显示）
+PRODUCT_HOVER_TIPS = {
+    'etching_convex': '腐蚀凸版，用于烫金工艺',
+    'etching_concave': '腐蚀凹版，用于压纹工艺',
+    'etching_double_sided_magnesium_bump': '双面镁版，一次完成击凸',
+    'etching_magnesium_concave_resin_convex': '镁凹配树脂凸，用于击凸',
+    'carving_flat_convex': '雕刻凸版烫金，图案凸起',
+    'carving_flat_concave': '雕刻凹版压纹，图案凹陷',
+    'carving_relief_bump_gold': '烫金击凸一体，需客服报价',
+    'carving_relief_multi_bump_gold': '浮雕击凸，上传后客服报价',
+    'carving_relief_complex': '浮雕击凹，上传后客服报价',
+    'resin_mold': '倒模树脂凸版，配镁凹使用',
+    'resin_water': '水洗树脂凸版，配镁凹使用',
+    'film_alignment': '对位菲林，加日式裁切角线',
+    'film_uv': 'UV菲林，无需刀版线出阳片',
+}
+
 
 def get_product_help_text_json():
     import json
     return json.dumps(PRODUCT_HELP_TEXT, ensure_ascii=False)
+
+
+def get_product_hover_tips_json():
+    import json
+    return json.dumps(PRODUCT_HOVER_TIPS, ensure_ascii=False)

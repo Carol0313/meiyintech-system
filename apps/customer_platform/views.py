@@ -253,7 +253,7 @@ def _place_order_impl(request):
         from utils.depth_standards import DEPTH_BY_THICKNESS
         from utils.order_spec_catalog import build_order_spec_data
         from utils.pricing_tiers import ETCHING_PRODUCTS
-        from utils.product_help_text import PRODUCT_HELP_TEXT
+        from utils.product_help_text import PRODUCT_HELP_TEXT, PRODUCT_HOVER_TIPS
         spec_data = build_order_spec_data(profile)
         etching_category_keys = [
             cat_key for cat_key, cat_val in spec_data.items()
@@ -277,6 +277,7 @@ def _place_order_impl(request):
             'etching_products_json': json.dumps(list(ETCHING_PRODUCTS), ensure_ascii=False),
             'etching_category_keys_json': json.dumps(etching_category_keys, ensure_ascii=False),
             'product_help_text_json': json.dumps(PRODUCT_HELP_TEXT, ensure_ascii=False),
+            'product_hover_tips_json': json.dumps(PRODUCT_HOVER_TIPS, ensure_ascii=False),
             'addresses': addresses,
             'default_address': default_address,
             'last_note': get_place_order_default_note(profile),
