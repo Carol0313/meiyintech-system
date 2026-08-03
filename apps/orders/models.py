@@ -1088,6 +1088,7 @@ class PlaceOrderDraft(models.Model):
         verbose_name='用户',
         limit_choices_to={'user_type': 'customer'},
     )
+    draft_sn = models.CharField('暂定订单号', max_length=30, blank=True, default='', db_index=True)
     payload = models.JSONField('草稿数据', default=dict, blank=True)
     updated_at = models.DateTimeField('更新时间', auto_now=True)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
@@ -1097,4 +1098,4 @@ class PlaceOrderDraft(models.Model):
         verbose_name_plural = '下单草稿'
 
     def __str__(self):
-        return f"下单草稿 {self.user_id}"
+        return f"下单草稿 {self.draft_sn or self.user_id}"

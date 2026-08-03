@@ -332,10 +332,16 @@
 {% block content %}
 <form method="post" id="quickOrderForm" enctype="multipart/form-data">
     {% csrf_token %}
+    <input type="hidden" name="draft_sn" id="draftSnInput" value="">
 
     <div class="row g-3">
         <!-- 左侧：规格组列表 + 特殊要求 -->
         <div class="col-lg-8">
+            <div id="draftSnBanner" class="alert alert-light border py-2 mb-3 d-none">
+                <i class="fa-solid fa-hashtag me-1 text-primary"></i>
+                暂定订单号：<strong id="draftSnText" class="text-primary">—</strong>
+                <span class="text-muted small ms-2" id="draftSaveHint"></span>
+            </div>
             <!-- 规格组容器 -->
             <div id="specGroupsContainer"></div>
 
@@ -465,22 +471,323 @@
         <div class="text-primary">正在识别文件尺寸...</div>
     </div>
 </div>
+
+<!-- 未完成草稿：继续 / 新建 -->
+<div class="modal fade" id="draftResumeModal" tabindex="-1" aria-labelledby="draftResumeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="draftResumeModalLabel">发现未完成的订单</h5>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">您上次下单尚未提交，是否继续编辑？</p>
+                <p class="text-muted small mb-0">缓存时间：<span id="draftResumeTime">—</span></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="draftResumeNew">新建订单</button>
+                <button type="button" class="btn btn-primary" id="draftResumeContinue">继续上次</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 const SPEC_DATA = {{ spec_data_json|safe }};
-const PRODUCT_HOVER_TIPS = {{ product_hover_tips_json|safe }};
+const PRODUCT_HOVER_TIPS = {{ product_hover_tips_json|default:"{}"|safe }};
 const TEXTURE_SURCHARGE_PRODUCTS = new Set(['carving_flat_convex', 'carving_flat_concave']);
 const UNPRICED_ORDER_PRODUCTS = new Set(['carving_relief_bump_gold', 'carving_relief_multi_bump_gold', 'carving_relief_complex']);
 const TEXTURE_SURCHARGE_RATE = 0.30;
+const PLACE_ORDER_DRAFT_URL = '{% url "api_place_order_draft" %}';
 
 // ===== 规格组管理器 =====
 let specGroupCounter = 0;
+let currentDraftSn = '';
+let draftSaveTimer = null;
+let draftHydrating = false;
 const specGroups = []; // { id, product_name, material, thickness, unit_price, files: [] }
 
 function fileGroupLabel(index1Based) {
-    return '客户订单编号' + String(index1Based).padStart(3, '0');
+    if (currentDraftSn) {
+        return specGroups.length > 1
+            ? `${currentDraftSn} · 文件${index1Based}`
+            : currentDraftSn;
+    }
+    return `文件${index1Based}`;
+}
+
+function setDraftSn(sn) {
+    currentDraftSn = sn || '';
+    const input = document.getElementById('draftSnInput');
+    const banner = document.getElementById('draftSnBanner');
+    const text = document.getElementById('draftSnText');
+    if (input) input.value = currentDraftSn;
+    if (text) text.textContent = currentDraftSn || '—';
+    if (banner) banner.classList.toggle('d-none', !currentDraftSn);
+    updateGroupHeaders();
+}
+
+function getCsrfToken() {
+    return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+}
+
+function collectDraftPayload() {
+    const groups = specGroups.map(g => {
+        const noteEl = document.querySelector(`textarea[name="group_special_requests_${g.id}"]`);
+        let scaleRatio = 100;
+        const scaleRadio = document.querySelector(`input[name="scale_ratio_${g.id}"]:checked`);
+        if (scaleRadio) {
+            if (scaleRadio.value === 'custom') {
+                const customInput = document.getElementById(`scaleCustomValue-${g.id}`);
+                scaleRatio = customInput ? parseFloat(customInput.value) || 100 : 100;
+            } else {
+                scaleRatio = parseFloat(scaleRadio.value) || 100;
+            }
+        }
+        let category = '';
+        if (g.product_name) {
+            category = Object.keys(SPEC_DATA).find(k =>
+                SPEC_DATA[k].products && SPEC_DATA[k].products[g.product_name]
+            ) || '';
+        } else {
+            const card = document.getElementById(`specGroup-${g.id}`);
+            const activeCat = card?.querySelector('.category-grid .spec-option.active');
+            category = activeCat?.dataset.value || '';
+        }
+        return {
+            category,
+            product_name: g.product_name || '',
+            material: g.material || '',
+            thickness: g.thickness || '',
+            unit_price: g.unit_price || 0,
+            add_texture: !!g.add_texture,
+            special_requests: noteEl ? noteEl.value.trim() : '',
+            scale_ratio: scaleRatio,
+            recognized_files: (g.recognizedFiles || []).map(f => ({
+                file_path: f.file_path,
+                file_name: f.file_name,
+                preview_url: f.preview_url,
+                merged_preview_url: f.merged_preview_url,
+                box_previews: f.box_previews || [],
+                length_mm: f.length_mm,
+                width_mm: f.width_mm,
+                quantity: f.quantity,
+                area: f.area,
+                boxes: f.boxes,
+                box_count: f.box_count || 0,
+            })),
+        };
+    });
+    const specialEl = document.querySelector('textarea[name="special_requests"]');
+    const presets = Array.from(document.querySelectorAll('input[name="preset_options"]:checked')).map(el => el.value);
+    const deliverySel = document.querySelector('select[name="delivery_type"]');
+    return {
+        draft_sn: currentDraftSn,
+        special_requests: specialEl ? specialEl.value : '',
+        address_id: document.getElementById('addressSelect')?.value || '',
+        urgent: !!document.getElementById('urgentCheck')?.checked,
+        preset_options: presets,
+        delivery_type: deliverySel ? deliverySel.value : 'express',
+        spec_groups: groups,
+    };
+}
+
+function scheduleDraftSave() {
+    if (draftHydrating) return;
+    const hint = document.getElementById('draftSaveHint');
+    if (hint) hint.textContent = '将自动缓存…';
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(savePlaceOrderDraftNow, 1200);
+}
+
+async function savePlaceOrderDraftNow() {
+    if (draftHydrating) return;
+    const hint = document.getElementById('draftSaveHint');
+    try {
+        const r = await fetch(PLACE_ORDER_DRAFT_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCsrfToken(),
+            },
+            body: JSON.stringify(collectDraftPayload()),
+        });
+        const data = await r.json();
+        if (data.success) {
+            if (data.draft_sn) setDraftSn(data.draft_sn);
+            if (hint) hint.textContent = data.saved ? `已缓存 ${data.updated_at || ''}` : '暂定单号已就绪';
+        } else if (hint) {
+            hint.textContent = '缓存失败';
+        }
+    } catch (e) {
+        if (hint) hint.textContent = '缓存失败';
+    }
+}
+
+function clearAllSpecGroups() {
+    specGroups.splice(0, specGroups.length);
+    const container = document.getElementById('specGroupsContainer');
+    if (container) container.innerHTML = '';
+    specGroupCounter = 0;
+}
+
+function clickSpecOption(card, gridSel, value) {
+    if (!card || value === undefined || value === null || value === '') return;
+    const want = String(value);
+    const el = Array.from(card.querySelectorAll(`${gridSel} .spec-option`))
+        .find(opt => opt.dataset.value === want);
+    if (el) el.click();
+}
+
+function applyGroupFromDraft(gData) {
+    const id = createSpecGroup();
+    const group = specGroups.find(g => g.id === id);
+    const card = document.getElementById(`specGroup-${id}`);
+    if (!group || !card) return;
+
+    let catKey = gData.category || '';
+    if (!catKey && gData.product_name) {
+        catKey = Object.keys(SPEC_DATA).find(k =>
+            SPEC_DATA[k].products && SPEC_DATA[k].products[gData.product_name]
+        ) || '';
+    }
+    clickSpecOption(card, '.category-grid', catKey);
+    clickSpecOption(card, '.product-grid', gData.product_name);
+    clickSpecOption(card, '.material-grid', gData.material);
+    clickSpecOption(card, '.thickness-grid', gData.thickness);
+
+    if (gData.add_texture) {
+        const textureCheck = card.querySelector('.carving-add-texture');
+        if (textureCheck) {
+            textureCheck.checked = true;
+            group.add_texture = true;
+        }
+    }
+    const noteEl = card.querySelector('.group-special-requests');
+    if (noteEl && gData.special_requests) noteEl.value = gData.special_requests;
+
+    const sr = gData.scale_ratio;
+    if (sr != null && sr !== '' && Number(sr) !== 100) {
+        const num = Number(sr);
+        const isPreset = Math.abs(num - 99.75) < 0.001;
+        const option = card.querySelector(`.scale-option[data-value="${isPreset ? '99.75' : 'custom'}"]`);
+        if (!isPreset) {
+            const customInput = document.getElementById(`scaleCustomValue-${id}`);
+            if (customInput) customInput.value = sr;
+        }
+        if (option) option.click();
+    }
+
+    group.recognizedFiles = (gData.recognized_files || gData.recognizedFiles || []).map(f => Object.assign({}, f));
+    if (group.recognizedFiles.length) {
+        renderRecognizedFiles(id);
+    }
+}
+
+function restoreDraftPayload(draft) {
+    draftHydrating = true;
+    try {
+        clearAllSpecGroups();
+        const groups = draft.spec_groups || [];
+        if (!groups.length) {
+            createSpecGroup();
+        } else {
+            groups.forEach(applyGroupFromDraft);
+        }
+        const specialEl = document.querySelector('textarea[name="special_requests"]');
+        if (specialEl && draft.special_requests != null) specialEl.value = draft.special_requests;
+        if (draft.address_id) {
+            const addr = document.getElementById('addressSelect');
+            if (addr) {
+                addr.value = draft.address_id;
+                estimateDeliveryFee();
+            }
+        }
+        if (draft.urgent) {
+            const u = document.getElementById('urgentCheck');
+            if (u) u.checked = true;
+        }
+        (draft.preset_options || []).forEach(v => {
+            const input = document.querySelector(`input[name="preset_options"][value="${v}"]`);
+            if (input) {
+                input.checked = true;
+                input.closest('.preset-option')?.classList.add('active');
+            }
+        });
+        if (draft.delivery_type) {
+            const dt = document.querySelector('select[name="delivery_type"]');
+            if (dt) dt.value = draft.delivery_type;
+        }
+        calcTotalPrice();
+        updateGroupHeaders();
+    } finally {
+        draftHydrating = false;
+    }
+}
+
+function showDraftResumeModal(updatedAt) {
+    return new Promise(resolve => {
+        const modalEl = document.getElementById('draftResumeModal');
+        const timeEl = document.getElementById('draftResumeTime');
+        if (timeEl) timeEl.textContent = updatedAt || '—';
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: 'static', keyboard: false });
+        const btnContinue = document.getElementById('draftResumeContinue');
+        const btnNew = document.getElementById('draftResumeNew');
+        const onContinue = () => { cleanup(); resolve('continue'); };
+        const onNew = () => { cleanup(); resolve('new'); };
+        function cleanup() {
+            btnContinue.removeEventListener('click', onContinue);
+            btnNew.removeEventListener('click', onNew);
+            modal.hide();
+        }
+        btnContinue.addEventListener('click', onContinue);
+        btnNew.addEventListener('click', onNew);
+        modal.show();
+    });
+}
+
+async function initPlaceOrderPage() {
+    try {
+        const r = await fetch(PLACE_ORDER_DRAFT_URL, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            cache: 'no-store',
+        });
+        const data = await r.json();
+        if (data.success && data.has_content && data.draft) {
+            setDraftSn(data.draft_sn || '');
+            const choice = await showDraftResumeModal(data.updated_at);
+            if (choice === 'continue') {
+                restoreDraftPayload(data.draft);
+                setDraftSn(data.draft_sn || data.draft.draft_sn || '');
+            } else {
+                const del = await fetch(PLACE_ORDER_DRAFT_URL, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRFToken': getCsrfToken() },
+                });
+                const d2 = await del.json();
+                setDraftSn(d2.draft_sn || '');
+                createSpecGroup();
+            }
+        } else {
+            if (data.draft_sn) {
+                setDraftSn(data.draft_sn);
+            } else {
+                const r2 = await fetch(PLACE_ORDER_DRAFT_URL + '?ensure=1', { cache: 'no-store' });
+                const d2 = await r2.json();
+                setDraftSn(d2.draft_sn || '');
+            }
+            createSpecGroup();
+        }
+    } catch (e) {
+        console.warn('draft init failed', e);
+        createSpecGroup();
+    }
+    const form = document.getElementById('quickOrderForm');
+    if (form) {
+        form.addEventListener('input', scheduleDraftSave);
+        form.addEventListener('change', scheduleDraftSave);
+    }
 }
 
 /** 红框净面积 cm²（不含版边）：长(mm)×宽(mm)/100×数量 */
@@ -594,6 +901,7 @@ function createSpecGroup() {
     specGroups.push(group);
     renderSpecGroup(id);
     updateGroupHeaders();
+    scheduleDraftSave();
     return id;
 }
 
@@ -609,6 +917,7 @@ function removeSpecGroup(id) {
         if (card) card.remove();
         updateGroupHeaders();
         calcTotalPrice();
+        scheduleDraftSave();
     }
 }
 
@@ -766,10 +1075,11 @@ function bindSpecEvents(groupId) {
         }
     }
 
-    if (textureCheck) {
+        if (textureCheck) {
         textureCheck.addEventListener('change', () => {
             group.add_texture = textureCheck.checked;
             calcTotalPrice();
+            scheduleDraftSave();
         });
     }
 
@@ -908,6 +1218,7 @@ function bindSpecEvents(groupId) {
         thicknessGrid.querySelectorAll('.spec-option').forEach(el => {
             el.classList.toggle('active', el.dataset.value === value);
         });
+        scheduleDraftSave();
     }
 
     renderCategories();
@@ -1040,6 +1351,7 @@ function bindUploadEvents(groupId) {
             });
             renderRecognizedFiles(groupId);
             calcTotalPrice();
+            scheduleDraftSave();
         })
         .catch(err => {
             document.getElementById('uploadOverlay').style.display = 'none';
@@ -2704,8 +3016,8 @@ function setEmbossStrength(groupId, idx, value) {
     }
 }
 
-// 初始化：创建一个默认规格组
-createSpecGroup();
+// 初始化：读取草稿 / 暂定单号
+initPlaceOrderPage();
 
 // ===== 缩放选项事件绑定（动态元素委托）=====
 // 使用捕获阶段确保事件不被其他元素阻止

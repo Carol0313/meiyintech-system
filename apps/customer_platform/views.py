@@ -166,26 +166,38 @@ def api_place_order_build_info(request):
 @login_required
 @customer_required
 def api_place_order_draft(request):
-    """GET: 读取下单草稿；POST: 保存；DELETE: 清除"""
+    """GET: 读取/确保草稿；POST: 保存；DELETE: 清除后重新开新单号"""
     from utils.place_order_draft import (
         clear_place_order_draft,
+        draft_has_content,
+        ensure_place_order_draft,
         get_place_order_draft,
         save_place_order_draft,
     )
 
     if request.method == 'GET':
+        ensure = request.GET.get('ensure') == '1'
         draft = get_place_order_draft(request.user)
-        if not draft:
-            return JsonResponse({'success': True, 'draft': None})
+        if ensure or not draft or not (draft.draft_sn or '').strip():
+            draft = ensure_place_order_draft(request.user)
+        has_content = draft_has_content(draft.payload if draft else None)
         return JsonResponse({
             'success': True,
-            'draft': draft.payload,
-            'updated_at': draft.updated_at.strftime('%Y-%m-%d %H:%M'),
+            'draft_sn': draft.draft_sn if draft else '',
+            'has_content': has_content,
+            'draft': draft.payload if (draft and has_content) else None,
+            'updated_at': draft.updated_at.strftime('%Y-%m-%d %H:%M') if draft else '',
         })
 
     if request.method == 'DELETE':
         clear_place_order_draft(request.user)
-        return JsonResponse({'success': True})
+        draft = ensure_place_order_draft(request.user)
+        return JsonResponse({
+            'success': True,
+            'draft_sn': draft.draft_sn,
+            'has_content': False,
+            'draft': None,
+        })
 
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -199,11 +211,10 @@ def api_place_order_draft(request):
         return JsonResponse({'success': False, 'error': '数据格式错误'}, status=400)
 
     draft = save_place_order_draft(request.user, payload)
-    if draft is None:
-        return JsonResponse({'success': True, 'saved': False, 'message': '无有效内容，已清除草稿'})
     return JsonResponse({
         'success': True,
-        'saved': True,
+        'saved': draft_has_content(draft.payload),
+        'draft_sn': draft.draft_sn,
         'updated_at': draft.updated_at.strftime('%Y-%m-%d %H:%M'),
     })
 
@@ -1383,9 +1394,13 @@ def _handle_quick_order_post(request, profile, tier):
             return redirect('place_order')
         total_files += len(files)
 
-    # 创建订单
+    # 创建订单（优先占用草稿暂定单号）
     from django.utils import timezone
-    order = Order.objects.create(
+    from utils.place_order_draft import claim_draft_sn_for_order
+
+    preferred_sn = request.POST.get('draft_sn', '').strip()
+    claimed_sn = claim_draft_sn_for_order(request.user, preferred_sn)
+    order = Order(
         customer=request.user,
         merchant=merchant,
         status='pending_confirm',
@@ -1396,6 +1411,9 @@ def _handle_quick_order_post(request, profile, tier):
         submitted_at=timezone.now(),
         file_uploaded_at=timezone.now(),
     )
+    if claimed_sn:
+        order.sn = claimed_sn
+    order.save()
     apply_customer_defaults_to_order(order, profile, posted_special_requests=special_requests)
     order.save(update_fields=['special_requests', 'ship_deadline', 'customer_category'])
 
