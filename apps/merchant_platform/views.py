@@ -447,7 +447,9 @@ def merchant_settings(request):
 
 def _save_customer_profile_defaults(profile, post_data):
     """从表单保存客户档案默认值（仅影响后续新订单）。"""
-    profile.default_ship_deadline = post_data.get('default_ship_deadline', '')
+    # 默认寄送时间：客户管理后台暂时隐藏，表单无该字段时不覆盖原值
+    if 'default_ship_deadline' in post_data:
+        profile.default_ship_deadline = post_data.get('default_ship_deadline', '')
     profile.default_special_requests = post_data.get('default_special_requests', '').strip()
     profile.customer_category = post_data.get('customer_category', '')
 

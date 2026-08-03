@@ -215,15 +215,6 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">默认寄送时间</label>
-                    <select name="default_ship_deadline" class="form-select">
-                        <option value="">— 请选择 —</option>
-                        {% for val, label in ship_deadline_choices %}
-                        <option value="{{ val }}" {% if profile.default_ship_deadline == val %}selected{% endif %}>{{ label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
                 <div class="col-12">
                     <label class="form-label">默认特殊要求</label>
                     <textarea name="default_special_requests" class="form-control" rows="3" placeholder="如：缩放只针对烫金版、压纹版…">{{ profile.default_special_requests }}</textarea>
