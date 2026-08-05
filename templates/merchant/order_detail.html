@@ -685,15 +685,6 @@
             </div>
         </div>
         {% endif %}
-
-        <div class="card">
-            <div class="card-header">状态流转</div>
-            <div class="card-body small">
-                {% for log in order.status_logs.all %}
-                <div class="mb-2"><span class="text-muted">{{ log.created_at|date:"m-d H:i" }}</span><br>{{ log.get_from_status_display|default:"-" }} → {{ log.get_to_status_display }}</div>
-                {% empty %}<div class="text-muted">暂无记录</div>{% endfor %}
-            </div>
-        </div>
     </div>
 </div>
 
