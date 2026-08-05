@@ -154,8 +154,10 @@ def get_daily_tip():
 @login_required
 @merchant_required
 def merchant_dashboard(request):
-    """业务看板：当日订单/金额与订单流转概览"""
+    """业务看板：当日订单/金额、制版数据（可按时段）与订单流转概览"""
+    from datetime import timedelta
     from django.db.models import Sum, Count
+    from utils.pricing_tiers import is_etching_product
 
     merchant = get_merchant(request)
     today = timezone.now().date()
@@ -168,6 +170,37 @@ def merchant_dashboard(request):
     today_plate_count = OrderItem.objects.filter(order__in=today_orders).aggregate(
         s=Sum('quantity')
     )['s'] or 0
+
+    # ---- 商家整体制版数据（按时段：下单日 created_at）----
+    plate_range = request.GET.get('plate_range', 'month')
+    if plate_range == 'today':
+        plate_start, plate_end = today, today
+    elif plate_range == 'week':
+        plate_start, plate_end = today - timedelta(days=today.weekday()), today
+    elif plate_range == 'year':
+        plate_start, plate_end = today.replace(month=1, day=1), today
+    elif plate_range == 'all':
+        plate_start, plate_end = None, None
+    else:
+        plate_range = 'month'
+        plate_start, plate_end = today.replace(day=1), today
+
+    plate_orders = submitted.exclude(status='cancelled')
+    if plate_start is not None:
+        plate_orders = plate_orders.filter(
+            created_at__date__gte=plate_start,
+            created_at__date__lte=plate_end,
+        )
+    plate_items = OrderItem.objects.filter(order__in=plate_orders)
+    plate_total_amount = plate_items.aggregate(s=Sum('subtotal'))['s'] or Decimal('0')
+    plate_etching_area = Decimal('0')
+    plate_carving_area = Decimal('0')
+    for row in plate_items.values('product_name').annotate(total_area=Sum('area')):
+        area = row['total_area'] or Decimal('0')
+        if is_etching_product(row['product_name']):
+            plate_etching_area += area
+        else:
+            plate_carving_area += area
 
     # ---- 订单流转（当前在途状态计数，不含草稿）----
     status_counts = dict(
@@ -224,6 +257,12 @@ def merchant_dashboard(request):
         'today_order_count': today_order_count,
         'today_amount': today_amount,
         'today_plate_count': today_plate_count,
+        'plate_range': plate_range,
+        'plate_start': plate_start,
+        'plate_end': plate_end or today,
+        'plate_etching_area': plate_etching_area,
+        'plate_carving_area': plate_carving_area,
+        'plate_total_amount': plate_total_amount,
         'flow_steps': flow_steps,
         'pending_orders': pending_orders,
         'in_production': in_production,

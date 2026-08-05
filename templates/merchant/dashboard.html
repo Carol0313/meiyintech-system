@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}业务看板{% endblock %}
 {% block page_title %}业务看板{% endblock %}
-{% block page_subtitle %}今日订单、金额与订单流转一览{% endblock %}
+{% block page_subtitle %}今日订单、制版数据与订单流转一览{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -105,6 +105,45 @@
                 <div class="stat-label">今日版数</div>
                 <div class="stat-value" style="color:var(--orange);">{{ today_plate_count }}</div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- 商家整体制版数据（按时段） -->
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="fa-solid fa-ruler-combined me-1"></i>制版数据（商家整体）</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="制版数据时段">
+            <a href="?plate_range=today" class="btn btn-outline-primary {% if plate_range == 'today' %}active{% endif %}">今日</a>
+            <a href="?plate_range=week" class="btn btn-outline-primary {% if plate_range == 'week' %}active{% endif %}">本周</a>
+            <a href="?plate_range=month" class="btn btn-outline-primary {% if plate_range == 'month' %}active{% endif %}">本月</a>
+            <a href="?plate_range=year" class="btn btn-outline-primary {% if plate_range == 'year' %}active{% endif %}">本年</a>
+            <a href="?plate_range=all" class="btn btn-outline-primary {% if plate_range == 'all' %}active{% endif %}">全部</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row text-center g-3">
+            <div class="col-md-4">
+                <div class="fw-bold fs-4" style="color:var(--primary);">{{ plate_etching_area|floatformat:2 }}</div>
+                <div class="small text-muted">腐蚀面积 cm²</div>
+            </div>
+            <div class="col-md-4">
+                <div class="fw-bold fs-4" style="color:var(--orange);">{{ plate_carving_area|floatformat:2 }}</div>
+                <div class="small text-muted">雕刻面积 cm²</div>
+            </div>
+            <div class="col-md-4">
+                <div class="fw-bold fs-4" style="color:var(--green);">¥{{ plate_total_amount }}</div>
+                <div class="small text-muted">累计金额</div>
+            </div>
+        </div>
+        <div class="mt-3 small text-muted">
+            按订单下单日统计，已排除取消单
+            {% if plate_range != 'all' and plate_start %}
+            · {{ plate_start|date:"Y-m-d" }} ～ {{ plate_end|date:"Y-m-d" }}
+            {% else %}
+            · 全部历史
+            {% endif %}
+            · 口径与客户管理一致（腐蚀版 / 雕刻版含树脂菲林）
         </div>
     </div>
 </div>
