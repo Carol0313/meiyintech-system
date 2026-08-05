@@ -586,7 +586,7 @@
             <div class="card-body">
                 {% if not order.production_completed_at %}
                 <div class="alert alert-info py-2 small mb-3">
-                    <i class="fa-solid fa-circle-info"></i> 建议先在<a href="{% url 'factory_production_board' %}">生产看板</a>点击「完成生产」后再发货；此处也可直接发货。
+                    <i class="fa-solid fa-circle-info"></i> 建议先在<a href="{% url 'factory_list' %}">工厂工作台</a>点击「完成生产」后再发货；此处也可直接发货。
                 </div>
                 {% endif %}
                 <form method="post" action="{% url 'merchant_order_detail' order.id %}" enctype="multipart/form-data" class="ship-form" onsubmit="return validateShipForm(this)">

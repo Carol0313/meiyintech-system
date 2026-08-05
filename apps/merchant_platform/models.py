@@ -28,6 +28,10 @@ class Factory(models.Model):
     address = models.TextField('工厂地址', blank=True)
     contact_person = models.CharField('联系人', max_length=50, blank=True)
     contact_phone = models.CharField('联系电话', max_length=20, blank=True)
+    description = models.TextField(
+        '工厂说明', blank=True,
+        help_text='如产能方向、主要版类等，供生产人员核对',
+    )
     is_active = models.BooleanField('是否启用', default=True)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
 

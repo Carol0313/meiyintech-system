@@ -163,7 +163,7 @@ class PlateLayoutEligibilityTest(TestCase):
         self.assertEqual(batch.factory_id, factory.id)
         self.assertEqual(self.order.status, 'in_production')
         self.assertEqual(self.order.factory_id, factory.id)
-        self.assertRedirects(response, reverse('factory_production_board'))
+        self.assertRedirects(response, reverse('factory_list'))
 
     def test_plate_batch_detail_get_auto_batch(self):
         """????????? GET ?? 500??????????????"""

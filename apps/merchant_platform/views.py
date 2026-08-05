@@ -35,6 +35,7 @@ from .permissions import (
 from utils.factory_access import get_staff_accessible_factories, staff_can_access_factory
 from utils.order_factory import apply_factory_to_order
 from utils.merchant_context import resolve_merchant_for_user
+from utils.default_factories import ensure_default_factories, DEFAULT_FACTORY_CODES
 from apps.accounts.models import SHIP_DEADLINE_CHOICES, CUSTOMER_CATEGORY_CHOICES
 
 CS_UNPROCESSED_STATUSES = ['pending_confirm', 'design_confirmed', 'pending_payment', 'paid']
@@ -642,23 +643,40 @@ def member_adjust_credit(request, profile_id):
     return redirect('member_list')
 
 
-# ==================== 工厂管理 ====================
+# ==================== 工厂管理（生产工作台） ====================
+
+_DEFAULT_FACTORY_ORDER = {'shanghai': 0, 'nantong': 1, 'guangzhou': 2}
+
+
+def _sort_factories_for_list(factories):
+    """预置三厂按上海→南通→广州排序，其余按名称。"""
+    return sorted(
+        factories,
+        key=lambda f: (_DEFAULT_FACTORY_ORDER.get(f.code, 99), f.name or ''),
+    )
+
 
 @login_required
 @merchant_required
-@staff_permission('factory_manage')
+@staff_permission('order_production', 'factory_manage')
 def factory_list(request):
-    """工厂列表"""
+    """工厂列表：进入各厂生产工作台"""
     merchant = get_merchant(request)
-    factories = get_staff_accessible_factories(request.user, merchant)
-    return render(request, 'merchant/factory_list.html', {'factories': factories})
+    ensure_default_factories(merchant)
+    factories = _sort_factories_for_list(
+        list(get_staff_accessible_factories(request.user, merchant))
+    )
+    is_admin = request.user.user_type == 'merchant_admin'
+    return render(request, 'merchant/factory_list.html', {
+        'factories': factories,
+        'is_merchant_admin': is_admin,
+    })
 
 
 @login_required
-@merchant_required
-@staff_permission('factory_manage')
+@merchant_admin_required
 def factory_add(request):
-    """添加工厂"""
+    """添加工厂（仅商家总管理员）"""
     merchant = get_merchant(request)
     if request.method == 'POST':
         Factory.objects.create(
@@ -668,56 +686,339 @@ def factory_add(request):
             address=request.POST.get('address'),
             contact_person=request.POST.get('contact_person'),
             contact_phone=request.POST.get('contact_phone'),
+            description=request.POST.get('description', ''),
         )
         messages.success(request, '工厂已添加')
         return redirect('factory_list')
     return render(request, 'merchant/factory_form.html', {
         'title': '添加工厂',
         'factory_code_choices': Factory.FACTORY_CODE_CHOICES,
+        'code_readonly': False,
     })
 
 
 @login_required
-@merchant_required
-@staff_permission('factory_manage')
+@merchant_admin_required
 def factory_edit(request, pk):
-    """编辑工厂"""
+    """编辑工厂信息（仅商家总管理员）"""
     merchant = get_merchant(request)
     factory = get_object_or_404(Factory, pk=pk, merchant=merchant)
-    denied = deny_unless_factory_access(request, factory, merchant)
-    if denied:
-        return denied
+    code_readonly = factory.code in DEFAULT_FACTORY_CODES
     if request.method == 'POST':
         factory.name = request.POST.get('name', factory.name)
-        factory.code = request.POST.get('code', factory.code)
+        if not code_readonly:
+            factory.code = request.POST.get('code', factory.code)
         factory.address = request.POST.get('address', factory.address)
         factory.contact_person = request.POST.get('contact_person', factory.contact_person)
         factory.contact_phone = request.POST.get('contact_phone', factory.contact_phone)
+        factory.description = request.POST.get('description', factory.description)
         factory.is_active = request.POST.get('is_active') == 'on'
         factory.save()
         messages.success(request, '工厂信息已更新')
         return redirect('factory_list')
     return render(request, 'merchant/factory_form.html', {
-        'factory': factory, 'title': '编辑工厂',
+        'factory': factory, 'title': '编辑工厂信息',
         'factory_code_choices': Factory.FACTORY_CODE_CHOICES,
+        'code_readonly': code_readonly,
     })
+
+
+def _annotate_workbench_orders(orders, now):
+    """为工作台订单补充预览链接、下载时效与交期预警。"""
+    from datetime import timedelta
+    from utils.order_preview import get_order_board_context
+
+    for order in orders:
+        board_ctx = get_order_board_context(order, dpi=150)
+        order.board_preview_url = board_ctx['preview_url']
+        order.board_production_pdf_url = board_ctx['production_pdf_url']
+        order.board_layout_image_url = board_ctx['layout_image_url']
+        order.board_plate_batch_id = board_ctx['plate_batch_id']
+
+        order.download_sla_status = 'none'
+        order.download_sla_class = ''
+        order.download_sla_title = ''
+        if order.factory_notified_at:
+            if order.factory_downloaded_at:
+                order.download_sla_status = 'done'
+                order.download_sla_class = 'done'
+                order.download_sla_title = '已下载'
+            else:
+                elapsed = (now - order.factory_notified_at).total_seconds() / 60
+                if elapsed > 30:
+                    order.download_sla_status = 'overdue'
+                    order.download_sla_class = 'overdue'
+                    order.download_sla_title = f'已超{int(elapsed - 30)}分'
+                elif elapsed > 15:
+                    order.download_sla_status = 'warning'
+                    order.download_sla_class = 'warning'
+                    order.download_sla_title = f'剩{int(30 - elapsed)}分'
+                else:
+                    order.download_sla_status = 'normal'
+                    order.download_sla_class = 'normal'
+                    order.download_sla_title = '正常'
+
+        order.is_overdue = False
+        order.is_warning = False
+        if order.delivery_date and not order.production_completed_at:
+            delivery_date = order.delivery_date
+            if timezone.is_naive(delivery_date):
+                delivery_date = timezone.make_aware(delivery_date)
+            if delivery_date <= now:
+                order.is_overdue = True
+            elif delivery_date <= now + timedelta(hours=24):
+                order.is_warning = True
+
+
+def _handle_workbench_post(request, merchant, factory, redirect_name='factory_detail'):
+    """处理工作台 POST；成功后 redirect 到本厂工作台。"""
+    if not staff_has_permission(request.user, 'order_production', 'order_ship'):
+        messages.error(request, '您没有访问此功能的权限')
+        return redirect(redirect_name, pk=factory.id)
+
+    action = request.POST.get('action')
+    redirect_kwargs = {'pk': factory.id}
+
+    if action == 'start':
+        order = get_object_or_404(Order, pk=request.POST.get('order_id'), merchant=merchant)
+        denied = deny_unless_order_factory_access(request, order, merchant, 'factory_list')
+        if denied:
+            return denied
+        if order.factory_id != factory.id:
+            messages.error(request, '订单不属于当前工厂')
+            return redirect(redirect_name, **redirect_kwargs)
+        order.production_started_at = timezone.now()
+        order.save(update_fields=['production_started_at'])
+        OrderStatusLog.objects.create(
+            order=order, from_status='in_production', to_status='in_production',
+            operator=request.user, remark='工厂开始生产',
+        )
+        messages.success(request, f'订单 {order.sn} 已开始生产')
+
+    elif action == 'complete':
+        order = get_object_or_404(Order, pk=request.POST.get('order_id'), merchant=merchant)
+        denied = deny_unless_order_factory_access(request, order, merchant, 'factory_list')
+        if denied:
+            return denied
+        if order.factory_id != factory.id:
+            messages.error(request, '订单不属于当前工厂')
+            return redirect(redirect_name, **redirect_kwargs)
+        order.production_completed_at = timezone.now()
+        order.save(update_fields=['production_completed_at'])
+        if request.FILES.get('photo'):
+            ProductionPhoto.objects.create(
+                order=order, photo_type='inspection',
+                image=request.FILES['photo'], uploaded_by=request.user,
+            )
+        OrderStatusLog.objects.create(
+            order=order, from_status='in_production', to_status='in_production',
+            operator=request.user, remark='工厂生产完成',
+        )
+        messages.success(request, f'订单 {order.sn} 已标记生产完成')
+
+    elif action == 'ship':
+        order = get_object_or_404(
+            Order, pk=request.POST.get('order_id'), merchant=merchant,
+            status='in_production', production_completed_at__isnull=False,
+        )
+        denied = deny_unless_order_factory_access(request, order, merchant, 'factory_list')
+        if denied:
+            return denied
+        if order.factory_id != factory.id:
+            messages.error(request, '订单不属于当前工厂')
+            return redirect(redirect_name, **redirect_kwargs)
+        ship_mode = request.POST.get('ship_mode', 'normal')
+        ok, msg = _ship_order_from_board(order, ship_mode, request.POST, request.FILES, request.user)
+        if ok:
+            messages.success(request, msg)
+        else:
+            messages.error(request, msg)
+
+    elif action == 'extend_delivery':
+        order = get_object_or_404(
+            Order, pk=request.POST.get('order_id'), merchant=merchant, status='in_production',
+        )
+        denied = deny_unless_order_factory_access(request, order, merchant, 'factory_list')
+        if denied:
+            return denied
+        if order.factory_id != factory.id:
+            messages.error(request, '订单不属于当前工厂')
+            return redirect(redirect_name, **redirect_kwargs)
+        new_date_str = request.POST.get('new_date', '').strip()
+        reason = request.POST.get('reason', '').strip()
+        if not new_date_str:
+            messages.error(request, '请选择新的交货时间')
+            return redirect(redirect_name, **redirect_kwargs)
+        if not reason:
+            messages.error(request, '请填写延长原因')
+            return redirect(redirect_name, **redirect_kwargs)
+        from datetime import datetime
+        try:
+            new_date = datetime.strptime(new_date_str, '%Y-%m-%dT%H:%M')
+            if timezone.is_naive(new_date):
+                new_date = timezone.make_aware(new_date)
+        except ValueError:
+            messages.error(request, '交货时间格式不正确')
+            return redirect(redirect_name, **redirect_kwargs)
+        original_date = order.delivery_date
+        DeliveryExtension.objects.create(
+            order=order, original_date=original_date, new_date=new_date,
+            reason=reason, created_by=request.user,
+        )
+        order.delivery_date = new_date
+        order.save(update_fields=['delivery_date'])
+        OrderStatusLog.objects.create(
+            order=order, from_status='in_production', to_status='in_production',
+            operator=request.user,
+            remark=f'延长交货: {original_date} -> {new_date}，原因: {reason}',
+        )
+        messages.success(request, f'订单 {order.sn} 交货时间已延长至 {new_date.strftime("%m-%d %H:%M")}')
+
+    elif action == 'upload_production_photo':
+        order = get_object_or_404(Order, pk=request.POST.get('order_id'), merchant=merchant)
+        denied = deny_unless_order_factory_access(request, order, merchant, 'factory_list')
+        if denied:
+            return denied
+        if order.factory_id != factory.id:
+            messages.error(request, '订单不属于当前工厂')
+            return redirect(redirect_name, **redirect_kwargs)
+        photo = request.FILES.get('photo')
+        if photo:
+            ProductionPhoto.objects.create(
+                order=order, photo_type='production',
+                image=photo, uploaded_by=request.user,
+            )
+            messages.success(request, f'订单 {order.sn} 生产照片已上传')
+        else:
+            messages.warning(request, '未选择照片')
+
+    elif action == 'batch_ship':
+        shipped_count = 0
+        errors = []
+        for key in request.POST:
+            if not key.startswith('ship_order_'):
+                continue
+            order_id = key[11:]
+            try:
+                order = Order.objects.get(
+                    pk=order_id, merchant=merchant, status='in_production',
+                    production_completed_at__isnull=False, factory_id=factory.id,
+                )
+            except Order.DoesNotExist:
+                continue
+            if not staff_can_access_factory(request.user, order.factory, merchant):
+                errors.append(f'{order.sn}：无权操作该工厂订单')
+                continue
+            ship_mode = request.POST.get(f'ship_mode_{order_id}', 'self')
+            if ship_mode == 'private':
+                errors.append(f'{order.sn}：批量发货不支持扫码填地址，请单独发货')
+                continue
+            prefix_data = {
+                'tracking_number': request.POST.get(f'tracking_number_{order_id}', ''),
+                'tracking_company': request.POST.get(f'tracking_company_{order_id}', '顺丰速运'),
+            }
+            ok, msg = _ship_order_from_board(
+                order, ship_mode, prefix_data, request.FILES, request.user,
+                file_key=f'photo_{order_id}',
+            )
+            if ok:
+                shipped_count += 1
+            else:
+                errors.append(msg)
+        if shipped_count > 0:
+            messages.success(request, f'已成功批量发货 {shipped_count} 个订单')
+        if errors:
+            for err in errors[:3]:
+                messages.warning(request, err)
+        if shipped_count == 0 and not errors:
+            messages.warning(request, '未选中任何订单，请勾选需要发货的订单')
+
+    return redirect(redirect_name, **redirect_kwargs)
 
 
 @login_required
 @merchant_required
-@staff_permission('factory_manage')
+@staff_permission('order_production', 'factory_manage')
 def factory_detail(request, pk):
-    """工厂详情页：设备状态 + 库存管理"""
+    """工厂生产工作台：按厂看单、下载文件、核要求、开产/完工/发货"""
     merchant = get_merchant(request)
     factory = get_object_or_404(Factory, pk=pk, merchant=merchant)
     denied = deny_unless_factory_access(request, factory, merchant)
     if denied:
         return denied
 
-    # 确保设备状态记录存在
+    if request.method == 'POST':
+        return _handle_workbench_post(request, merchant, factory)
+
+    from datetime import timedelta
+    now = timezone.now()
+    base_qs = Order.objects.filter(
+        merchant=merchant, factory_id=factory.id, status='in_production',
+    ).prefetch_related('items', 'items__plate_batch', 'customer')
+
+    pending_orders = list(base_qs.filter(production_started_at__isnull=True).order_by('created_at'))
+    active_orders = list(base_qs.filter(
+        production_started_at__isnull=False, production_completed_at__isnull=True,
+    ).order_by('production_started_at'))
+    completed_orders = list(base_qs.filter(
+        production_completed_at__isnull=False,
+    ).order_by('-production_completed_at'))
+
+    _annotate_workbench_orders(pending_orders + active_orders + completed_orders, now)
+
+    stage = request.GET.get('stage', 'pending')
+    if stage not in ('pending', 'active', 'completed'):
+        stage = 'pending'
+
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_end = today_start + timedelta(days=1)
+    today_completed = base_qs.filter(
+        production_completed_at__gte=today_start, production_completed_at__lt=today_end,
+    )
+    today_started = base_qs.filter(
+        production_started_at__gte=today_start, production_started_at__lt=today_end,
+    )
+    today_shipped = merchant.orders.filter(
+        factory_id=factory.id, shipped_at__gte=today_start, shipped_at__lt=today_end,
+    )
+
+    def calc_area(order_qs):
+        from django.db.models import Sum
+        return OrderItem.objects.filter(order__in=order_qs).aggregate(s=Sum('area'))['s'] or 0
+
+    return render(request, 'merchant/factory_workbench.html', {
+        'factory': factory,
+        'pending_orders': pending_orders,
+        'active_orders': active_orders,
+        'completed_orders': completed_orders,
+        'stage': stage,
+        'is_merchant_admin': request.user.user_type == 'merchant_admin',
+        'stats': {
+            'pending': len(pending_orders),
+            'active': len(active_orders),
+            'completed': len(completed_orders),
+        },
+        'today_stats': {
+            'completed_count': today_completed.count(),
+            'completed_area': calc_area(today_completed),
+            'started_count': today_started.count(),
+            'started_area': calc_area(today_started),
+            'shipped_count': today_shipped.count(),
+            'shipped_area': calc_area(today_shipped),
+        },
+    })
+
+
+@login_required
+@merchant_admin_required
+def factory_settings(request, pk):
+    """工厂设置：设备状态 + 库存（仅总管理员）"""
+    merchant = get_merchant(request)
+    factory = get_object_or_404(Factory, pk=pk, merchant=merchant)
+
     equipment_status, _ = FactoryEquipmentStatus.objects.get_or_create(
         factory=factory,
-        defaults={'status_text': '一切正常'}
+        defaults={'status_text': '一切正常'},
     )
 
     if request.method == 'POST':
@@ -736,7 +1037,7 @@ def factory_detail(request, pk):
                 category=request.POST.get('category', ''),
                 quantity=request.POST.get('quantity', ''),
                 unit=request.POST.get('unit', ''),
-                notes=request.POST.get('notes', '')
+                notes=request.POST.get('notes', ''),
             )
             messages.success(request, '库存项已添加')
 
@@ -757,19 +1058,17 @@ def factory_detail(request, pk):
             inv.delete()
             messages.success(request, '库存项已删除')
 
-        return redirect('factory_detail', pk=pk)
+        return redirect('factory_settings', pk=pk)
 
-    inventories = factory.inventories.all()
     return render(request, 'merchant/factory_detail.html', {
         'factory': factory,
         'equipment_status': equipment_status,
-        'inventories': inventories,
+        'inventories': factory.inventories.all(),
     })
 
 
 @login_required
-@merchant_required
-@staff_permission('factory_manage')
+@merchant_admin_required
 def export_inventory(request, pk):
     """导出工厂库存盘点表Excel"""
     import openpyxl
@@ -779,9 +1078,6 @@ def export_inventory(request, pk):
 
     merchant = get_merchant(request)
     factory = get_object_or_404(Factory, pk=pk, merchant=merchant)
-    denied = deny_unless_factory_access(request, factory, merchant)
-    if denied:
-        return denied
     inventories = factory.inventories.all().order_by('category', 'name')
 
     wb = openpyxl.Workbook()
@@ -2334,351 +2630,9 @@ def recognize_express_label(request):
 @merchant_required
 @staff_permission('order_production', 'factory_manage')
 def factory_production_board(request):
-    """工厂生产看板 - 显示待生产/生产中/已完成的订单"""
-    merchant = get_merchant(request)
-    factories = get_staff_accessible_factories(request.user, merchant)
-    factory_ids = list(factories.values_list('id', flat=True))
+    """旧生产看板入口：重定向到工厂列表（生产工作台）。"""
+    return redirect('factory_list')
 
-    # 按生产状态分组
-    base_qs = Order.objects.filter(
-        merchant=merchant, factory_id__in=factory_ids, status='in_production',
-    ).prefetch_related(
-        'items', 'items__plate_batch', 'customer',
-    )
-
-    # 待生产：未开始
-    pending_orders = list(base_qs.filter(production_started_at__isnull=True).order_by('created_at'))
-    # 生产中：已开始但未完成
-    active_orders = list(base_qs.filter(
-        production_started_at__isnull=False, production_completed_at__isnull=True,
-    ).order_by('production_started_at'))
-    # 已完成：生产完成待发货
-    completed_orders = list(base_qs.filter(
-        production_completed_at__isnull=False,
-    ).order_by('-production_completed_at'))
-
-    from utils.order_preview import get_order_board_context
-    for order in pending_orders + active_orders + completed_orders:
-        board_ctx = get_order_board_context(order, dpi=150)
-        order.board_preview_url = board_ctx['preview_url']
-        order.board_production_pdf_url = board_ctx['production_pdf_url']
-        order.board_layout_image_url = board_ctx['layout_image_url']
-        order.board_plate_batch_id = board_ctx['plate_batch_id']
-
-    # 【新增】为看板订单计算工厂下载时效状态
-    now = timezone.now()
-    def _calc_download_sla(order):
-        """计算工厂下载时效状态"""
-        order.download_sla_status = 'none'
-        order.download_sla_class = ''
-        order.download_sla_title = ''
-        if order.factory_notified_at:
-            if order.factory_downloaded_at:
-                order.download_sla_status = 'done'
-                order.download_sla_class = 'done'
-                order.download_sla_title = '已下载'
-            else:
-                elapsed = (now - order.factory_notified_at).total_seconds() / 60
-                if elapsed > 30:
-                    order.download_sla_status = 'overdue'
-                    order.download_sla_class = 'overdue'
-                    order.download_sla_title = f'已超{int(elapsed - 30)}分'
-                elif elapsed > 15:
-                    order.download_sla_status = 'warning'
-                    order.download_sla_class = 'warning'
-                    order.download_sla_title = f'剩{int(30 - elapsed)}分'
-                else:
-                    order.download_sla_status = 'normal'
-                    order.download_sla_class = 'normal'
-                    order.download_sla_title = '正常'
-    for o in pending_orders + active_orders + completed_orders:
-        _calc_download_sla(o)
-
-    from datetime import timedelta
-    def _calc_delivery_urgency(order):
-        order.is_overdue = False
-        order.is_warning = False
-        if not order.delivery_date or order.production_completed_at:
-            return
-        delivery_date = order.delivery_date
-        if timezone.is_naive(delivery_date):
-            delivery_date = timezone.make_aware(delivery_date)
-        if delivery_date <= now:
-            order.is_overdue = True
-        elif delivery_date <= now + timedelta(hours=24):
-            order.is_warning = True
-
-    for o in pending_orders + active_orders:
-        _calc_delivery_urgency(o)
-
-    # 处理POST操作
-    if request.method == 'POST':
-        if not staff_has_permission(request.user, 'order_production', 'order_ship'):
-            messages.error(request, '您没有访问此功能的权限')
-            return redirect('factory_production_board')
-
-        action = request.POST.get('action')
-
-        if action == 'start':
-            order_id = request.POST.get('order_id')
-            order = get_object_or_404(Order, pk=order_id, merchant=merchant)
-            denied = deny_unless_order_factory_access(request, order, merchant, 'factory_production_board')
-            if denied:
-                return denied
-            order.production_started_at = timezone.now()
-            order.save(update_fields=['production_started_at'])
-            OrderStatusLog.objects.create(
-                order=order, from_status='in_production', to_status='in_production',
-                operator=request.user, remark='工厂开始生产'
-            )
-            messages.success(request, f'订单 {order.sn} 已开始生产')
-        elif action == 'complete':
-            order_id = request.POST.get('order_id')
-            order = get_object_or_404(Order, pk=order_id, merchant=merchant)
-            denied = deny_unless_order_factory_access(request, order, merchant, 'factory_production_board')
-            if denied:
-                return denied
-            order.production_completed_at = timezone.now()
-            order.save(update_fields=['production_completed_at'])
-            # 上传生产照片
-            if request.FILES.get('photo'):
-                ProductionPhoto.objects.create(
-                    order=order,
-                    photo_type='inspection',
-                    image=request.FILES['photo'],
-                    uploaded_by=request.user
-                )
-            OrderStatusLog.objects.create(
-                order=order, from_status='in_production', to_status='in_production',
-                operator=request.user, remark='工厂生产完成'
-            )
-            messages.success(request, f'订单 {order.sn} 已标记生产完成')
-        elif action == 'ship':
-            order_id = request.POST.get('order_id')
-            order = get_object_or_404(
-                Order, pk=order_id, merchant=merchant,
-                status='in_production', production_completed_at__isnull=False,
-            )
-            denied = deny_unless_order_factory_access(request, order, merchant, 'factory_production_board')
-            if denied:
-                return denied
-            ship_mode = request.POST.get('ship_mode', 'normal')
-            ok, msg = _ship_order_from_board(order, ship_mode, request.POST, request.FILES, request.user)
-            if ok:
-                messages.success(request, msg)
-            else:
-                messages.error(request, msg)
-        elif action == 'extend_delivery':
-            order_id = request.POST.get('order_id')
-            order = get_object_or_404(Order, pk=order_id, merchant=merchant, status='in_production')
-            denied = deny_unless_order_factory_access(request, order, merchant, 'factory_production_board')
-            if denied:
-                return denied
-            new_date_str = request.POST.get('new_date', '').strip()
-            reason = request.POST.get('reason', '').strip()
-            if not new_date_str:
-                messages.error(request, '请选择新的交货时间')
-                return redirect('factory_production_board')
-            if not reason:
-                messages.error(request, '请填写延长原因')
-                return redirect('factory_production_board')
-            from datetime import datetime
-            try:
-                new_date = datetime.strptime(new_date_str, '%Y-%m-%dT%H:%M')
-                if timezone.is_naive(new_date):
-                    new_date = timezone.make_aware(new_date)
-            except ValueError:
-                messages.error(request, '交货时间格式不正确')
-                return redirect('factory_production_board')
-            original_date = order.delivery_date
-            DeliveryExtension.objects.create(
-                order=order,
-                original_date=original_date,
-                new_date=new_date,
-                reason=reason,
-                created_by=request.user,
-            )
-            order.delivery_date = new_date
-            order.save(update_fields=['delivery_date'])
-            OrderStatusLog.objects.create(
-                order=order, from_status='in_production', to_status='in_production',
-                operator=request.user,
-                remark=f'延长交货: {original_date} -> {new_date}，原因: {reason}',
-            )
-            messages.success(request, f'订单 {order.sn} 交货时间已延长至 {new_date.strftime("%m-%d %H:%M")}')
-            return redirect('factory_production_board')
-        elif action == 'upload_production_photo':
-            order_id = request.POST.get('order_id')
-            order = get_object_or_404(Order, pk=order_id, merchant=merchant)
-            denied = deny_unless_order_factory_access(request, order, merchant, 'factory_production_board')
-            if denied:
-                return denied
-            photo = request.FILES.get('photo')
-            if photo:
-                ProductionPhoto.objects.create(
-                    order=order,
-                    photo_type='production',
-                    image=photo,
-                    uploaded_by=request.user
-                )
-                messages.success(request, f'订单 {order.sn} 生产照片已上传')
-            else:
-                messages.warning(request, '未选择照片')
-            return redirect('factory_production_board')
-        elif action == 'batch_ship':
-            shipped_count = 0
-            errors = []
-            for key in request.POST:
-                if not key.startswith('ship_order_'):
-                    continue
-                order_id = key[11:]
-                try:
-                    order = Order.objects.get(
-                        pk=order_id, merchant=merchant, status='in_production',
-                        production_completed_at__isnull=False,
-                    )
-                except Order.DoesNotExist:
-                    continue
-                if order.factory_id and not staff_can_access_factory(request.user, order.factory, merchant):
-                    errors.append(f'{order.sn}：无权操作该工厂订单')
-                    continue
-                ship_mode = request.POST.get(f'ship_mode_{order_id}', 'self')
-                if ship_mode == 'private':
-                    errors.append(f'{order.sn}：批量发货不支持扫码填地址，请单独发货')
-                    continue
-                prefix_data = {
-                    'tracking_number': request.POST.get(f'tracking_number_{order_id}', ''),
-                    'tracking_company': request.POST.get(f'tracking_company_{order_id}', '顺丰速运'),
-                }
-                ok, msg = _ship_order_from_board(
-                    order, ship_mode, prefix_data, request.FILES, request.user,
-                    file_key=f'photo_{order_id}',
-                )
-                if ok:
-                    shipped_count += 1
-                else:
-                    errors.append(msg)
-            if shipped_count > 0:
-                messages.success(request, f'已成功批量发货 {shipped_count} 个订单')
-            if errors:
-                for err in errors[:3]:
-                    messages.warning(request, err)
-            if shipped_count == 0 and not errors:
-                messages.warning(request, '未选中任何订单，请勾选需要发货的订单')
-        return redirect('factory_production_board')
-
-    # 计算下次刷新时间（整点刷新，下午1点开始工作）
-    next_refresh = now.replace(minute=0, second=0, microsecond=0)
-    if next_refresh <= now:
-        next_refresh = next_refresh.replace(hour=(next_refresh.hour + 1) % 24)
-    seconds_until_refresh = int((next_refresh - now).total_seconds())
-
-    # 即将逾期：距离交货时间不到24小时且尚未完成的订单
-    from datetime import timedelta
-    overdue_threshold = now + timedelta(hours=24)
-    overdue_orders = base_qs.filter(
-        delivery_date__isnull=False,
-        delivery_date__lte=overdue_threshold,
-        production_completed_at__isnull=True
-    )
-
-    # ========== 今日生产概览统计 ==========
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    today_end = today_start + timedelta(days=1)
-
-    # 今日已完成（今天生产完成的）
-    today_completed = base_qs.filter(
-        production_completed_at__gte=today_start,
-        production_completed_at__lt=today_end
-    )
-    # 今日开始生产
-    today_started = base_qs.filter(
-        production_started_at__gte=today_start,
-        production_started_at__lt=today_end
-    )
-    # 今日发货的
-    today_shipped = merchant.orders.filter(
-        status='received',
-        shipped_at__gte=today_start,
-        shipped_at__lt=today_end
-    )
-
-    # 计算各状态的面积（从OrderItem.area汇总）
-    def calc_area(order_qs):
-        from django.db.models import Sum
-        total = OrderItem.objects.filter(order__in=order_qs).aggregate(s=Sum('area'))['s'] or 0
-        return total
-
-    today_stats = {
-        'completed_count': today_completed.count(),
-        'completed_area': calc_area(today_completed),
-        'started_count': today_started.count(),
-        'started_area': calc_area(today_started),
-        'shipped_count': today_shipped.count(),
-        'shipped_area': calc_area(today_shipped),
-    }
-
-    # ========== 工厂产能排行（按做版面积，按材料分类） ==========
-    # 统计今日各工厂的做版面积（按材料分类）
-    from django.db.models import Sum, Count
-    factory_capacity = []
-    for factory in factories:
-        # 该工厂今日已完成生产的订单
-        factory_orders = base_qs.filter(
-            factory=factory,
-            production_completed_at__gte=today_start,
-            production_completed_at__lt=today_end
-        )
-        # 按材料分组统计面积
-        material_stats = OrderItem.objects.filter(
-            order__in=factory_orders
-        ).values('material').annotate(
-            total_area=Sum('area'),
-            order_count=Count('order', distinct=True)
-        ).order_by('-total_area')
-
-        # 材料名称映射
-        material_name_map = dict(OrderItem._meta.get_field('material').choices)
-
-        factory_data = {
-            'factory': factory,
-            'total_orders': factory_orders.count(),
-            'total_area': calc_area(factory_orders),
-            'materials': [
-                {
-                    'name': material_name_map.get(m['material'], m['material']),
-                    'area': m['total_area'] or 0,
-                    'orders': m['order_count']
-                }
-                for m in material_stats
-            ]
-        }
-        if factory_data['total_area'] > 0 or factory_data['total_orders'] > 0:
-            factory_capacity.append(factory_data)
-
-    # 按总面积排序
-    factory_capacity.sort(key=lambda x: x['total_area'], reverse=True)
-
-    ctx = {
-        'pending_orders': pending_orders,
-        'active_orders': active_orders,
-        'completed_orders': completed_orders,
-        'extendable_orders': pending_orders + active_orders + completed_orders,
-        'factories': factories,
-        'now': now,
-        'next_refresh': next_refresh,
-        'seconds_until_refresh': seconds_until_refresh,
-        'overdue_orders': overdue_orders,
-        'stats': {
-            'pending': len(pending_orders),
-            'active': len(active_orders),
-            'completed': len(completed_orders),
-            'overdue': overdue_orders.count(),
-        },
-        'today_stats': today_stats,
-        'factory_capacity': factory_capacity,
-    }
-    return render(request, 'merchant/factory_production_board.html', ctx)
 
 
 # ==================== 补版管理 ====================
@@ -3529,7 +3483,7 @@ def plate_batch_detail(request, batch_id):
             dispatched, skipped = dispatch_plate_batch_to_factory(
                 batch, factory, request.user, production_cycle=production_cycle,
             )
-            msg = f'拼版已确认并下发至{factory.name}，{len(dispatched)} 个订单已进入生产看板'
+            msg = f'拼版已确认并下发至{factory.name}，{len(dispatched)} 个订单已进入工厂工作台'
             if skipped:
                 msg += f'（{len(skipped)} 个订单状态不符已跳过）'
             messages.success(request, msg)
@@ -3557,9 +3511,9 @@ def plate_batch_detail(request, batch_id):
             else:
                 messages.success(
                     request,
-                    f'已下发至{factory.name}，{len(dispatched)} 个订单已进入生产看板',
+                    f'已下发至{factory.name}，{len(dispatched)} 个订单已进入工厂工作台',
                 )
-            return redirect('factory_production_board')
+            return redirect('factory_list')
 
         elif action == 'regenerate_files':
             try:
@@ -3718,9 +3672,9 @@ def plate_batch_detail(request, batch_id):
                     if dispatched:
                         messages.success(
                             request,
-                            f'拼版 PDF 已上传并下发至{factory.name}，{len(dispatched)} 个订单已进入生产看板',
+                            f'拼版 PDF 已上传并下发至{factory.name}，{len(dispatched)} 个订单已进入工厂工作台',
                         )
-                        return redirect('factory_production_board')
+                        return redirect('factory_list')
 
                 if affected_orders:
                     messages.success(
@@ -3840,7 +3794,7 @@ def plate_batch_confirm(request, batch_id):
         request.user,
         production_cycle=request.POST.get('production_cycle', 24),
     )
-    msg = f'拼版批次已确认并下发至{factory.name}，{len(dispatched)} 个订单已进入生产看板'
+    msg = f'拼版批次已确认并下发至{factory.name}，{len(dispatched)} 个订单已进入工厂工作台'
     if skipped:
         msg += f'（{len(skipped)} 个订单已跳过）'
     messages.success(request, msg)

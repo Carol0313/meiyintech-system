@@ -1,0 +1,183 @@
+<div class="wb-card" id="ship-card-{{ order.id }}">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+            {% if stage == 'completed' %}
+            <input class="form-check-input ship-check me-1" type="checkbox" data-order-id="{{ order.id }}">
+            {% endif %}
+            <a class="wb-sn" href="{% url 'merchant_order_detail' order.id %}">{{ order.sn }}</a>
+            {% if order.download_sla_status != 'none' %}
+            <span class="sla {{ order.download_sla_class }}"><i class="fa-solid fa-download"></i> {{ order.download_sla_title }}</span>
+            {% endif %}
+            {% if order.is_overdue %}<span class="badge bg-danger ms-1">已逾期</span>
+            {% elif order.is_warning %}<span class="badge bg-warning text-dark ms-1">即将到期</span>{% endif %}
+        </div>
+        <div class="text-muted small">
+            {% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% endif %}
+        </div>
+    </div>
+    <div class="wb-meta">
+        <i class="fa-solid fa-user"></i>
+        {{ order.customer.phone|slice:":3" }}****{{ order.customer.phone|slice:"-4:" }}
+        {% if order.get_customer_category_display_label %}
+        · {{ order.get_customer_category_display_label }}
+        {% endif %}
+    </div>
+
+    <div class="d-flex gap-3 mt-2">
+        <div style="width:72px;height:72px;background:#f1f5f9;border-radius:8px;overflow:hidden;flex-shrink:0;cursor:pointer;"
+             {% if order.board_preview_url %}onclick="showPreview('{{ order.board_preview_url|escapejs }}', '{{ order.sn|escapejs }}')"{% endif %}>
+            {% if order.board_preview_url %}
+            <img src="{{ order.board_preview_url }}" alt="预览" style="width:100%;height:100%;object-fit:cover;" loading="lazy">
+            {% else %}
+            <div class="d-flex h-100 align-items-center justify-content-center text-muted"><i class="fa-solid fa-image"></i></div>
+            {% endif %}
+        </div>
+        <div class="small flex-grow-1">
+            {% for item in order.items.all %}
+            <div class="fw-semibold">{{ item.get_product_name_display }} · {{ item.get_material_display }} {{ item.thickness }}mm</div>
+            <div class="text-muted">{{ item.length_mm }} × {{ item.width_mm }}mm × {{ item.quantity }}
+                {% if item.depth %} · 深度：{{ item.depth }}{% endif %}
+            </div>
+            {% if item.special_requests %}
+            <div class="text-warning-emphasis">规格备注：{{ item.special_requests }}</div>
+            {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if order.special_requests %}
+    <div class="wb-req">
+        <strong>订单特殊要求</strong>
+        {{ order.special_requests }}
+    </div>
+    {% endif %}
+
+    <div class="wb-downloads mt-2">
+        {% if order.board_production_pdf_url %}
+        <a href="{{ order.board_production_pdf_url }}" target="_blank" rel="noopener">
+            <i class="fa-solid fa-file-pdf"></i> 生产 PDF
+        </a>
+        {% endif %}
+        {% if order.board_layout_image_url %}
+        <a href="{{ order.board_layout_image_url }}" target="_blank" rel="noopener">
+            <i class="fa-solid fa-table-cells"></i> 拼版图
+        </a>
+        {% endif %}
+        <a href="{% url 'download_order_files' order.id %}">
+            <i class="fa-solid fa-download"></i> 源文件打包
+        </a>
+    </div>
+
+    {% if stage == 'pending' %}
+    <div class="wb-actions">
+        <form method="post" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="start">
+            <input type="hidden" name="order_id" value="{{ order.id }}">
+            <button type="submit" class="btn btn-sm btn-warning">开始生产</button>
+        </form>
+    </div>
+    {% if order.is_overdue or order.is_warning %}
+    <div class="extend-box">
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="extend_delivery">
+            <input type="hidden" name="order_id" value="{{ order.id }}">
+            <div class="col-md-4">
+                <label class="form-label small mb-0">延长交货至</label>
+                <input type="datetime-local" name="new_date" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small mb-0">原因</label>
+                <input type="text" name="reason" class="form-control form-control-sm" required placeholder="延长原因">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">延长交期</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+    {% elif stage == 'active' %}
+    <div class="wb-actions">
+        <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="complete">
+            <input type="hidden" name="order_id" value="{{ order.id }}">
+            <input type="file" name="photo" class="form-control form-control-sm" style="max-width:220px;" accept="image/*">
+            <button type="submit" class="btn btn-sm btn-success">完成生产</button>
+        </form>
+    </div>
+    {% if order.is_overdue or order.is_warning %}
+    <div class="extend-box">
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="extend_delivery">
+            <input type="hidden" name="order_id" value="{{ order.id }}">
+            <div class="col-md-4">
+                <label class="form-label small mb-0">延长交货至</label>
+                <input type="datetime-local" name="new_date" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small mb-0">原因</label>
+                <input type="text" name="reason" class="form-control form-control-sm" required placeholder="延长原因">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">延长交期</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="wb-meta mt-2 text-success">
+        <i class="fa-solid fa-check-circle"></i> 生产完成 {{ order.production_completed_at|date:"m-d H:i" }}
+    </div>
+    <div class="kb-ship-panel mt-2">
+        <form method="post" enctype="multipart/form-data" class="ship-form" data-order-id="{{ order.id }}"
+              onsubmit="return validateShipForm(this)">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="ship">
+            <input type="hidden" name="order_id" value="{{ order.id }}">
+            <div class="ship-mode-tabs">
+                <label><input type="radio" name="ship_mode" value="normal" onchange="switchShipMode(this)"><span>常规快递</span></label>
+                <label><input type="radio" name="ship_mode" value="private" checked onchange="switchShipMode(this)"><span>顺丰扫码填地址</span></label>
+                <label><input type="radio" name="ship_mode" value="self" onchange="switchShipMode(this)"><span>自行派送</span></label>
+            </div>
+            <div class="ship-fields ship-fields-normal">
+                <div class="mb-2">
+                    <label class="small">快递单号</label>
+                    <input type="text" name="tracking_number" class="form-control form-control-sm" disabled>
+                </div>
+                <div class="mb-2">
+                    <label class="small">快递公司</label>
+                    <select name="tracking_company" class="form-select form-select-sm" disabled>
+                        <option value="顺丰速运" selected>顺丰速运</option>
+                        <option value="中通快递">中通快递</option>
+                        <option value="圆通速递">圆通速递</option>
+                        <option value="韵达快递">韵达快递</option>
+                        <option value="申通快递">申通快递</option>
+                    </select>
+                </div>
+            </div>
+            <div class="ship-fields ship-fields-private active">
+                <div class="mb-2">
+                    <label class="small">快递单照片</label>
+                    <input type="file" name="express_label_image" class="form-control form-control-sm express-label-input" accept="image/*" onchange="scanExpressLabel(this)">
+                    <div class="express-scan-status ship-hint mt-1" style="display:none;"></div>
+                </div>
+                <div class="mb-2">
+                    <label class="small">顺丰预打印单号</label>
+                    <input type="text" name="tracking_number" class="form-control form-control-sm express-tracking-input">
+                </div>
+                <input type="hidden" name="tracking_company" value="顺丰速运" class="private-company-field">
+            </div>
+            <div class="ship-fields ship-fields-self">
+                <div class="mb-2">
+                    <label class="small">送达照片（可选）</label>
+                    <input type="file" name="photo" class="form-control form-control-sm" accept="image/*" disabled>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary mt-1">确认发货</button>
+        </form>
+    </div>
+    {% endif %}
+</div>

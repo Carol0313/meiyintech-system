@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}{{ factory.name }} - 工厂管理{% endblock %}
+{% block title %}{{ factory.name }} - 工厂设置{% endblock %}
 {% block page_title %}{{ factory.name }}{% endblock %}
 {% block page_subtitle %}设备状态与库存管理{% endblock %}
 
@@ -16,6 +16,9 @@
 <div class="mb-3">
     <a href="{% url 'factory_list' %}" class="btn btn-outline-secondary btn-sm">
         <i class="fa-solid fa-arrow-left"></i> 返回工厂列表
+    </a>
+    <a href="{% url 'factory_detail' factory.id %}" class="btn btn-outline-primary btn-sm ms-2">
+        <i class="fa-solid fa-industry"></i> 进入工作台
     </a>
     <a href="{% url 'factory_edit' factory.id %}" class="btn btn-outline-primary btn-sm ms-2">
         <i class="fa-solid fa-pencil"></i> 编辑工厂信息

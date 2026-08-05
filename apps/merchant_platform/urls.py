@@ -12,10 +12,11 @@ urlpatterns = [
     path('members/<int:profile_id>/approve/', views.member_approve, name='member_approve'),
     path('members/<int:profile_id>/reject/', views.member_reject, name='member_reject'),
     path('members/<int:profile_id>/adjust-credit/', views.member_adjust_credit, name='member_adjust_credit'),
-    # 工厂管理
+    # 工厂管理（生产工作台）
     path('factories/', views.factory_list, name='factory_list'),
     path('factories/add/', views.factory_add, name='factory_add'),
     path('factories/<uuid:pk>/edit/', views.factory_edit, name='factory_edit'),
+    path('factories/<uuid:pk>/settings/', views.factory_settings, name='factory_settings'),
     path('factories/<uuid:pk>/', views.factory_detail, name='factory_detail'),
     path('factories/<uuid:pk>/export-inventory/', views.export_inventory, name='export_inventory'),
     # 商品规格
