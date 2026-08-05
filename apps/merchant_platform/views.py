@@ -662,11 +662,20 @@ def _sort_factories_for_list(factories):
 def factory_list(request):
     """工厂列表：进入各厂生产工作台"""
     merchant = get_merchant(request)
-    ensure_default_factories(merchant)
-    factories = _sort_factories_for_list(
-        list(get_staff_accessible_factories(request.user, merchant))
-    )
     is_admin = request.user.user_type == 'merchant_admin'
+    try:
+        ensure_default_factories(merchant)
+        factories = _sort_factories_for_list(
+            list(get_staff_accessible_factories(request.user, merchant))
+        )
+    except Exception as exc:
+        # 常见原因：未执行 migrate（缺少 description 字段）
+        logger.exception('factory_list failed: %s', exc)
+        messages.error(
+            request,
+            '工厂列表加载失败。若刚更新代码，请先执行：python manage.py migrate merchant_platform',
+        )
+        factories = []
     return render(request, 'merchant/factory_list.html', {
         'factories': factories,
         'is_merchant_admin': is_admin,
