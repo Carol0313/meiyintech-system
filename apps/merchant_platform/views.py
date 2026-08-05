@@ -4421,11 +4421,17 @@ def pending_plate_orders(request):
                     'item': item,
                 })
 
-    batch_downloads = list(
-        OrderSourceBatchDownload.objects.filter(merchant=merchant)
-        .select_related('created_by')
-        .order_by('-created_at')[:50]
-    )
+    batch_downloads = []
+    try:
+        batch_downloads = list(
+            OrderSourceBatchDownload.objects.filter(merchant=merchant)
+            .select_related('created_by')
+            .order_by('-created_at')[:50]
+        )
+    except Exception as e:
+        # 常见原因：生产环境未执行 migrate（缺 ordersourcebatchdownload 表）
+        logger.error('加载合并下载记录失败: %s', e, exc_info=True)
+        messages.warning(request, '合并下载记录暂不可用，请联系管理员执行数据库迁移后重试')
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
