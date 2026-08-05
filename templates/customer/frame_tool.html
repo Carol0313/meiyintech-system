@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}画框小工具{% endblock %}
+{% block page_title %}画框小工具{% endblock %}
+{% block page_subtitle %}红框辅助工具（站外下载）{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-start gap-3 mb-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center text-white"
+                         style="width:48px;height:48px;background:linear-gradient(135deg,#2563eb,#1d4ed8);flex-shrink:0;">
+                        <i class="fa-solid fa-vector-square"></i>
+                    </div>
+                    <div>
+                        <h5 class="mb-1">画框小工具</h5>
+                        <p class="text-muted small mb-0">用于在稿件上绘制/调整红框，辅助下单识别。工具仍在开发中。</p>
+                    </div>
+                </div>
+                {% if download_url %}
+                <a href="{{ download_url }}" class="btn btn-primary" target="_blank" rel="noopener">
+                    <i class="fa-solid fa-download"></i> 下载工具
+                </a>
+                {% else %}
+                <div class="alert alert-light border mb-0">
+                    <i class="fa-solid fa-hourglass-half text-warning"></i>
+                    工具开发中，下载链接即将上线。就绪后将在此提供下载。
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

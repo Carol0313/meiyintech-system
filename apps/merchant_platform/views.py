@@ -243,6 +243,16 @@ def merchant_dashboard(request):
     return render(request, 'merchant/dashboard.html', ctx)
 
 
+@login_required
+@merchant_required
+def merchant_layout_tool(request):
+    """智能拼版小工具：占位页，下载链接由 LAYOUT_TOOL_DOWNLOAD_URL 配置。"""
+    from django.conf import settings as dj_settings
+    return render(request, 'merchant/layout_tool.html', {
+        'download_url': getattr(dj_settings, 'LAYOUT_TOOL_DOWNLOAD_URL', ''),
+    })
+
+
 # ==================== 数据分析中心 ====================
 
 @login_required

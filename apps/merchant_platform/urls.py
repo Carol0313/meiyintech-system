@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('', views.merchant_dashboard, name='merchant_dashboard'),
+    path('tools/layout/', views.merchant_layout_tool, name='merchant_layout_tool'),
     path('analytics/', views.merchant_analytics, name='merchant_analytics'),
     path('settings/', views.merchant_settings, name='merchant_settings'),
     # 客户管理

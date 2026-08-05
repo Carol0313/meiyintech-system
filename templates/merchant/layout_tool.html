@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}智能拼版小工具{% endblock %}
+{% block page_title %}智能拼版小工具{% endblock %}
+{% block page_subtitle %}站外拼版辅助（下载安装后使用）{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-start gap-3 mb-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center text-white"
+                         style="width:48px;height:48px;background:linear-gradient(135deg,#0d9488,#0f766e);flex-shrink:0;">
+                        <i class="fa-solid fa-table-cells"></i>
+                    </div>
+                    <div>
+                        <h5 class="mb-1">智能拼版小工具</h5>
+                        <p class="text-muted small mb-0">
+                            请先在订单管理下载源文件（文件名含厚度与阴阳片），用本工具打开相同备注的文件拼版，再上传制版并下发工厂工作台。
+                        </p>
+                    </div>
+                </div>
+                {% if download_url %}
+                <a href="{{ download_url }}" class="btn btn-primary" target="_blank" rel="noopener">
+                    <i class="fa-solid fa-download"></i> 下载工具
+                </a>
+                {% else %}
+                <div class="alert alert-light border mb-0">
+                    <i class="fa-solid fa-hourglass-half text-warning"></i>
+                    工具开发中，下载链接即将上线。就绪后将在此提供下载。
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

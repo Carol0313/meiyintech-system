@@ -112,6 +112,10 @@ CANONICAL_HOST_ALIASES = frozenset(
 # 正式商家邀请码（客户注册/种子账号默认绑定）。例：PRODUCTION_MERCHANT_INVITE=M3AAA9S
 PRODUCTION_MERCHANT_INVITE = os.environ.get('PRODUCTION_MERCHANT_INVITE', '').strip()
 
+# 站外小工具下载链接（空则占位页仅显示「开发中」）
+FRAME_TOOL_DOWNLOAD_URL = os.environ.get('FRAME_TOOL_DOWNLOAD_URL', '').strip()
+LAYOUT_TOOL_DOWNLOAD_URL = os.environ.get('LAYOUT_TOOL_DOWNLOAD_URL', '').strip()
+
 # 生产环境安全设置（仅 HTTPS 模式启用，HTTP 访问时须关闭否则无法登录）
 if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True

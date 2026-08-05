@@ -132,6 +132,16 @@ def customer_dashboard(request):
     return render(request, 'customer/dashboard.html', ctx)
 
 
+@login_required
+@customer_required
+def customer_frame_tool(request):
+    """画框小工具：占位页，下载链接由 FRAME_TOOL_DOWNLOAD_URL 配置。"""
+    from django.conf import settings as dj_settings
+    return render(request, 'customer/frame_tool.html', {
+        'download_url': getattr(dj_settings, 'FRAME_TOOL_DOWNLOAD_URL', ''),
+    })
+
+
 # ==================== 下单流程 ====================
 
 PLACE_ORDER_UI_VERSION = '20260708-draft'

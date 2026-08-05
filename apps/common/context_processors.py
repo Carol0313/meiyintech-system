@@ -31,6 +31,8 @@ def global_context(request):
         'canonical_host_aliases': sorted(aliases),
         'canonical_site_url': f'{scheme}://{canonical}' if canonical else '',
         'login_bg_version': getattr(settings, 'LOGIN_BG_VERSION', '1'),
+        'frame_tool_download_url': getattr(settings, 'FRAME_TOOL_DOWNLOAD_URL', ''),
+        'layout_tool_download_url': getattr(settings, 'LAYOUT_TOOL_DOWNLOAD_URL', ''),
     }
     if request.user.is_authenticated:
         user = request.user
