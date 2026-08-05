@@ -480,52 +480,7 @@
         </div>
         {% endif %}
 
-        <!-- 对账信息卡片 -->
-        <div class="card mb-3">
-            <div class="card-header"><i class="fa-solid fa-receipt"></i> 对账信息</div>
-            <div class="card-body small">
-                {% if order.is_settled %}
-                    <div class="d-flex align-items-center mb-2">
-                        <span class="badge bg-success me-2">已结清</span>
-                        <span class="text-muted">额度已释放</span>
-                    </div>
-                    {% if order.statement %}
-                    <div class="mb-1"><strong>对账单号：</strong><a href="{% url 'statement_detail' order.statement.id %}">{{ order.statement.sn }}</a></div>
-                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
-                    <div class="mb-1"><strong>结清时间：</strong>{{ order.statement.settled_at|date:"Y-m-d H:i"|default:"-" }}</div>
-                    {% endif %}
-                {% elif order.statement %}
-                    <div class="d-flex align-items-center mb-2">
-                        {% if order.statement.status == 'pending' %}
-                            <span class="badge bg-warning text-dark me-2">待确认</span>
-                        {% elif order.statement.status == 'confirmed' %}
-                            <span class="badge bg-info me-2">已确认</span>
-                        {% elif order.statement.status == 'paid' %}
-                            <span class="badge bg-primary me-2">已付款</span>
-                        {% endif %}
-                        <span class="text-muted">{{ order.statement.get_status_display }}</span>
-                    </div>
-                    <div class="mb-1"><strong>对账单号：</strong><a href="{% url 'statement_detail' order.statement.id %}">{{ order.statement.sn }}</a></div>
-                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
-                    <div class="mb-1"><strong>账单周期：</strong>{{ order.statement.period_start|date:"m.d" }} ~ {{ order.statement.period_end|date:"m.d" }}</div>
-                    <div class="mt-2">
-                        <a href="{% url 'statement_export' order.statement.id %}" class="btn btn-sm btn-outline-primary w-100">
-                            <i class="fa-solid fa-file-excel"></i> 导出对账单
-                        </a>
-                    </div>
-                {% elif order.status == 'received' %}
-                    <div class="d-flex align-items-center mb-2">
-                        <span class="badge bg-secondary me-2">未对账</span>
-                        <span class="text-muted">该订单尚未纳入对账单</span>
-                    </div>
-                    <div class="text-muted small mb-2">在订单列表中勾选该订单，可批量生成对账单</div>
-                {% else %}
-                    <div class="text-muted">订单未完成，暂不可对账</div>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- 订单留言 -->
+        <!-- 订单留言（仅展示历史；不提供单独发送表单） -->
         {% if can_order_message or order.communications.all %}
         <div class="card mb-3 border-primary">
             <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
@@ -533,7 +488,7 @@
                 <span class="badge bg-light text-primary">{{ order.communications.count|default:0 }} 条</span>
             </div>
             <div class="card-body small">
-                <div class="order-message-list mb-3" style="max-height: 260px; overflow-y: auto;">
+                <div class="order-message-list" style="max-height: 260px; overflow-y: auto;">
                     {% for comm in order.communications.all %}
                     <div class="mb-2 pb-2 border-bottom">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -549,18 +504,6 @@
                     <div class="text-muted py-2">暂无留言</div>
                     {% endfor %}
                 </div>
-
-                {% if can_order_message %}
-                <form method="post" action="{% url 'merchant_order_detail' order.id %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="communicate">
-                    <label class="form-label small fw-bold">给客户留言</label>
-                    <textarea name="content" class="form-control form-control-sm mb-2" rows="3" required placeholder="例如：已按电话沟通调整深度，请客户确认。"></textarea>
-                    <button type="submit" class="btn btn-primary btn-sm w-100">
-                        <i class="fa-solid fa-paper-plane"></i> 发送留言
-                    </button>
-                </form>
-                {% endif %}
             </div>
         </div>
         {% endif %}
