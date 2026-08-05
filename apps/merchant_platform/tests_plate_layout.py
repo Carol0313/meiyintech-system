@@ -75,8 +75,7 @@ class PlateLayoutEligibilityTest(TestCase):
 
         self.client.login(phone=self.admin.phone, password='testpass123')
         response = self.client.get(reverse('pending_layout_orders'))
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, str(item.id))
+        self.assertRedirects(response, reverse('pending_plate_orders'))
 
     def test_create_manual_plate_batch_redirects_to_upload(self):
         item = OrderItem.objects.create(

@@ -228,3 +228,68 @@ def get_min_line_width(plate_type_key):
     if plate_type:
         return plate_type.get('min_line_width', Decimal('0.12'))
     return Decimal('0.12')
+
+
+def get_yin_yang_suffix(product_name, material='', thickness=''):
+    """返回阴片/阳片标注；无法判断时返回空字符串。"""
+    key = get_plate_type_by_product(product_name, material, thickness)
+    if key:
+        suffix = PLATE_TYPES.get(key, {}).get('file_suffix')
+        if suffix:
+            return suffix
+    name = product_name or ''
+    # 平雕/雕刻：凸≈烫金阴片，凹≈压纹阳片
+    if name in (
+        'carving_flat_convex', 'carving_relief_bump_gold',
+        'carving_relief_multi_bump_gold', 'etching_convex',
+        'etching_double_sided_magnesium_bump',
+    ):
+        return '阴片'
+    if name in ('carving_flat_concave', 'etching_concave', 'carving_relief_complex'):
+        return '阳片'
+    if 'concave' in name:
+        return '阳片'
+    if 'convex' in name or 'gold' in name:
+        return '阴片'
+    return ''
+
+
+def _safe_filename_part(text):
+    """去掉路径与 Windows/ZIP 非法字符。"""
+    import re
+    text = str(text or '').replace('\\', '/').split('/')[-1].strip()
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', text)
+    text = re.sub(r'\s+', ' ', text).strip(' .')
+    return text or 'file'
+
+
+def build_order_item_download_basename(order, item):
+    """
+    下载文件名：{订单号}_{材质}_{厚度}mm_{阴片|阳片}_{原文件名}
+    """
+    import os
+    raw = item.original_file_name or (
+        os.path.basename(item.file.name) if item.file else ''
+    ) or 'download'
+    raw = _safe_filename_part(raw)
+    parts = [_safe_filename_part(getattr(order, 'sn', None) or str(order.id)[:8])]
+    material = ''
+    if hasattr(item, 'get_material_display'):
+        material = item.get_material_display() or ''
+    material = material or getattr(item, 'material', '') or ''
+    if material:
+        parts.append(_safe_filename_part(material))
+    thickness = str(getattr(item, 'thickness', '') or '').strip()
+    if thickness and thickness != '-':
+        if not thickness.lower().endswith('mm'):
+            thickness = f'{thickness}mm'
+        parts.append(_safe_filename_part(thickness))
+    yin_yang = get_yin_yang_suffix(
+        getattr(item, 'product_name', ''),
+        getattr(item, 'material', ''),
+        getattr(item, 'thickness', ''),
+    )
+    if yin_yang:
+        parts.append(_safe_filename_part(yin_yang))
+    parts.append(raw)
+    return '_'.join(parts)

@@ -72,6 +72,9 @@
                 {% endif %}
             </div>
             <div class="card-body">
+                <div class="alert alert-light border small mb-3 py-2">
+                    下载文件名已标注<strong>厚度</strong>与<strong>阴阳片</strong>；请用站外拼版小工具打开相同备注的文件拼版，再上传制版并下发工厂工作台。
+                </div>
                 {% if item.file.name|lower|slice:"-4:" == '.pdf' %}
                 <div class="text-center py-3">
                     {% if item.red_box_previews %}
@@ -137,7 +140,7 @@
                 <i class="fa-solid fa-wallet text-warning"></i> 待支付 · 额度放行
             </div>
             <div class="card-body small">
-                <p class="mb-2">客户下单时信用额度不足，订单停留在「待支付」。若已通过对账单/单笔<strong>确认收款</strong>释放额度，可在此重新扣款，订单将进入「已支付」并可在「待上传制版 / 待拼版」继续处理。</p>
+                <p class="mb-2">客户下单时信用额度不足，订单停留在「待支付」。若已通过对账单/单笔<strong>确认收款</strong>释放额度，可在此重新扣款，订单将进入「已支付」并可在「待上传制版 / 工厂工作台」继续处理。</p>
                 {% if customer_billing %}
                 <div class="row g-2 mb-3">
                     <div class="col-md-4">

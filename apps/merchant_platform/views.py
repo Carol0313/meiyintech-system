@@ -3959,9 +3959,9 @@ def download_order_files(request, order_id):
     mark_customer_service_processed_by_download(order)
 
     def archive_name(item, index):
-        raw_name = item.original_file_name or os.path.basename(item.file.name) or f'order_file_{index}'
-        raw_name = os.path.basename(str(raw_name).replace('\\', '/')).strip() or f'order_file_{index}'
-        return f'{index:02d}_{raw_name}'
+        from utils.plate_type_rules import build_order_item_download_basename
+        name = build_order_item_download_basename(order, item)
+        return f'{index:02d}_{name}'
 
     tmp = tempfile.TemporaryFile()
     try:
@@ -4004,7 +4004,8 @@ def download_order_file(request, order_id, item_id):
         return redirect('merchant_order_detail', order_id=order.id)
 
     from urllib.parse import quote
-    filename = item.original_file_name or os.path.basename(item.file.name) or 'download'
+    from utils.plate_type_rules import build_order_item_download_basename
+    filename = build_order_item_download_basename(order, item)
 
     # 检测是否使用 OSS 存储
     storage_class_name = item.file.storage.__class__.__name__
@@ -4286,93 +4287,13 @@ def download_plate_file(request, order_id, item_id):
 @merchant_required
 @staff_permission('design_layout')
 def pending_layout_orders(request):
-    """
-    待拼版页面（合并原拼版工具功能）
-    上半部分：显示已有的拼版批次列表
-    下半部分：显示可拼版的订单项（按 product_name, material, thickness 分组）
-    """
-    try:
-        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
-    except AttributeError:
-        messages.error(request, '无权访问')
-        return redirect('merchant_dashboard')
-    
-    # ===== 上半部分：已有拼版批次 =====
-    from apps.orders.models import PlateBatch
-    status_filter = request.GET.get('status', '')
-    batches_qs = PlateBatch.objects.filter(merchant=merchant).prefetch_related('items', 'items__order', 'items__order_item')
-    if status_filter:
-        batches_qs = batches_qs.filter(status=status_filter)
-    batches_qs = batches_qs.order_by('-created_at')
-    
-    # 统计
-    stats = {
-        'total': PlateBatch.objects.filter(merchant=merchant).count(),
-        'auto_generated': PlateBatch.objects.filter(merchant=merchant, status='auto_generated').count(),
-        'confirmed': PlateBatch.objects.filter(merchant=merchant, status='confirmed').count(),
-        'in_production': PlateBatch.objects.filter(merchant=merchant, status='in_production').count(),
-    }
-    
-    # 为每个批次预计算客户数
-    batch_list = []
-    for batch in batches_qs:
-        customer_ids = set()
-        for bi in batch.items.all():
-            if bi.order and bi.order.customer_id:
-                customer_ids.add(bi.order.customer_id)
-        batch.customer_count = len(customer_ids)
-        batch_list.append(batch)
-    
-    # ===== 下半部分：可拼版订单项（必须已上传制版文件） =====
-    from django.db.models import Q
-
-    items = OrderItem.objects.filter(
-        order__merchant=merchant,
-        order__status__in=['design_confirmed', 'paid'],
-        order__is_submitted=True,
-    ).exclude(
-        plate_batch__status='confirmed'
-    ).exclude(
-        Q(plate_file__isnull=True) | Q(plate_file='')
-    ).select_related('order', 'order__customer__customer_profile').order_by('order__created_at')
-    
-    # 【新增】为每个item准备预览图URL
-    from utils.pdf_processor import generate_pdf_preview
-    for item in items:
-        if item.preview_image:
-            item.preview_url = item.preview_image.url
-        elif item.plate_file:
-            # 尝试生成预览图（生成后自动上传到OSS/本地存储）
-            try:
-                preview_filename = f"previews/{item.id}_plate.png"
-                preview_url = generate_pdf_preview(item.plate_file.name, preview_filename, dpi=72)
-                item.preview_url = preview_url
-            except Exception:
-                logger.exception("预览图生成失败 item=%s", item.id)
-                item.preview_url = None
-        else:
-            item.preview_url = None
-    
-    # 按 (product_name, material, thickness) 分组
-    groups = {}
-    for item in items:
-        key = (item.product_name, item.material, item.thickness)
-        group_label = f"{item.get_product_name_display()} | {item.get_material_display()} | {item.thickness}mm"
-        if key not in groups:
-            groups[key] = {
-                'label': group_label,
-                'key': '_'.join(key),
-                'items': [],
-            }
-        groups[key]['items'].append(item)
-    
-    return render(request, 'merchant/pending_layout_orders.html', {
-        'batches': batch_list,
-        'stats': stats,
-        'status_filter': status_filter,
-        'groups': groups,
-        'total_items': items.count(),
-    })
+    """站内待拼版已停用：引导至待上传制版，使用站外拼版小工具。"""
+    messages.info(
+        request,
+        '站内「待拼版」已停用。请在订单管理下载源文件（文件名已标注厚度与阴阳片），'
+        '用站外拼版小工具按相同备注拼版后，再上传制版并下发工厂工作台。',
+    )
+    return redirect('pending_plate_orders')
 
 
 @login_required
