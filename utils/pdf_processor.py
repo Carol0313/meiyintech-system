@@ -719,6 +719,142 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
         return []
 
 
+def generate_precise_red_box_previews(pdf_path, storage_dir, boxes, dpi=150):
+    """
+    按已确认的红框列表（与计费同源）裁剪预览图。
+    boxes 需含 PDF 点坐标 x/y/width/height（及可选 page）。
+    返回 [{index, file_path, width_mm, height_mm, source:'precise'}, ...]
+    """
+    if not boxes:
+        return []
+    usable = []
+    for b in boxes:
+        if not isinstance(b, dict):
+            continue
+        try:
+            w = float(b.get('width') or 0)
+            h = float(b.get('height') or 0)
+        except (TypeError, ValueError):
+            continue
+        if w <= 0 or h <= 0:
+            continue
+        usable.append(b)
+    if not usable:
+        logger.warning(
+            '[generate_precise_red_box_previews] 无可用坐标，跳过精确裁剪: %s',
+            pdf_path,
+        )
+        return []
+
+    cropped = extract_box_images(
+        pdf_path,
+        storage_dir,
+        dpi=dpi,
+        color_mode='color',
+        box_info={'boxes': usable},
+    )
+    results = []
+    for i, item in enumerate(cropped or []):
+        width_mm = item.get('width_mm')
+        height_mm = item.get('height_mm')
+        if i < len(usable):
+            bl = float(usable[i].get('length_mm') or 0)
+            bw = float(usable[i].get('width_mm') or 0)
+            if bl > 0 and bw > 0:
+                width_mm = round(max(bl, bw), 2)
+                height_mm = round(min(bl, bw), 2)
+        results.append({
+            'index': i,
+            'file_path': item.get('file_path', ''),
+            'width_mm': width_mm,
+            'height_mm': height_mm,
+            'source': 'precise',
+        })
+    logger.info(
+        '[generate_precise_red_box_previews] 精确裁剪 %d 个框 -> %s',
+        len(results),
+        storage_dir,
+    )
+    return results
+
+
+def heal_order_item_red_box_previews(item):
+    """
+    清洗订单明细说明标签框，并按计费同源 red_box_data 重生成 precise 预览。
+    返回是否改动了 item。
+    """
+    import json
+
+    if not item.file:
+        return False
+
+    from utils.pdf_red_box import (
+        enrich_boxes_inner_text,
+        filter_instruction_label_boxes,
+    )
+    from utils.red_box_merge import serialize_red_boxes
+
+    changed = False
+    raw_boxes = []
+    if item.red_box_data:
+        try:
+            parsed = json.loads(item.red_box_data)
+            if isinstance(parsed, list):
+                raw_boxes = [dict(b) for b in parsed if isinstance(b, dict)]
+        except (json.JSONDecodeError, TypeError):
+            raw_boxes = []
+
+    billing_boxes = list(raw_boxes)
+    if raw_boxes:
+        local_pdf = _get_pdf_local_path(item.file.name)
+        try:
+            if local_pdf:
+                enrich_boxes_inner_text(local_pdf, raw_boxes)
+        finally:
+            if local_pdf:
+                cleanup_temp_pdf_path(local_pdf, item.file.name)
+
+        filtered_boxes = filter_instruction_label_boxes(raw_boxes)
+        if len(filtered_boxes) != len(raw_boxes):
+            item.red_box_data = json.dumps(
+                serialize_red_boxes(filtered_boxes),
+                ensure_ascii=False,
+            )
+            changed = True
+            try:
+                item.sync_pricing_with_red_boxes()
+            except Exception:
+                logger.exception('heal red box pricing sync failed item=%s', item.pk)
+        billing_boxes = filtered_boxes
+
+    previews = item.red_box_previews if isinstance(item.red_box_previews, list) else []
+    precise_ok = (
+        bool(previews)
+        and all(isinstance(p, dict) and p.get('source') == 'precise' for p in previews)
+        and (not billing_boxes or len(previews) == len(billing_boxes))
+        and (billing_boxes or not previews)
+    )
+    if not precise_ok:
+        storage_dir = f"previews/red_boxes/{item.id}"
+        new_previews = []
+        if billing_boxes:
+            new_previews = generate_precise_red_box_previews(
+                item.file.name, storage_dir, billing_boxes, dpi=150,
+            )
+        item.red_box_previews = new_previews
+        changed = True
+
+    if changed:
+        update_fields = ['red_box_data', 'red_box_previews']
+        if hasattr(item, 'area'):
+            update_fields.append('area')
+        if hasattr(item, 'total_price'):
+            update_fields.append('total_price')
+        # save may recompute; prefer broad save after sync
+        item.save()
+    return changed
+
+
 def merge_box_images(box_images, storage_path, max_cols=4, max_thumb_width=200):
     if not box_images:
         return None

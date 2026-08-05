@@ -571,6 +571,112 @@ def extract_global_quantity_semantic(text):
     return None, None
 
 
+# 说明性标签条：如「烫金版2块2.0」（粉字规格说明，非制版图案）
+_INSTRUCTION_LABEL_RE = re.compile(
+    r'(?:烫金版|腐蚀版|雕刻版|压纹版|凸版|凹版|菲林).{0,16}\d+\s*块'
+    r'|\d+\s*块\s*\d+(?:\.\d+)?'
+    r'|烫金版\d+块',
+)
+
+
+def _box_mm_sides(box):
+    """返回 (长边mm, 短边mm)。"""
+    length = float(box.get('length_mm') or 0)
+    width = float(box.get('width_mm') or 0)
+    if length <= 0 or width <= 0:
+        pt_to_mm = 25.4 / 72.0
+        length = float(box.get('width') or 0) * pt_to_mm
+        width = float(box.get('height') or 0) * pt_to_mm
+    if length <= 0 or width <= 0:
+        return 0.0, 0.0
+    return max(length, width), min(length, width)
+
+
+def is_instruction_label_box(box):
+    """判断是否为说明性文字红框（规格标签条），应不计入计费与预览。"""
+    if not isinstance(box, dict):
+        return False
+    text = (
+        box.get('inner_text')
+        or box.get('nearby_text')
+        or box.get('label')
+        or ''
+    )
+    text = re.sub(r'\s+', '', str(text))
+    long_mm, short_mm = _box_mm_sides(box)
+    aspect = (long_mm / short_mm) if short_mm > 0 else 0.0
+    looks_like_label_bar = short_mm > 0 and short_mm <= 12.0 and aspect >= 4.0
+    text_is_instruction = bool(_INSTRUCTION_LABEL_RE.search(text)) if text else False
+
+    if text_is_instruction and (looks_like_label_bar or short_mm <= 15.0):
+        return True
+    if text_is_instruction and len(text) <= 48 and looks_like_label_bar:
+        return True
+    if not text and looks_like_label_bar and short_mm <= 8.0 and aspect >= 6.0:
+        return True
+    return False
+
+
+def filter_instruction_label_boxes(boxes):
+    """从红框列表中剔除说明性标签框。"""
+    if not boxes:
+        return []
+    kept = []
+    for box in boxes:
+        if is_instruction_label_box(box):
+            long_mm, short_mm = _box_mm_sides(box)
+            logger.info(
+                '[红框识别] 过滤说明标签框：%.1f×%.1fmm text=%r',
+                long_mm,
+                short_mm,
+                (box.get('inner_text') or box.get('nearby_text') or '')[:40],
+            )
+            continue
+        kept.append(box)
+    return kept
+
+
+def enrich_boxes_inner_text(file_path, boxes):
+    """为缺少文字的已存红框补读框内文本（用于旧单清洗）。"""
+    if not boxes or not file_path:
+        return boxes
+    need = [
+        b for b in boxes
+        if isinstance(b, dict)
+        and not (b.get('inner_text') or b.get('nearby_text'))
+        and b.get('width') is not None
+        and b.get('height') is not None
+    ]
+    if not need:
+        return boxes
+    try:
+        doc = fitz.open(file_path)
+    except Exception:
+        logger.exception('[红框识别] 打开 PDF 补读说明文字失败')
+        return boxes
+    try:
+        for box in need:
+            page_num = int(box.get('page') or 0)
+            if page_num < 0 or page_num >= len(doc):
+                continue
+            page = doc[page_num]
+            rect = fitz.Rect(
+                float(box.get('x') or 0),
+                float(box.get('y') or 0),
+                float(box.get('x') or 0) + float(box.get('width') or 0),
+                float(box.get('y') or 0) + float(box.get('height') or 0),
+            )
+            rect = rect & page.rect
+            if rect.is_empty:
+                continue
+            text = page.get_textbox(rect).strip().replace('\n', ' ')
+            if text:
+                box['inner_text'] = text[:200]
+    finally:
+        doc.close()
+    return boxes
+
+
 def smart_extract_boxes(file_path):
     """
     智能识别PDF中所有框及其对应的数量
@@ -618,8 +724,15 @@ def smart_extract_boxes(file_path):
         length_mm = round(r['width'] * pt_to_mm, 2)
         width_mm = round(r['height'] * pt_to_mm, 2)
 
-        # 【修复】扩大数量文字搜索范围：框四周各扩展80pt，避免遗漏
         page = doc[r['page']]
+        box_rect = fitz.Rect(
+            r['x'], r['y'],
+            r['x'] + r['width'], r['y'] + r['height'],
+        )
+        box_rect = box_rect & page.rect
+        inner_text = page.get_textbox(box_rect) if not box_rect.is_empty else ''
+
+        # 【修复】扩大数量文字搜索范围：框四周各扩展80pt，避免遗漏
         expanded_rect = fitz.Rect(
             r['x'] - 80, r['y'] - 80,
             r['x'] + r['width'] + 80, r['y'] + r['height'] + 80
@@ -632,7 +745,7 @@ def smart_extract_boxes(file_path):
         if global_qty and global_mode == 'each':
             quantity = global_qty
         else:
-            quantity = extract_quantity_from_text(nearby_text)
+            quantity = extract_quantity_from_text(nearby_text or inner_text)
 
         results.append({
             'x': r['x'],
@@ -643,6 +756,7 @@ def smart_extract_boxes(file_path):
             'length_mm': length_mm,
             'width_mm': width_mm,
             'quantity': quantity,
+            'inner_text': inner_text.strip().replace('\n', ' ')[:200],
             'nearby_text': nearby_text.strip().replace('\n', ' ')[:200],
         })
 
@@ -662,8 +776,14 @@ def smart_extract_boxes(file_path):
         if not is_dup:
             unique.append(item)
 
+    before_filter = len(unique)
+    unique = filter_instruction_label_boxes(unique)
+
     elapsed = time.time() - start_time
-    logger.info(f"[红框识别] {file_path} 去重后 {len(unique)} 个框，总耗时 {elapsed:.2f}s")
+    logger.info(
+        f"[红框识别] {file_path} 去重后 {before_filter} 个框，"
+        f"过滤说明后 {len(unique)} 个，总耗时 {elapsed:.2f}s"
+    )
     return unique
 
 

@@ -755,30 +755,16 @@ def order_detail(request, order_id):
     from utils.order_preview import enrich_customer_order_items
     enrich_customer_order_items(order)
 
-    # 为没有红框预览图或预览图不是精确坐标生成的订单项，重新生成红框预览图
+    # 红框预览与计费同源：清洗说明框并按 red_box_data 精确裁剪
     import os
     from django.conf import settings
     for item in order.items.all():
         if item.file:
-            needs_regen = False
-            if not item.red_box_previews:
-                needs_regen = True
-            else:
-                previews = item.red_box_previews
-                if isinstance(previews, list) and len(previews) > 0:
-                    first = previews[0]
-                    if isinstance(first, dict) and first.get('source') != 'precise':
-                        needs_regen = True
-            if needs_regen:
-                try:
-                    from utils.pdf_processor import generate_red_box_previews
-                    storage_dir = f"previews/red_boxes/{item.id}"
-                    previews = generate_red_box_previews(item.file.name, storage_dir, dpi=150)
-                    if previews:
-                        item.red_box_previews = previews
-                        item.save(update_fields=['red_box_previews'])
-                except Exception:
-                    pass
+            try:
+                from utils.pdf_processor import heal_order_item_red_box_previews
+                heal_order_item_red_box_previews(item)
+            except Exception:
+                pass
         
         # 【修复】实时生成红框预览图的签名 URL（支持相对路径和旧签名 URL）
         if item.red_box_previews and isinstance(item.red_box_previews, list):
@@ -1441,6 +1427,8 @@ def _handle_quick_order_post(request, profile, tier):
                 order.save(update_fields=['delivery_address'])
 
     # 为每个规格组的每个文件创建订单明细
+    from utils.pdf_red_box import filter_instruction_label_boxes
+
     all_items = []
     has_unpriced_items = False
     for sg in spec_groups:
@@ -1494,7 +1482,10 @@ def _handle_quick_order_post(request, profile, tier):
                 file_processed=file_processed,
                 file_standard_checked=file_standard_checked,
                 is_image_file=is_image_file,
-                red_box_data=json.dumps(fd.get('boxes') or [], ensure_ascii=False),
+                red_box_data=json.dumps(
+                    filter_instruction_label_boxes(fd.get('boxes') or []),
+                    ensure_ascii=False,
+                ),
                 special_requests=group_special_requests,
                 scale_ratio=scale_ratio,
                 depth=depth,

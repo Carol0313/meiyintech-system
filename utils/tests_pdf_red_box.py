@@ -7,6 +7,8 @@ from utils.pdf_red_box import (
     _filter_container_boxes,
     _rect_inside,
     extract_quantity_from_text,
+    filter_instruction_label_boxes,
+    is_instruction_label_box,
 )
 
 
@@ -85,3 +87,34 @@ class QuantityExtractTest(TestCase):
 
     def test_extract_default_one(self):
         self.assertEqual(extract_quantity_from_text('无数量标注'), 1)
+
+
+class InstructionLabelFilterTest(TestCase):
+    def test_drops_gold_spec_label_bar(self):
+        label = {
+            'length_mm': 53.85,
+            'width_mm': 7.45,
+            'inner_text': '烫金版2块2.0',
+            'quantity': 1,
+        }
+        art = {
+            'length_mm': 80.0,
+            'width_mm': 50.0,
+            'inner_text': '花语星耀',
+            'quantity': 1,
+        }
+        self.assertTrue(is_instruction_label_box(label))
+        self.assertFalse(is_instruction_label_box(art))
+        kept = filter_instruction_label_boxes([label, art])
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]['inner_text'], '花语星耀')
+
+    def test_keeps_normal_thin_plate_without_spec_text(self):
+        # 细长但无说明文案：不按标签剔除（避免误伤真版）
+        plate = {
+            'length_mm': 90.0,
+            'width_mm': 10.0,
+            'inner_text': '',
+            'quantity': 1,
+        }
+        self.assertFalse(is_instruction_label_box(plate))
