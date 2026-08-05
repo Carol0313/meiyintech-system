@@ -1826,15 +1826,15 @@ def complaint_create(request, order_id):
             messages.error(request, '请填写投诉描述')
             return render(request, 'customer/complaint_form.html', {'order': order})
 
-        # 检查图片大小（每个不超过2MB）
-        images = []
-        for i in range(1, 4):
-            img = request.FILES.get(f'image{i}')
-            if img:
-                if img.size > 2 * 1024 * 1024:
-                    messages.error(request, f'图片{i}超过2MB限制')
-                    return render(request, 'customer/complaint_form.html', {'order': order})
-                images.append(img)
+        # 一次多选上传（最多3张，每张不超过10MB）
+        images = list(request.FILES.getlist('images'))
+        if len(images) > 3:
+            messages.error(request, '最多只能上传3张图片')
+            return render(request, 'customer/complaint_form.html', {'order': order})
+        for i, img in enumerate(images, start=1):
+            if img.size > 10 * 1024 * 1024:
+                messages.error(request, f'第{i}张图片超过10MB限制')
+                return render(request, 'customer/complaint_form.html', {'order': order})
 
         # 创建投诉（投诉类型由商户端后续处理时标记）
         complaint = OrderComplaint.objects.create(

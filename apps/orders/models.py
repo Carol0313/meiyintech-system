@@ -1018,7 +1018,7 @@ class OrderComplaint(models.Model):
     # 投诉内容
     complaint_type = models.CharField('投诉类型', max_length=50, choices=COMPLAINT_TYPE_CHOICES, default='other')
     description = models.TextField('投诉描述')
-    # 投诉图片（最多3张）
+    # 投诉图片（最多3张；表单一次多选上传，单张≤10MB）
     image1 = models.ImageField('投诉图片1', upload_to='complaints/%Y%m/', blank=True, null=True)
     image2 = models.ImageField('投诉图片2', upload_to='complaints/%Y%m/', blank=True, null=True)
     image3 = models.ImageField('投诉图片3', upload_to='complaints/%Y%m/', blank=True, null=True)
