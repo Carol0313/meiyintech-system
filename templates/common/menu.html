@@ -11,8 +11,9 @@
 
 {% elif user.user_type == 'merchant_admin' %}
     <div class="nav-section">商户后台</div>
-    <a class="nav-link {% if request.resolver_match.url_name == 'factory_list' or request.resolver_match.url_name == 'factory_detail' or request.resolver_match.url_name == 'factory_edit' or request.resolver_match.url_name == 'factory_settings' or request.resolver_match.url_name == 'merchant_dashboard' %}active{% endif %}" href="{% url 'factory_list' %}"><i class="fa-solid fa-industry"></i> 工厂管理</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'member_list' %}active{% endif %}" href="{% url 'member_list' %}"><i class="fa-solid fa-users"></i> 客户管理</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'merchant_dashboard' %}active{% endif %}" href="{% url 'merchant_dashboard' %}"><i class="fa-solid fa-chart-line"></i> 业务看板</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'factory_list' or request.resolver_match.url_name == 'factory_detail' or request.resolver_match.url_name == 'factory_edit' or request.resolver_match.url_name == 'factory_settings' %}active{% endif %}" href="{% url 'factory_list' %}"><i class="fa-solid fa-industry"></i> 工厂管理</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'spec_list' %}active{% endif %}" href="{% url 'spec_list' %}"><i class="fa-solid fa-box-open"></i> 商品管理</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'merchant_orders' %}active{% endif %}" href="{% url 'merchant_orders' %}"><i class="fa-solid fa-clipboard-list"></i> 订单管理{% if merchant_unprocessed_order_count %}<span class="nav-alert-dot" title="有{{ merchant_unprocessed_order_count }}个待处理订单" aria-label="有待处理订单"></span>{% endif %}</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'pending_plate_orders' %}active{% endif %}" href="{% url 'pending_plate_orders' %}"><i class="fa-solid fa-file-arrow-up"></i> 待上传制版</a>
@@ -27,7 +28,7 @@
 
 {% elif user.user_type == 'merchant_staff' %}
     <div class="nav-section">员工工作台</div>
-    <a class="nav-link {% if request.resolver_match.url_name == 'merchant_dashboard' %}active{% endif %}" href="{% url 'merchant_dashboard' %}"><i class="fa-solid fa-chart-line"></i> 首页</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'merchant_dashboard' %}active{% endif %}" href="{% url 'merchant_dashboard' %}"><i class="fa-solid fa-chart-line"></i> 业务看板</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'merchant_analytics' %}active{% endif %}" href="{% url 'merchant_analytics' %}"><i class="fa-solid fa-chart-pie"></i> 数据分析</a>
     {% if staff_role_name %}
     {% with role_name=staff_role_name perms=staff_permissions %}

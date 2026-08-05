@@ -154,39 +154,77 @@ def get_daily_tip():
 @login_required
 @merchant_required
 def merchant_dashboard(request):
-    """商家生产看板总览"""
+    """业务看板：当日订单/金额与订单流转概览"""
+    from django.db.models import Sum, Count
+
     merchant = get_merchant(request)
     today = timezone.now().date()
-    pending_orders = merchant.orders.filter(status='pending_confirm').count()
-    production_orders = merchant.orders.filter(status='in_production')
-    in_production = production_orders.count()
+    submitted = merchant.orders.filter(is_submitted=True)
+
+    # ---- 今日 KPI ----
+    today_orders = submitted.filter(created_at__date=today)
+    today_order_count = today_orders.count()
+    today_amount = today_orders.aggregate(s=Sum('total_amount'))['s'] or 0
+    today_plate_count = OrderItem.objects.filter(order__in=today_orders).aggregate(
+        s=Sum('quantity')
+    )['s'] or 0
+
+    # ---- 订单流转（当前在途状态计数，不含草稿）----
+    status_counts = dict(
+        submitted.exclude(status='draft')
+        .values('status')
+        .annotate(c=Count('id'))
+        .values_list('status', 'c')
+    )
+    production_orders = submitted.filter(status='in_production')
     pending_production = production_orders.filter(production_started_at__isnull=True).count()
     active_production = production_orders.filter(
         production_started_at__isnull=False,
         production_completed_at__isnull=True,
     ).count()
     completed_production = production_orders.filter(production_completed_at__isnull=False).count()
+
+    flow_steps = [
+        {'key': 'pending_confirm', 'label': '待确认', 'count': status_counts.get('pending_confirm', 0)},
+        {'key': 'design_confirmed', 'label': '设计确认', 'count': status_counts.get('design_confirmed', 0)},
+        {'key': 'pending_payment', 'label': '待付款', 'count': status_counts.get('pending_payment', 0)},
+        {'key': 'paid', 'label': '已付款', 'count': status_counts.get('paid', 0)},
+        {'key': 'prod_pending', 'label': '待开产', 'count': pending_production},
+        {'key': 'prod_active', 'label': '生产中', 'count': active_production},
+        {'key': 'prod_done', 'label': '待发货', 'count': completed_production},
+        {'key': 'shipped', 'label': '已发货', 'count': status_counts.get('shipped', 0)},
+        {'key': 'received', 'label': '已收货', 'count': status_counts.get('received', 0)},
+    ]
+    flow_total = sum(s['count'] for s in flow_steps) or 1
+    for step in flow_steps:
+        step['pct'] = round(step['count'] * 100 / flow_total, 1)
+
+    pending_orders = status_counts.get('pending_confirm', 0)
+    in_production = production_orders.count()
     customer_count = merchant.customers.filter(registration_status='approved').count()
 
     month_start = today.replace(day=1)
-    month_orders = merchant.orders.filter(
-        is_submitted=True,
+    month_orders = submitted.filter(
         created_at__date__gte=month_start,
         created_at__date__lte=today,
     )
-    from django.db.models import Sum
     month_order_count = month_orders.count()
     month_amount = month_orders.aggregate(s=Sum('total_amount'))['s'] or 0
-    month_plate_count = OrderItem.objects.filter(order__in=month_orders).aggregate(s=Sum('quantity'))['s'] or 0
+    month_plate_count = OrderItem.objects.filter(order__in=month_orders).aggregate(
+        s=Sum('quantity')
+    )['s'] or 0
 
-    # 投诉统计
     merchant_complaints = OrderComplaint.objects.filter(order__merchant=merchant)
     complaint_pending = merchant_complaints.filter(status='pending').count()
     complaint_processing = merchant_complaints.filter(status='processing').count()
     complaint_total = merchant_complaints.count()
-    
+
     ctx = {
         'merchant': merchant,
+        'today_order_count': today_order_count,
+        'today_amount': today_amount,
+        'today_plate_count': today_plate_count,
+        'flow_steps': flow_steps,
         'pending_orders': pending_orders,
         'in_production': in_production,
         'pending_production': pending_production,
@@ -200,6 +238,7 @@ def merchant_dashboard(request):
         'complaint_pending': complaint_pending,
         'complaint_processing': complaint_processing,
         'complaint_total': complaint_total,
+        'info_error_count': status_counts.get('info_error', 0),
     }
     return render(request, 'merchant/dashboard.html', ctx)
 
