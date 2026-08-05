@@ -34,6 +34,52 @@
             </div>
         </div>
     </div>
+
+    <div class="card mb-4">
+        <div class="card-header bg-light">
+            <strong><i class="fa-solid fa-file-invoice"></i> 开票资料</strong>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" name="need_invoice" id="needInvoice" value="1"
+                               {% if profile.need_invoice %}checked{% endif %}>
+                        <label class="form-check-label" for="needInvoice">是否需要开票</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">发票类型</label>
+                    <select name="invoice_type" class="form-select">
+                        {% for val, label in invoice_type_choices %}
+                        <option value="{{ val }}" {% if profile.invoice_type == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">开票抬头</label>
+                    <input type="text" name="invoice_title" class="form-control" value="{{ profile.invoice_title }}" placeholder="公司全称或个人姓名">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">税号</label>
+                    <input type="text" name="invoice_tax_no" class="form-control" value="{{ profile.invoice_tax_no }}" placeholder="纳税人识别号">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">地址电话</label>
+                    <input type="text" name="invoice_address_phone" class="form-control" value="{{ profile.invoice_address_phone }}" placeholder="注册地址 + 电话">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">开户行</label>
+                    <input type="text" name="invoice_bank" class="form-control" value="{{ profile.invoice_bank }}">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">账号</label>
+                    <input type="text" name="invoice_bank_account" class="form-control" value="{{ profile.invoice_bank_account }}">
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="d-flex gap-2 mt-2">
         <button type="submit" class="btn btn-primary">保存</button>
         <a href="{% url 'member_list' %}" class="btn btn-outline-secondary">返回列表</a>

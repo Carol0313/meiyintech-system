@@ -44,25 +44,11 @@
                     <td>{{ m.user.phone }}</td>
                     <td>{{ m.company_name|default:"-" }}</td>
                     <td>{{ m.province|default:m.city|default:"-" }}</td>
-                    <td style="min-width: 240px;">
+                    <td style="min-width: 180px;">
                         {% if m.plate_item_count %}
-                        <div class="small fw-semibold">
-                            共 {{ m.plate_item_count }} 款 / {{ m.plate_total_quantity }} 块
-                        </div>
-                        <div class="small text-muted">
-                            面积 {{ m.plate_total_area|floatformat:2 }} cm² / ¥{{ m.plate_total_amount }}
-                        </div>
-                        <div class="mt-1 d-flex flex-column gap-1">
-                            {% for stat in m.plate_stats %}
-                            <div class="small">
-                                <span class="badge bg-light text-dark border">{{ stat.label }}</span>
-                                <span class="text-muted">{{ stat.item_count }}款 / {{ stat.quantity }}块</span>
-                            </div>
-                            {% endfor %}
-                            {% if m.plate_stats_more %}
-                            <div class="small text-muted">还有 {{ m.plate_stats_more }} 类</div>
-                            {% endif %}
-                        </div>
+                        <div class="small">腐蚀面积 {{ m.plate_etching_area|floatformat:2 }} cm²</div>
+                        <div class="small">雕刻面积 {{ m.plate_carving_area|floatformat:2 }} cm²</div>
+                        <div class="small fw-semibold mt-1">累计金额 ¥{{ m.plate_total_amount }}</div>
                         {% else %}
                         <span class="text-muted small">暂无制版数据</span>
                         {% endif %}

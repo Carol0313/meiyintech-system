@@ -38,7 +38,11 @@
                         <a href="{% url 'statement_detail' s.id %}" class="fw-semibold" style="color:var(--primary);">{{ s.sn }}</a>
                     </td>
                     <td style="color:var(--text-muted);">
-                        {{ s.customer.customer_profile.company_name|default:s.customer.phone }}<br>
+                        {{ s.customer.customer_profile.company_name|default:s.customer.phone }}
+                        {% if s.customer.customer_profile.need_invoice %}
+                        <span class="badge bg-warning text-dark ms-1">需开票</span>
+                        {% endif %}
+                        <br>
                         <small>{{ s.customer.phone }}</small>
                     </td>
                     <td style="color:var(--text-muted);">{{ s.period_start|date:"Y-m-d" }} ~ {{ s.period_end|date:"Y-m-d" }}</td>

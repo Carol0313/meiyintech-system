@@ -36,7 +36,7 @@ from utils.factory_access import get_staff_accessible_factories, staff_can_acces
 from utils.order_factory import apply_factory_to_order
 from utils.merchant_context import resolve_merchant_for_user
 from utils.default_factories import ensure_default_factories, DEFAULT_FACTORY_CODES
-from apps.accounts.models import SHIP_DEADLINE_CHOICES, CUSTOMER_CATEGORY_CHOICES
+from apps.accounts.models import SHIP_DEADLINE_CHOICES, CUSTOMER_CATEGORY_CHOICES, INVOICE_TYPE_CHOICES
 
 CS_UNPROCESSED_STATUSES = ['pending_confirm', 'design_confirmed', 'pending_payment', 'paid']
 
@@ -502,6 +502,18 @@ def _save_customer_profile_defaults(profile, post_data):
         profile.default_ship_deadline = post_data.get('default_ship_deadline', '')
     profile.default_special_requests = post_data.get('default_special_requests', '').strip()
     profile.customer_category = post_data.get('customer_category', '')
+    # 开票资料：仅当表单含开票字段时写入（避免报价页误清空）
+    if 'invoice_title' in post_data:
+        profile.need_invoice = post_data.get('need_invoice') in ('on', '1', 'true', 'yes')
+        invoice_type = post_data.get('invoice_type', '')
+        if invoice_type not in dict(INVOICE_TYPE_CHOICES):
+            invoice_type = ''
+        profile.invoice_type = invoice_type
+        profile.invoice_title = post_data.get('invoice_title', '').strip()
+        profile.invoice_tax_no = post_data.get('invoice_tax_no', '').strip()
+        profile.invoice_address_phone = post_data.get('invoice_address_phone', '').strip()
+        profile.invoice_bank = post_data.get('invoice_bank', '').strip()
+        profile.invoice_bank_account = post_data.get('invoice_bank_account', '').strip()
 
 
 @login_required
@@ -517,10 +529,11 @@ def member_list(request):
     members = list(members.order_by('-created_at'))
     
     from django.db.models import Sum, Count
+    from utils.pricing_tiers import is_etching_product
+
     customer_ids = [m.user_id for m in members]
-    product_labels = dict(OrderItem.PRODUCT_NAME_CHOICES)
     plate_totals_by_customer = {}
-    plate_stats_by_customer = {}
+    plate_area_by_customer = {}
 
     if customer_ids:
         base_items = OrderItem.objects.filter(
@@ -537,20 +550,19 @@ def member_list(request):
         ):
             plate_totals_by_customer[row['order__customer_id']] = row
 
+        # 按产品汇总面积后拆分：腐蚀版 vs 雕刻版（含树脂/菲林，与定价体系一致）
         for row in base_items.values('order__customer_id', 'product_name').annotate(
-            item_count=Count('id'),
-            total_quantity=Sum('quantity'),
             total_area=Sum('area'),
-            total_amount=Sum('subtotal'),
-        ).order_by('order__customer_id', '-item_count', 'product_name'):
+        ):
             customer_id = row['order__customer_id']
-            plate_stats_by_customer.setdefault(customer_id, []).append({
-                'label': product_labels.get(row['product_name'], row['product_name']),
-                'item_count': row['item_count'] or 0,
-                'quantity': row['total_quantity'] or 0,
-                'area': row['total_area'] or 0,
-                'amount': row['total_amount'] or 0,
-            })
+            bucket = plate_area_by_customer.setdefault(
+                customer_id, {'etching_area': Decimal('0'), 'carving_area': Decimal('0')},
+            )
+            area = row['total_area'] or Decimal('0')
+            if is_etching_product(row['product_name']):
+                bucket['etching_area'] += area
+            else:
+                bucket['carving_area'] += area
 
     # 为每个客户预计算未对账金额、订单数与制版数据
     for m in members:
@@ -565,13 +577,13 @@ def member_list(request):
         m.unsettled_count = unsettled_stats['count'] or 0
 
         plate_totals = plate_totals_by_customer.get(m.user_id, {})
-        plate_stats = plate_stats_by_customer.get(m.user_id, [])
+        plate_areas = plate_area_by_customer.get(m.user_id, {})
         m.plate_item_count = plate_totals.get('item_count') or 0
         m.plate_total_quantity = plate_totals.get('total_quantity') or 0
         m.plate_total_area = plate_totals.get('total_area') or 0
         m.plate_total_amount = plate_totals.get('total_amount') or 0
-        m.plate_stats = plate_stats[:4]
-        m.plate_stats_more = max(len(plate_stats) - 4, 0)
+        m.plate_etching_area = plate_areas.get('etching_area') or Decimal('0')
+        m.plate_carving_area = plate_areas.get('carving_area') or Decimal('0')
     
     return render(request, 'merchant/member_list.html', {
         'members': members,
@@ -631,7 +643,9 @@ def member_profile_settings(request, profile_id):
     if request.method == 'POST':
         _save_customer_profile_defaults(profile, request.POST)
         profile.save(update_fields=[
-            'default_ship_deadline', 'default_special_requests', 'customer_category', 'updated_at',
+            'default_ship_deadline', 'default_special_requests', 'customer_category',
+            'need_invoice', 'invoice_type', 'invoice_title', 'invoice_tax_no',
+            'invoice_address_phone', 'invoice_bank', 'invoice_bank_account', 'updated_at',
         ])
         messages.success(request, '客户要求已保存，仅对新订单生效')
         return redirect('member_list')
@@ -639,6 +653,7 @@ def member_profile_settings(request, profile_id):
         'profile': profile,
         'ship_deadline_choices': SHIP_DEADLINE_CHOICES,
         'customer_category_choices': CUSTOMER_CATEGORY_CHOICES,
+        'invoice_type_choices': INVOICE_TYPE_CHOICES,
     })
 
 
@@ -1501,7 +1516,9 @@ def merchant_order_detail(request, order_id):
     """商家订单详情"""
     merchant = get_merchant(request)
     order = get_object_or_404(
-        Order.objects.select_related('delivery_address', 'customer', 'factory').prefetch_related('communications__sender'),
+        Order.objects.select_related(
+            'delivery_address', 'customer', 'customer__customer_profile', 'factory',
+        ).prefetch_related('communications__sender'),
         pk=order_id, merchant=merchant,
     )
     factories = get_staff_accessible_factories(request.user, merchant)
@@ -1970,6 +1987,7 @@ def merchant_order_detail(request, order_id):
         'can_finance_manage': staff_has_permission(request.user, 'finance_manage'),
         'can_order_delete': staff_has_permission(request.user, 'order_delete'),
         'customer_billing': customer_billing,
+        'customer_profile': safe_get_related(order.customer, 'customer_profile'),
         'customer_addresses': Address.objects.filter(user=order.customer),
         'source_file_count': len(source_file_items),
     })
@@ -2803,7 +2821,7 @@ def statement_list(request):
     merchant = get_merchant(request)
     status_filter = request.GET.get('status')
     customer_query = request.GET.get('customer')
-    statements = merchant.statements.all()
+    statements = merchant.statements.select_related('customer__customer_profile').all()
     if status_filter:
         statements = statements.filter(status=status_filter)
     if customer_query:
@@ -2825,10 +2843,14 @@ def statement_list(request):
 def statement_detail(request, statement_id):
     """商户：对账单详情"""
     merchant = get_merchant(request)
-    statement = get_object_or_404(Statement, pk=statement_id, merchant=merchant)
+    statement = get_object_or_404(
+        Statement.objects.select_related('customer__customer_profile'),
+        pk=statement_id, merchant=merchant,
+    )
     return render(request, 'merchant/statement_detail.html', {
         'statement': statement,
         'orders': statement.orders.all().order_by('created_at'),
+        'customer_profile': safe_get_related(statement.customer, 'customer_profile'),
     })
 
 

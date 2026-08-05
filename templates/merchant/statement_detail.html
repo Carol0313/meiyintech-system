@@ -62,7 +62,26 @@
     <div class="card-body">
         <div class="row">
             <div class="col-md-3"><label class="form-label small text-muted">对账单号</label><div class="fw-medium">{{ statement.sn }}</div></div>
-            <div class="col-md-3"><label class="form-label small text-muted">客户</label><div class="fw-medium">{{ statement.customer.customer_profile.company_name|default:statement.customer.phone }} ({{ statement.customer.phone }})</div></div>
+            <div class="col-md-3"><label class="form-label small text-muted">客户</label>
+                <div class="fw-medium">
+                    {{ statement.customer.customer_profile.company_name|default:statement.customer.phone }} ({{ statement.customer.phone }})
+                    {% if customer_profile and customer_profile.need_invoice %}
+                    <span class="badge bg-warning text-dark ms-1">需开票</span>
+                    {% if customer_profile.invoice_type %}
+                    <span class="badge bg-light text-dark border">{{ customer_profile.get_invoice_type_display }}</span>
+                    {% endif %}
+                    {% endif %}
+                </div>
+                {% if customer_profile and customer_profile.need_invoice %}
+                <div class="small text-muted mt-1">
+                    {% if customer_profile.invoice_title %}抬头：{{ customer_profile.invoice_title }}{% endif %}
+                    {% if customer_profile.invoice_tax_no %} · 税号：{{ customer_profile.invoice_tax_no }}{% endif %}
+                    {% if customer_profile.id %}
+                    <a href="{% url 'member_profile_settings' customer_profile.id %}" class="ms-1">编辑</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
             <div class="col-md-3"><label class="form-label small text-muted">账单周期</label><div class="fw-medium">{{ statement.period_start|date:"Y-m-d" }} ~ {{ statement.period_end|date:"Y-m-d" }}</div></div>
             <div class="col-md-3"><label class="form-label small text-muted">创建时间</label><div class="fw-medium">{{ statement.created_at|date:"Y-m-d H:i" }}</div></div>
         </div>

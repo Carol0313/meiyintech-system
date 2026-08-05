@@ -246,8 +246,27 @@
                 {% endif %}
 
                 <div class="row mb-3">
-                    <div class="col-md-6"><strong>客户：</strong>{{ order.customer.phone }}</div>
+                    <div class="col-md-6"><strong>客户：</strong>{{ order.customer.phone }}
+                        {% if customer_profile and customer_profile.need_invoice %}
+                        <span class="badge bg-warning text-dark ms-1">需开票</span>
+                        {% if customer_profile.invoice_type %}
+                        <span class="badge bg-light text-dark border">{{ customer_profile.get_invoice_type_display }}</span>
+                        {% endif %}
+                        {% endif %}
+                    </div>
                     <div class="col-md-6"><strong>创建时间：</strong>{{ order.created_at|date:"Y-m-d H:i" }}</div>
+                    {% if customer_profile and customer_profile.need_invoice %}
+                    <div class="col-md-6">
+                        <strong>开票：</strong>
+                        {% if customer_profile.invoice_title %}{{ customer_profile.invoice_title }}{% else %}<span class="text-muted">抬头未填</span>{% endif %}
+                        {% if customer_profile.invoice_tax_no %}
+                        <span class="text-muted small ms-1">税号 {{ customer_profile.invoice_tax_no }}</span>
+                        {% endif %}
+                        {% if customer_profile.id %}
+                        <a href="{% url 'member_profile_settings' customer_profile.id %}" class="small ms-2">编辑</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
                     <div class="col-md-6"><strong>加急：</strong>{% if order.urgent %}是 (+10%){% else %}否{% endif %}</div>
                     <div class="col-md-6"><strong>配送：</strong>{{ order.get_delivery_type_display|default:"-" }}</div>
                     {% if order.get_customer_category_display_label %}

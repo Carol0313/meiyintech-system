@@ -118,6 +118,12 @@ CUSTOMER_CATEGORY_CHOICES = [
     ('oem', '代加工'),
 ]
 
+INVOICE_TYPE_CHOICES = [
+    ('', '不指定'),
+    ('normal', '普票'),
+    ('special', '专票'),
+]
+
 
 class CustomerProfile(models.Model):
     """终端用户（客户）扩展资料"""
@@ -156,6 +162,15 @@ class CustomerProfile(models.Model):
     customer_category = models.CharField(
         '客户性质', max_length=20, choices=CUSTOMER_CATEGORY_CHOICES, blank=True,
     )
+    need_invoice = models.BooleanField('是否需要开票', default=False)
+    invoice_type = models.CharField(
+        '发票类型', max_length=20, choices=INVOICE_TYPE_CHOICES, blank=True, default='',
+    )
+    invoice_title = models.CharField('开票抬头', max_length=200, blank=True)
+    invoice_tax_no = models.CharField('税号', max_length=50, blank=True)
+    invoice_address_phone = models.CharField('地址电话', max_length=200, blank=True)
+    invoice_bank = models.CharField('开户行', max_length=200, blank=True)
+    invoice_bank_account = models.CharField('账号', max_length=50, blank=True)
     is_main_account = models.BooleanField('是否主账号', default=True)
     parent = models.ForeignKey(
         'self', on_delete=models.CASCADE, null=True, blank=True,
