@@ -557,32 +557,6 @@
                     </div>
                     {% endif %}
 
-                    {% for item in order_items %}
-                    {% if edit_policy.can_edit_item_notes or edit_policy.can_edit_depth %}
-                    <div class="border rounded p-2 mb-2 bg-light">
-                        <div class="fw-medium small mb-1">{{ item.get_product_name_display }} · {{ item.get_material_display }} {{ item.thickness }}mm</div>
-                        {% if edit_policy.can_edit_item_notes %}
-                        <div class="mb-1">
-                            <label class="form-label small mb-0">规格备注</label>
-                            <textarea name="item_special_{{ item.id }}" class="form-control form-control-sm" rows="1">{{ item.special_requests }}</textarea>
-                        </div>
-                        {% endif %}
-                        {% if edit_policy.can_edit_depth %}
-                        <div>
-                            <label class="form-label small mb-0">深度要求</label>
-                            <input type="text" name="item_depth_{{ item.id }}" class="form-control form-control-sm" value="{{ item.depth }}">
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                    {% endfor %}
-
-                    <div class="mb-2">
-                        <label class="form-label small fw-bold">给客户的改单说明</label>
-                        <textarea name="customer_message" class="form-control form-control-sm" rows="2" placeholder="可写明修改原因或需要客户确认的事项"></textarea>
-                        <div class="form-text small">保存后会同步到订单留言；不填写也会自动记录已修改字段。</div>
-                    </div>
-
                     <button type="submit" class="btn btn-warning btn-sm w-100">
                         <i class="fa-solid fa-check"></i> 保存修改
                     </button>
