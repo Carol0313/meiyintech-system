@@ -1099,3 +1099,32 @@ class PlaceOrderDraft(models.Model):
 
     def __str__(self):
         return f"下单草稿 {self.draft_sn or self.user_id}"
+
+
+class OrderSourceBatchDownload(models.Model):
+    """商家批量下载客户源文件的合并包记录（不存 zip 实体，按 order_ids 现打现下）"""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    merchant = models.ForeignKey(
+        'accounts.Merchant', on_delete=models.CASCADE,
+        related_name='source_batch_downloads', verbose_name='所属商家',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='source_batch_downloads',
+        verbose_name='操作人',
+    )
+    order_ids = models.JSONField('订单ID列表', default=list)
+    order_sns = models.TextField('订单号摘要', blank=True)
+    file_count = models.PositiveIntegerField('源文件数', default=0)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+
+    class Meta:
+        verbose_name = '源文件批量下载记录'
+        verbose_name_plural = '源文件批量下载记录'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['merchant', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f"批量下载 {self.created_at:%Y-%m-%d %H:%M} ({self.file_count} 文件)"

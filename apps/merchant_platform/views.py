@@ -24,7 +24,7 @@ from apps.accounts.models import User, CustomerProfile, Merchant, StaffProfile, 
 from apps.accounts.user_utils import safe_get_related
 
 logger = logging.getLogger(__name__)
-from apps.orders.models import Order, OrderItem, CommunicationLog, OrderStatusLog, PlateLayout, PlateBatch, PlateBatchItem, ProductionPhoto, Statement, DeliveryExtension, OrderComplaint
+from apps.orders.models import Order, OrderItem, CommunicationLog, OrderStatusLog, PlateLayout, PlateBatch, PlateBatchItem, ProductionPhoto, Statement, DeliveryExtension, OrderComplaint, OrderSourceBatchDownload
 from apps.products.models import ProductSpec, CustomSpecRequest
 from .models import Factory, FactoryEquipmentStatus, FactoryInventory
 from utils.plate_layout import calculate_plate_layout, calculate_plate_layout_rectpack, auto_generate_plate_layout_for_order
@@ -46,6 +46,74 @@ def mark_customer_service_processed_by_download(order):
     if order.status in CS_UNPROCESSED_STATUSES and not order.customer_service_processed_at:
         order.customer_service_processed_at = timezone.now()
         order.save(update_fields=['customer_service_processed_at'])
+
+
+def _order_items_with_source_files(order):
+    """订单下有客户源文件的明细，按创建时间排序。"""
+    return list(order.items.filter(file__isnull=False).exclude(file='').order_by('created_at', 'id'))
+
+
+def _write_order_source_files_to_zip(zf, order, items, folder_prefix=None):
+    """
+    将订单源文件写入 zip。
+    folder_prefix 非空时写入 {prefix}/{序号}_{basename}，否则 {序号}_{basename}。
+    返回写入文件数。
+    """
+    from utils.plate_type_rules import build_order_item_download_basename
+    count = 0
+    for index, item in enumerate(items, start=1):
+        name = build_order_item_download_basename(order, item)
+        arcname = f'{index:02d}_{name}'
+        if folder_prefix:
+            arcname = f'{folder_prefix}/{arcname}'
+        with item.file.open('rb') as source:
+            zf.writestr(arcname, source.read())
+        count += 1
+    return count
+
+
+def _build_orders_source_zip_response(orders, zip_filename, request_user=None, merchant=None, create_record=False):
+    """
+    将多个订单的源文件打成一个 zip 并返回 FileResponse。
+    create_record=True 时写入 OrderSourceBatchDownload。
+    无可下载文件时返回 None。
+    """
+    packed = []
+    for order in orders:
+        items = _order_items_with_source_files(order)
+        if items:
+            packed.append((order, items))
+    if not packed:
+        return None
+
+    tmp = tempfile.TemporaryFile()
+    try:
+        file_count = 0
+        with zipfile.ZipFile(tmp, mode='w', compression=zipfile.ZIP_DEFLATED) as zf:
+            for order, items in packed:
+                folder = order.sn or str(order.id)
+                file_count += _write_order_source_files_to_zip(zf, order, items, folder_prefix=folder)
+
+        for order, _items in packed:
+            if order.status == 'in_production' and order.factory_notified_at and not order.factory_downloaded_at:
+                order.factory_downloaded_at = timezone.now()
+                order.save(update_fields=['factory_downloaded_at'])
+            mark_customer_service_processed_by_download(order)
+
+        if create_record and merchant is not None:
+            OrderSourceBatchDownload.objects.create(
+                merchant=merchant,
+                created_by=request_user if getattr(request_user, 'is_authenticated', False) else None,
+                order_ids=[str(order.id) for order, _ in packed],
+                order_sns=','.join(order.sn or str(order.id) for order, _ in packed),
+                file_count=file_count,
+            )
+
+        tmp.seek(0)
+        return FileResponse(tmp, as_attachment=True, filename=zip_filename, content_type='application/zip')
+    except Exception:
+        tmp.close()
+        raise
 
 
 def merchant_required(view_func):
@@ -4002,6 +4070,116 @@ def plate_batch_update_layout(request, batch_id):
 @login_required
 @merchant_required
 @staff_permission('order_view', 'order_edit', 'order_production', 'design_layout')
+def batch_download_order_files(request):
+    """跨订单批量下载客户源文件为一个 zip，并写入合并下载记录。"""
+    if request.method != 'POST':
+        messages.error(request, '请使用批量下载按钮提交')
+        return redirect('merchant_orders')
+
+    merchant = get_merchant(request)
+    if not merchant:
+        messages.error(request, '无权访问')
+        return redirect('merchant_dashboard')
+
+    raw_ids = (request.POST.get('order_ids') or '').strip()
+    if not raw_ids:
+        messages.error(request, '请先勾选要下载的订单')
+        return redirect('merchant_orders')
+
+    from utils.factory_access import staff_can_access_factory
+
+    id_list = [x.strip() for x in raw_ids.replace(';', ',').split(',') if x.strip()]
+    orders = list(
+        Order.objects.filter(id__in=id_list, merchant=merchant, is_submitted=True)
+        .select_related('factory')
+        .prefetch_related('items')
+    )
+    order_map = {str(o.id): o for o in orders}
+    ordered = [order_map[i] for i in id_list if i in order_map]
+
+    allowed = []
+    denied_sns = []
+    for order in ordered:
+        if order.factory_id and not staff_can_access_factory(request.user, order.factory, merchant):
+            denied_sns.append(order.sn or str(order.id))
+            continue
+        allowed.append(order)
+
+    if denied_sns:
+        messages.warning(request, f'以下订单无工厂权限已跳过：{", ".join(denied_sns[:8])}')
+
+    if not allowed:
+        messages.error(request, '没有可下载的订单')
+        return redirect('merchant_orders')
+
+    stamp = timezone.now().strftime('%Y%m%d_%H%M%S')
+    zip_name = f'batch_source_{stamp}.zip'
+    try:
+        response = _build_orders_source_zip_response(
+            allowed, zip_name, request_user=request.user, merchant=merchant, create_record=True,
+        )
+    except Exception as e:
+        logger.error(f'跨订单批量下载失败: {e}', exc_info=True)
+        messages.error(request, '文件打包失败，请稍后重试')
+        return redirect('merchant_orders')
+
+    if response is None:
+        messages.error(request, '所选订单没有可下载的源文件')
+        return redirect('merchant_orders')
+    return response
+
+
+@login_required
+@merchant_required
+@staff_permission('order_view', 'order_edit', 'order_production', 'design_layout')
+def batch_download_order_files_again(request, record_id):
+    """按合并下载记录再次打包下载源文件。"""
+    merchant = get_merchant(request)
+    if not merchant:
+        messages.error(request, '无权访问')
+        return redirect('merchant_dashboard')
+
+    record = get_object_or_404(OrderSourceBatchDownload, id=record_id, merchant=merchant)
+    id_list = [str(x) for x in (record.order_ids or [])]
+    orders = list(
+        Order.objects.filter(id__in=id_list, merchant=merchant)
+        .select_related('factory')
+        .prefetch_related('items')
+    )
+    order_map = {str(o.id): o for o in orders}
+    ordered = [order_map[i] for i in id_list if i in order_map]
+
+    from utils.factory_access import staff_can_access_factory
+    allowed = []
+    for order in ordered:
+        if order.factory_id and not staff_can_access_factory(request.user, order.factory, merchant):
+            continue
+        allowed.append(order)
+
+    if not allowed:
+        messages.error(request, '该合并包内订单已不可下载或无权访问')
+        return redirect('pending_plate_orders')
+
+    stamp = timezone.now().strftime('%Y%m%d_%H%M%S')
+    zip_name = f'batch_source_{stamp}.zip'
+    try:
+        response = _build_orders_source_zip_response(
+            allowed, zip_name, request_user=request.user, merchant=merchant, create_record=False,
+        )
+    except Exception as e:
+        logger.error(f'再次下载合并包失败: {e}', exc_info=True)
+        messages.error(request, '文件打包失败，请稍后重试')
+        return redirect('pending_plate_orders')
+
+    if response is None:
+        messages.error(request, '该合并包内已无源文件')
+        return redirect('pending_plate_orders')
+    return response
+
+
+@login_required
+@merchant_required
+@staff_permission('order_view', 'order_edit', 'order_production', 'design_layout')
 def download_order_files(request, order_id):
     """
     批量下载订单全部客户源文件。
@@ -4017,7 +4195,7 @@ def download_order_files(request, order_id):
     if denied:
         return denied
 
-    items = list(order.items.filter(file__isnull=False).exclude(file='').order_by('created_at', 'id'))
+    items = _order_items_with_source_files(order)
     if not items:
         messages.error(request, '该订单没有可下载的源文件')
         return redirect('merchant_order_detail', order_id=order.id)
@@ -4029,17 +4207,10 @@ def download_order_files(request, order_id):
         order.save(update_fields=['factory_downloaded_at'])
     mark_customer_service_processed_by_download(order)
 
-    def archive_name(item, index):
-        from utils.plate_type_rules import build_order_item_download_basename
-        name = build_order_item_download_basename(order, item)
-        return f'{index:02d}_{name}'
-
     tmp = tempfile.TemporaryFile()
     try:
         with zipfile.ZipFile(tmp, mode='w', compression=zipfile.ZIP_DEFLATED) as zf:
-            for index, item in enumerate(items, start=1):
-                with item.file.open('rb') as source:
-                    zf.writestr(archive_name(item, index), source.read())
+            _write_order_source_files_to_zip(zf, order, items, folder_prefix=None)
         tmp.seek(0)
         zip_name = f'{order.sn or order.id}_source_files.zip'
         return FileResponse(tmp, as_attachment=True, filename=zip_name, content_type='application/zip')
@@ -4249,11 +4420,18 @@ def pending_plate_orders(request):
                     'order': order,
                     'item': item,
                 })
-    
+
+    batch_downloads = list(
+        OrderSourceBatchDownload.objects.filter(merchant=merchant)
+        .select_related('created_by')
+        .order_by('-created_at')[:50]
+    )
+
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
         'status_choices': Order.STATUS_CHOICES,
         'status_filter': status_filter,
+        'batch_downloads': batch_downloads,
     })
 
 

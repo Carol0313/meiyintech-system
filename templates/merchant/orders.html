@@ -156,7 +156,17 @@
             <div class="col-md-2"><label class="form-label small text-muted">起始日期</label><input type="date" name="date_from" class="form-control" value="{{ request.GET.date_from }}"></div>
             <div class="col-md-2"><label class="form-label small text-muted">结束日期</label><input type="date" name="date_to" class="form-control" value="{{ request.GET.date_to }}"></div>
             <div class="col-md-2"><label class="form-label small text-muted">客户手机</label><input type="text" name="customer" class="form-control" value="{{ request.GET.customer }}"></div>
-            <div class="col-md-2"><button type="submit" class="btn btn-primary">查询</button><a href="{% url 'merchant_orders' %}" class="btn btn-outline-secondary ms-1">重置</a></div>
+            <div class="col-md-2 d-flex flex-wrap gap-1 align-items-end">
+                <button type="submit" class="btn btn-primary">查询</button>
+                <a href="{% url 'merchant_orders' %}" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+        <form method="post" action="{% url 'batch_download_order_files' %}" class="mt-2 d-flex justify-content-end" id="batchDownloadForm" onsubmit="return prepareBatchDownload();">
+            {% csrf_token %}
+            <input type="hidden" name="order_ids" id="batchDownloadOrderIds" value="">
+            <button type="submit" class="btn btn-outline-primary" id="batchDownloadBtn" disabled title="请先勾选订单">
+                <i class="fa-solid fa-file-zipper"></i> 批量下载源文件
+            </button>
         </form>
     </div>
 </div>
@@ -177,6 +187,9 @@
             <i class="fa-solid fa-receipt"></i> 生成对账单
         </button>
     </form>
+    <button type="button" class="btn btn-sm btn-outline-primary" onclick="submitBatchDownloadFromBar()">
+        <i class="fa-solid fa-file-zipper"></i> 批量下载源文件
+    </button>
 </div>
 
 <div class="card">
@@ -313,21 +326,52 @@ function toggleSelectAll(checked) {
     });
     updateBatchBar();
 }
+function getSelectedOrderIds() {
+    var checked = document.querySelectorAll('.order-check:checked');
+    return Array.from(checked).map(function(cb) { return cb.getAttribute('data-id'); }).join(',');
+}
 function updateBatchBar() {
     var checked = document.querySelectorAll('.order-check:checked');
     var bar = document.getElementById('batchBar');
     var count = document.getElementById('batchCount');
     var idsInput = document.getElementById('batchOrderIds');
+    var downloadIds = document.getElementById('batchDownloadOrderIds');
+    var downloadBtn = document.getElementById('batchDownloadBtn');
+    var ids = getSelectedOrderIds();
     if (checked.length > 0) {
         bar.classList.add('show');
         count.textContent = checked.length;
-        var ids = Array.from(checked).map(function(cb) { return cb.getAttribute('data-id'); }).join(',');
         idsInput.value = ids;
+        if (downloadIds) downloadIds.value = ids;
+        if (downloadBtn) {
+            downloadBtn.disabled = false;
+            downloadBtn.title = '下载所选订单的全部客户源文件';
+        }
     } else {
         bar.classList.remove('show');
         count.textContent = '0';
         idsInput.value = '';
+        if (downloadIds) downloadIds.value = '';
+        if (downloadBtn) {
+            downloadBtn.disabled = true;
+            downloadBtn.title = '请先勾选订单';
+        }
     }
+}
+function prepareBatchDownload() {
+    var ids = getSelectedOrderIds();
+    if (!ids) {
+        alert('请先勾选要下载的订单');
+        return false;
+    }
+    document.getElementById('batchDownloadOrderIds').value = ids;
+    // 下载后刷新列表，更新「未处理」标记
+    setTimeout(function() { window.location.reload(); }, 1500);
+    return true;
+}
+function submitBatchDownloadFromBar() {
+    if (!prepareBatchDownload()) return;
+    document.getElementById('batchDownloadForm').submit();
 }
 function buildStatementBatch() {
     var ids = document.getElementById('batchOrderIds').value;
