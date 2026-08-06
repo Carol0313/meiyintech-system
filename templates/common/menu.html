@@ -17,7 +17,7 @@
     <a class="nav-link {% if request.resolver_match.url_name == 'factory_list' or request.resolver_match.url_name == 'factory_detail' or request.resolver_match.url_name == 'factory_edit' or request.resolver_match.url_name == 'factory_settings' %}active{% endif %}" href="{% url 'factory_list' %}"><i class="fa-solid fa-industry"></i> 工厂管理</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'spec_list' %}active{% endif %}" href="{% url 'spec_list' %}"><i class="fa-solid fa-box-open"></i> 商品管理</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'merchant_orders' %}active{% endif %}" href="{% url 'merchant_orders' %}"><i class="fa-solid fa-clipboard-list"></i> 订单管理{% if merchant_unprocessed_order_count %}<span class="nav-alert-dot" title="有{{ merchant_unprocessed_order_count }}个待处理订单" aria-label="有待处理订单"></span>{% endif %}</a>
-    <a class="nav-link {% if request.resolver_match.url_name == 'pending_plate_orders' %}active{% endif %}" href="{% url 'pending_plate_orders' %}"><i class="fa-solid fa-file-arrow-up"></i> 待上传制版</a>
+    <a class="nav-link {% if request.resolver_match.url_name == 'pending_plate_orders' %}active{% endif %}" href="{% url 'pending_plate_orders' %}"><i class="fa-solid fa-file-arrow-up"></i> 制版文件</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'merchant_layout_tool' %}active{% endif %}" href="{% url 'merchant_layout_tool' %}"><i class="fa-solid fa-table-cells"></i> 智能拼版小工具</a>
     <a class="nav-link {% if request.resolver_match.url_name == 'merchant_complaint_list' %}active{% endif %}" href="{% url 'merchant_complaint_list' %}"><i class="fa-solid fa-shield-halved"></i> 投诉管理</a>
     <div class="nav-section">系统设置</div>
@@ -41,7 +41,7 @@
             <a class="nav-link {% if request.resolver_match.url_name == 'merchant_orders' %}active{% endif %}" href="{% url 'merchant_orders' %}"><i class="fa-solid fa-clipboard-list"></i> 订单管理{% if merchant_unprocessed_order_count %}<span class="nav-alert-dot" title="有{{ merchant_unprocessed_order_count }}个待处理订单" aria-label="有待处理订单"></span>{% endif %}</a>
         {% endif %}
         {% if perms.order_production %}
-            <a class="nav-link {% if request.resolver_match.url_name == 'pending_plate_orders' %}active{% endif %}" href="{% url 'pending_plate_orders' %}"><i class="fa-solid fa-file-arrow-up"></i> 待上传制版</a>
+            <a class="nav-link {% if request.resolver_match.url_name == 'pending_plate_orders' %}active{% endif %}" href="{% url 'pending_plate_orders' %}"><i class="fa-solid fa-file-arrow-up"></i> 制版文件</a>
         {% endif %}
         {% if perms.order_view %}
             <a class="nav-link {% if request.resolver_match.url_name == 'merchant_complaint_list' %}active{% endif %}" href="{% url 'merchant_complaint_list' %}"><i class="fa-solid fa-shield-halved"></i> 投诉管理</a>
