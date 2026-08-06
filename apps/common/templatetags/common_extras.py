@@ -1,4 +1,5 @@
 import json
+import re
 from django import template
 
 register = template.Library()
@@ -13,3 +14,15 @@ def load_json(value):
         return json.loads(value)
     except (json.JSONDecodeError, TypeError):
         return None
+
+
+@register.filter
+def order_sn_short(sn):
+    """商家列表展示：只保留 YYYYMMDD-序号（如 20260717-001），去掉客户前缀。"""
+    if not sn:
+        return ''
+    text = str(sn).strip()
+    matched = re.search(r'(\d{8}-\d{3,})$', text)
+    if matched:
+        return matched.group(1)
+    return text

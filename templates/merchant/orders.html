@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load common_extras %}
 {% block title %}订单管理{% endblock %}
 {% block page_title %}订单管理{% endblock %}
 {% block page_subtitle %}审核、安排生产、对账与导出{% endblock %}
@@ -372,7 +373,7 @@
                         {% if o.is_unprocessed %}
                         <span class="unprocessed-badge"><span class="unprocessed-dot"></span>未处理</span>
                         {% endif %}
-                        <a href="{% url 'merchant_order_detail' o.id %}" class="fw-semibold {% if o.is_unprocessed %}order-number-unprocessed{% endif %}" {% if not o.is_unprocessed %}style="color:var(--primary);"{% endif %}>{{ o.sn }}</a>
+                        <a href="{% url 'merchant_order_detail' o.id %}" class="fw-semibold {% if o.is_unprocessed %}order-number-unprocessed{% endif %}" {% if not o.is_unprocessed %}style="color:var(--primary);"{% endif %} title="{{ o.sn }}">{{ o.sn|order_sn_short }}</a>
                         {% if o.order_type == 'remake' %}<span class="badge bg-warning text-dark ms-1" style="font-size:0.65rem;">补版</span>{% endif %}
                         {% if o.complaints.exists %}
                         <a href="{% url 'merchant_complaint_detail' o.complaints.first.id %}" class="badge bg-danger ms-1" style="font-size:0.65rem;" title="该订单有客户投诉">
