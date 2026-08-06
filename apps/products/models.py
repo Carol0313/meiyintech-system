@@ -50,7 +50,7 @@ class ProductSpec(models.Model):
     product_name = models.CharField('产品名称', max_length=50, choices=PRODUCT_NAME_CHOICES, default='etching_convex')
     material = models.CharField('材质', max_length=20, choices=MATERIAL_CHOICES)
     thickness = models.CharField('厚度', max_length=10, choices=THICKNESS_CHOICES)
-    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=2, default=0)
+    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=1, default=0)
     description = models.TextField('规格说明', blank=True)
     is_platform_preset = models.BooleanField('是否平台预设', default=True)
     is_active = models.BooleanField('是否上架', default=True)

@@ -35,7 +35,7 @@
         <div class="small flex-grow-1">
             {% for item in order.items.all %}
             <div class="fw-semibold">{{ item.get_product_name_display }} · {{ item.get_material_display }} {{ item.thickness }}mm</div>
-            <div class="text-muted">{{ item.length_mm }} × {{ item.width_mm }}mm × {{ item.quantity }}
+            <div class="text-muted">{{ item.length_mm|floatformat:1 }} × {{ item.width_mm|floatformat:1 }}mm × {{ item.quantity }}
                 {% if item.depth %} · 深度：{{ item.depth }}{% endif %}
             </div>
             {% if item.special_requests %}

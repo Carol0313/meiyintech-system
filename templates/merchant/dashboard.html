@@ -94,7 +94,7 @@
             <div class="stat-icon success"><i class="fa-solid fa-yen-sign"></i></div>
             <div class="stat-content">
                 <div class="stat-label">今日金额</div>
-                <div class="stat-value" style="color:var(--green);font-size:1.5rem;">¥{{ today_amount }}</div>
+                <div class="stat-value" style="color:var(--green);font-size:1.5rem;">¥{{ today_amount|floatformat:1 }}</div>
             </div>
         </div>
     </div>
@@ -124,15 +124,15 @@
     <div class="card-body">
         <div class="row text-center g-3">
             <div class="col-md-4">
-                <div class="fw-bold fs-4" style="color:var(--primary);">{{ plate_etching_area|floatformat:2 }}</div>
+                <div class="fw-bold fs-4" style="color:var(--primary);">{{ plate_etching_area|floatformat:1 }}</div>
                 <div class="small text-muted">腐蚀面积 cm²</div>
             </div>
             <div class="col-md-4">
-                <div class="fw-bold fs-4" style="color:var(--orange);">{{ plate_carving_area|floatformat:2 }}</div>
+                <div class="fw-bold fs-4" style="color:var(--orange);">{{ plate_carving_area|floatformat:1 }}</div>
                 <div class="small text-muted">雕刻面积 cm²</div>
             </div>
             <div class="col-md-4">
-                <div class="fw-bold fs-4" style="color:var(--green);">¥{{ plate_total_amount }}</div>
+                <div class="fw-bold fs-4" style="color:var(--green);">¥{{ plate_total_amount|floatformat:1 }}</div>
                 <div class="small text-muted">累计金额</div>
             </div>
         </div>
@@ -225,7 +225,7 @@
                         <div class="small text-muted">订单数</div>
                     </div>
                     <div class="col-4">
-                        <div class="fw-bold fs-4" style="font-size:1.25rem;">¥{{ month_amount }}</div>
+                        <div class="fw-bold fs-4" style="font-size:1.25rem;">¥{{ month_amount|floatformat:1 }}</div>
                         <div class="small text-muted">金额</div>
                     </div>
                     <div class="col-4">

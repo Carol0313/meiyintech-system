@@ -335,7 +335,7 @@
                 {% for sitem in sidebar_items %}
                 <div class="order-line">
                     <span>{{ sitem.order_sn }}</span>
-                    <span class="text-muted">{{ sitem.length_mm }}×{{ sitem.width_mm }}mm</span>
+                    <span class="text-muted">{{ sitem.length_mm|floatformat:1 }}×{{ sitem.width_mm|floatformat:1 }}mm</span>
                 </div>
                 {% empty %}
                 <span class="text-muted">无订单</span>

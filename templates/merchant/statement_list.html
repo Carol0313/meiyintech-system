@@ -46,7 +46,7 @@
                         <small>{{ s.customer.phone }}</small>
                     </td>
                     <td style="color:var(--text-muted);">{{ s.period_start|date:"Y-m-d" }} ~ {{ s.period_end|date:"Y-m-d" }}</td>
-                    <td class="fw-semibold">¥{{ s.total_amount }}</td>
+                    <td class="fw-semibold">¥{{ s.total_amount|floatformat:1 }}</td>
                     <td>
                         {% if s.status == 'pending' %}<span class="badge badge-status status-pending_payment">待对账</span>
                         {% elif s.status == 'confirmed' %}<span class="badge badge-status status-design_confirmed">已确认</span>

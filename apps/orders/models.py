@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.db import IntegrityError, models, transaction
 from django.conf import settings
 from django.utils import timezone
+from utils.money_units import q1
 
 
 def _parse_thickness_decimal(thickness):
@@ -62,7 +63,7 @@ class Order(models.Model):
     status = models.CharField('订单状态', max_length=30, choices=STATUS_CHOICES, default='draft')
     plate_status = models.CharField('拼版状态', max_length=20, choices=PLATE_STATUS_CHOICES, default='none')
     order_type = models.CharField('订单类型', max_length=20, choices=ORDER_TYPE_CHOICES, default='normal')
-    total_amount = models.DecimalField('订单总金额', max_digits=12, decimal_places=2, default=0)
+    total_amount = models.DecimalField('订单总金额', max_digits=12, decimal_places=1, default=0)
     urgent = models.BooleanField('是否加急', default=False)
     delivery_type = models.CharField('配送方式', max_length=20, choices=DELIVERY_TYPE_CHOICES, blank=True)
     delivery_address = models.ForeignKey(
@@ -123,8 +124,8 @@ class Order(models.Model):
     updated_at = models.DateTimeField('更新时间', auto_now=True)
     submitted_at = models.DateTimeField('提交时间', blank=True, null=True)
     
-    delivery_fee = models.DecimalField('预估运费', max_digits=10, decimal_places=2, default=0, help_text='顺丰标快预估运费')
-    actual_delivery_fee = models.DecimalField('实际运费', max_digits=10, decimal_places=2, default=0, blank=True, help_text='商户发货时填写的实际运费')
+    delivery_fee = models.DecimalField('预估运费', max_digits=10, decimal_places=1, default=0, help_text='顺丰标快预估运费')
+    actual_delivery_fee = models.DecimalField('实际运费', max_digits=10, decimal_places=1, default=0, blank=True, help_text='商户发货时填写的实际运费')
     delivery_factory = models.CharField('发货工厂', max_length=20, blank=True, help_text='guangzhou/nantong')
     file_uploaded_at = models.DateTimeField('客户上传文件时间', blank=True, null=True)
     customer_service_processed_at = models.DateTimeField('客服处理时间', blank=True, null=True)
@@ -197,30 +198,30 @@ class Order(models.Model):
             total = total * Decimal('1.10')
         # 加上预估运费
         total = total + self.delivery_fee
-        return total.quantize(Decimal('0.01'))
+        return q1(total)
 
     def get_product_total(self):
         """仅产品费用（不含加急和运费）"""
         total = sum(item.subtotal for item in self.items.all())
-        return total.quantize(Decimal('0.01'))
+        return q1(total)
 
     def get_urgent_fee(self):
         """加急费"""
         if not self.urgent:
-            return Decimal('0.00')
+            return q1(0)
         product_total = self.get_product_total()
-        return (product_total * Decimal('0.10')).quantize(Decimal('0.01'))
+        return q1(product_total * Decimal('0.10'))
 
     def get_amount_breakdown(self):
         """费用明细"""
         product_total = self.get_product_total()
         urgent_fee = self.get_urgent_fee()
-        delivery_fee = self.delivery_fee or Decimal('0.00')
+        delivery_fee = q1(self.delivery_fee or 0)
         return {
             'product_total': product_total,
             'urgent_fee': urgent_fee,
             'delivery_fee': delivery_fee,
-            'total': product_total + urgent_fee + delivery_fee,
+            'total': q1(product_total + urgent_fee + delivery_fee),
         }
 
     def get_ship_deadline_display(self):
@@ -439,12 +440,12 @@ class OrderItem(models.Model):
     product_name = models.CharField('产品名称', max_length=50, choices=PRODUCT_NAME_CHOICES, default='etching_convex')
     material = models.CharField('材质', max_length=20, choices=MATERIAL_CHOICES)
     thickness = models.CharField('厚度', max_length=10, choices=THICKNESS_CHOICES)
-    length_mm = models.DecimalField('长度(mm)', max_digits=10, decimal_places=2)
-    width_mm = models.DecimalField('宽度(mm)', max_digits=10, decimal_places=2)
+    length_mm = models.DecimalField('长度(mm)', max_digits=10, decimal_places=1)
+    width_mm = models.DecimalField('宽度(mm)', max_digits=10, decimal_places=1)
     quantity = models.PositiveIntegerField('数量', default=1)
-    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=2, default=0)
-    area = models.DecimalField('面积(cm²)', max_digits=12, decimal_places=2, default=0)
-    subtotal = models.DecimalField('小计(元)', max_digits=12, decimal_places=2, default=0)
+    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=1, default=0)
+    area = models.DecimalField('面积(cm²)', max_digits=12, decimal_places=1, default=0)
+    subtotal = models.DecimalField('小计(元)', max_digits=12, decimal_places=1, default=0)
     file = models.FileField('上传文件', upload_to='order_files/%Y%m/', blank=True, null=True)
     original_file_name = models.CharField('原始文件名', max_length=255, blank=True, default='')
     file_processed = models.BooleanField('是否处理文件', default=False)
@@ -535,8 +536,8 @@ class OrderItem(models.Model):
                 bl, bw = bw, bl
             qty = int(box.get('quantity') or 1)
             boxes.append({
-                'length_mm': bl.quantize(Decimal('0.01')),
-                'width_mm': bw.quantize(Decimal('0.01')),
+                'length_mm': q1(bl),
+                'width_mm': q1(bw),
                 'quantity': max(qty, 1),
             })
         return boxes
@@ -570,7 +571,7 @@ class OrderItem(models.Model):
             bw = Decimal(str(box['width_mm'])) * scale
             bq = int(box.get('quantity') or 1)
             total_area += ((bl + border) * (bw + border)) / Decimal('100.0') * bq
-        return total_area.quantize(Decimal('0.01'))
+        return q1(total_area)
 
     def refresh_red_box_quantities_from_pdf(self):
         """从 PDF 重新识别数量并合并进已有红框（不覆盖客户已确认的数量）。"""
@@ -622,7 +623,7 @@ class OrderItem(models.Model):
             if not boxes:
                 return False
             expected = self.compute_area_from_boxes(boxes)
-            if abs(self.area - expected) <= Decimal('0.02'):
+            if abs(self.area - expected) <= Decimal('0.1'):
                 return False
             old_subtotal = self.subtotal
             self.save()
@@ -658,7 +659,7 @@ class OrderItem(models.Model):
                 length_with_border = self.length_mm * scale + border
                 width_with_border = self.width_mm * scale + border
                 single_area = (length_with_border * width_with_border) / Decimal('100.0')
-                self.area = (single_area * self.quantity).quantize(Decimal('0.01'))
+                self.area = q1(single_area * self.quantity)
         else:
             # ===== 雕刻版/树脂版/菲林计价逻辑 =====
             boxes = self.parse_red_boxes()
@@ -668,9 +669,9 @@ class OrderItem(models.Model):
                 length_with_border = self.length_mm * scale + Decimal('20.0')
                 width_with_border = self.width_mm * scale + Decimal('20.0')
                 single_area = (length_with_border * width_with_border) / Decimal('100.0')
-                self.area = (single_area * self.quantity).quantize(Decimal('0.01'))
+                self.area = q1(single_area * self.quantity)
 
-        self.subtotal = (self.area * self.unit_price).quantize(Decimal('0.01'))
+        self.subtotal = q1(self.area * self.unit_price)
 
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
@@ -912,7 +913,7 @@ class Statement(models.Model):
     )
     period_start = models.DateField('账单周期开始')
     period_end = models.DateField('账单周期结束')
-    total_amount = models.DecimalField('账单总金额', max_digits=12, decimal_places=2, default=0)
+    total_amount = models.DecimalField('账单总金额', max_digits=12, decimal_places=1, default=0)
     status = models.CharField('对账状态', max_length=20, choices=STATUS_CHOICES, default='pending')
     confirmed_at = models.DateTimeField('客户确认时间', blank=True, null=True)
     paid_at = models.DateTimeField('客户付款时间', blank=True, null=True)
@@ -946,7 +947,7 @@ class Statement(models.Model):
 
     def calculate_total(self):
         total = sum(o.total_amount for o in self.orders.all())
-        return total.quantize(Decimal('0.01'))
+        return q1(total)
 
     def update_total(self):
         self.total_amount = self.calculate_total()

@@ -131,12 +131,12 @@
                         </td>
                         <td>{{ item.thickness }} mm</td>
                         <td>
-                            {{ item.length_mm }}×{{ item.width_mm }} mm
+                            {{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }} mm
                             {% with boxes=item.parse_red_boxes %}
                             {% if boxes %}<span class="text-muted">（{{ boxes|length }} 块）</span>{% endif %}
                             {% endwith %}
                         </td>
-                        <td>{{ item.area }} cm²</td>
+                        <td>{{ item.area|floatformat:1 }} cm²</td>
                         <td>{{ item.get_product_name_display }} · {{ item.get_material_display }}</td>
                         <td>
                             {% with pname=item.get_product_name_display mat=item.get_material_display %}

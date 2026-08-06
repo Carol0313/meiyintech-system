@@ -355,9 +355,9 @@
                 </div>
             </div>
             <div class="item-meta">
-                <div class="item-price">单价 ¥{{ item.unit_price }}/cm²</div>
+                <div class="item-price">单价 ¥{{ item.unit_price|floatformat:1 }}/cm²</div>
                 <div class="item-qty">数量 ×{{ item.quantity }}</div>
-                <div class="item-subtotal">¥{{ item.subtotal }}</div>
+                <div class="item-subtotal">¥{{ item.subtotal|floatformat:1 }}</div>
             </div>
         </div>
         {% endfor %}
@@ -367,7 +367,7 @@
     <div class="order-card-footer">
         <div class="order-total">
             共 {{ order.items.count }} 款
-            <strong>¥{{ order.total_amount }}</strong>
+            <strong>¥{{ order.total_amount|floatformat:1 }}</strong>
             {% if order.status == 'shipped' and order.tracking_summary %}
             <div class="mt-1 small">
                 <span class="badge {% if order.tracking_summary.is_signed %}bg-success{% else %}bg-info{% endif %}" style="font-size:0.7rem;">
@@ -439,7 +439,7 @@
 {% if orders %}
 <div class="d-flex justify-content-between align-items-center p-3" style="background:#f8f9fa;border-radius:var(--radius-md);border:1px solid var(--border-color);">
     <span class="text-muted small">共 {{ list_count }} 笔订单</span>
-    <span class="fw-semibold">筛选合计：<span class="text-primary">¥{{ list_amount|floatformat:2 }}</span></span>
+    <span class="fw-semibold">筛选合计：<span class="text-primary">¥{{ list_amount|floatformat:1 }}</span></span>
 </div>
 {% endif %}
 

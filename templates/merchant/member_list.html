@@ -46,22 +46,22 @@
                     <td>{{ m.province|default:m.city|default:"-" }}</td>
                     <td style="min-width: 180px;">
                         {% if m.plate_item_count %}
-                        <div class="small">腐蚀面积 {{ m.plate_etching_area|floatformat:2 }} cm²</div>
-                        <div class="small">雕刻面积 {{ m.plate_carving_area|floatformat:2 }} cm²</div>
-                        <div class="small fw-semibold mt-1">累计金额 ¥{{ m.plate_total_amount }}</div>
+                        <div class="small">腐蚀面积 {{ m.plate_etching_area|floatformat:1 }} cm²</div>
+                        <div class="small">雕刻面积 {{ m.plate_carving_area|floatformat:1 }} cm²</div>
+                        <div class="small fw-semibold mt-1">累计金额 ¥{{ m.plate_total_amount|floatformat:1 }}</div>
                         {% else %}
                         <span class="text-muted small">暂无制版数据</span>
                         {% endif %}
                     </td>
                     <td>
-                        <div class="small">总额度: ¥{{ m.credit_limit }}</div>
-                        <div class="small text-danger">已占用: ¥{{ m.credit_used }}</div>
-                        <div class="small text-success">剩余: ¥{{ m.credit_remaining }}</div>
+                        <div class="small">总额度: ¥{{ m.credit_limit|floatformat:1 }}</div>
+                        <div class="small text-danger">已占用: ¥{{ m.credit_used|floatformat:1 }}</div>
+                        <div class="small text-success">剩余: ¥{{ m.credit_remaining|floatformat:1 }}</div>
                     </td>
                     <td>
                         <a href="{% url 'merchant_orders' %}?customer={{ m.user.phone }}" class="small text-decoration-none">
                             {% if m.credit_used > 0 %}
-                            <span class="text-danger fw-bold">¥{{ m.credit_used }}</span>
+                            <span class="text-danger fw-bold">¥{{ m.credit_used|floatformat:1 }}</span>
                             {% else %}
                             <span class="text-muted">-</span>
                             {% endif %}
@@ -70,7 +70,7 @@
                     <td>
                         <a href="{% url 'merchant_orders' %}?customer={{ m.user.phone }}&statement_status=unsettled" class="small text-decoration-none">
                             {% if m.unsettled_count > 0 %}
-                            <div><span class="text-warning fw-bold">¥{{ m.unsettled_amount }}</span></div>
+                            <div><span class="text-warning fw-bold">¥{{ m.unsettled_amount|floatformat:1 }}</span></div>
                             <div class="text-muted">{{ m.unsettled_count }}笔</div>
                             {% else %}
                             <span class="text-muted">-</span>
@@ -116,7 +116,7 @@
             <div class="modal-header"><h5 class="modal-title">调整信用额度</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
                 <label>新额度</label>
-                <input type="number" name="credit_limit" class="form-control" value="{{ m.credit_limit }}" step="0.01">
+                <input type="number" name="credit_limit" class="form-control" value="{{ m.credit_limit }}" step="0.1">
             </div>
             <div class="modal-footer"><button type="submit" class="btn btn-primary">保存</button></div>
         </form>

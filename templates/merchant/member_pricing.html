@@ -111,7 +111,7 @@
                                 <input type="number" name="{{ col.input_name }}"
                                     class="form-control form-control-sm price-input"
                                     value="{{ col.current_price }}"
-                                    step="0.01" min="0"
+                                    step="0.1" min="0"
                                     {% if show_platform_reference %}data-ref-price="{{ col.ref_price }}"{% endif %}>
                                 {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
                             </td>
@@ -160,7 +160,7 @@
                                     <input type="number" name="{{ cell.input_name }}"
                                         class="form-control form-control-sm price-input"
                                         value="{{ cell.current_price }}"
-                                        step="0.01" min="0"
+                                        step="0.1" min="0"
                                         {% if show_platform_reference %}data-ref-price="{{ cell.ref_price }}"{% endif %}>
                                     {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
                                 </td>
@@ -192,7 +192,7 @@
                     class="form-control form-control-sm price-input"
                     style="max-width:6rem"
                     value="{{ item.current_price }}"
-                    step="0.01" min="0"
+                    step="0.1" min="0"
                     {% if show_platform_reference %}data-ref-price="{{ item.ref_price }}"{% endif %}>
                 {% if show_platform_reference %}<div class="pricing-diff diff-cell"></div>{% endif %}
             </div>
@@ -229,7 +229,7 @@
             <div class="row align-items-center">
                 <div class="col-md-4">
                     <label class="form-label">初始信用额度</label>
-                    <input type="number" name="credit_limit" class="form-control" value="10000" step="0.01">
+                    <input type="number" name="credit_limit" class="form-control" value="10000" step="0.1">
                 </div>
                 <div class="col-md-8 text-md-end mt-3 mt-md-0">
                     {% if show_platform_reference %}
@@ -263,9 +263,9 @@
         if (diffAbs < 0.001) {
             cell.innerHTML = '<span class="text-success">✓ 与参考价一致</span>';
         } else if (diff > 0) {
-            cell.innerHTML = '<span class="text-danger">⚠ 高于参考 ¥' + diff.toFixed(2) + '</span>';
+            cell.innerHTML = '<span class="text-danger">⚠ 高于参考 ¥' + diff.toFixed(1) + '</span>';
         } else {
-            cell.innerHTML = '<span class="text-warning">⚠ 低于参考 ¥' + diffAbs.toFixed(2) + '</span>';
+            cell.innerHTML = '<span class="text-warning">⚠ 低于参考 ¥' + diffAbs.toFixed(1) + '</span>';
         }
     }
 

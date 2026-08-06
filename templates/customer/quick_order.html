@@ -499,7 +499,7 @@ function selectThickness(value, price) {
     });
     unitPriceInput.value = price;
     if (hasPositivePrice(price)) {
-        priceValue.textContent = parseFloat(price).toFixed(2);
+        priceValue.textContent = parseFloat(price).toFixed(1);
         priceDisplay.style.display = 'inline-block';
     } else {
         priceDisplay.style.display = 'none';
@@ -667,11 +667,11 @@ function renderRecognizedFiles() {
                     </div>
                     <div class="col-3">
                         <label class="form-label small mb-0">长(mm)</label>
-                        <input type="number" step="0.01" class="form-control form-control-sm file-length-box" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? box.length_mm.toFixed(1) : ''}">
+                        <input type="number" step="0.1" class="form-control form-control-sm file-length-box" data-index="${idx}" data-box-index="${bidx}" value="${box.length_mm ? box.length_mm.toFixed(1) : ''}">
                     </div>
                     <div class="col-3">
                         <label class="form-label small mb-0">宽(mm)</label>
-                        <input type="number" step="0.01" class="form-control form-control-sm file-width-box" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? box.width_mm.toFixed(1) : ''}">
+                        <input type="number" step="0.1" class="form-control form-control-sm file-width-box" data-index="${idx}" data-box-index="${bidx}" value="${box.width_mm ? box.width_mm.toFixed(1) : ''}">
                     </div>
                     <div class="col-3">
                         <label class="form-label small mb-0">数量</label>
@@ -685,11 +685,11 @@ function renderRecognizedFiles() {
                 <div class="row g-2 mt-1">
                     <div class="col-4">
                         <label class="form-label small mb-0">长(mm)</label>
-                        <input type="number" step="0.01" class="form-control form-control-sm file-length" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
+                        <input type="number" step="0.1" class="form-control form-control-sm file-length" data-index="${idx}" value="${f.length_mm ? f.length_mm.toFixed(1) : ''}">
                     </div>
                     <div class="col-4">
                         <label class="form-label small mb-0">宽(mm)</label>
-                        <input type="number" step="0.01" class="form-control form-control-sm file-width" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
+                        <input type="number" step="0.1" class="form-control form-control-sm file-width" data-index="${idx}" value="${f.width_mm ? f.width_mm.toFixed(1) : ''}">
                     </div>
                     <div class="col-4">
                         <label class="form-label small mb-0">数量</label>
@@ -812,9 +812,9 @@ function calcPrice() {
         }
     }
 
-    areaDisplay.textContent = totalArea.toFixed(2);
-    unitPriceDisplay.textContent = up.toFixed(2);
-    totalPriceEl.textContent = total.toFixed(2);
+    areaDisplay.textContent = totalArea.toFixed(1);
+    unitPriceDisplay.textContent = up.toFixed(1);
+    totalPriceEl.textContent = total.toFixed(1);
 }
 
 function updateBorderTip(prodKey) {

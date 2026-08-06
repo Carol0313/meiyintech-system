@@ -127,7 +127,7 @@
             <div class="card-body small">
                 <div class="mb-2"><strong>订单号：</strong>{{ complaint.order.sn }}</div>
                 <div class="mb-2"><strong>状态：</strong><span class="badge badge-status status-{{ complaint.order.status }}">{{ complaint.order.get_status_display }}</span></div>
-                <div class="mb-2"><strong>金额：</strong>¥{{ complaint.order.total_amount }}</div>
+                <div class="mb-2"><strong>金额：</strong>¥{{ complaint.order.total_amount|floatformat:1 }}</div>
                 <div class="mb-2"><strong>下单时间：</strong>{{ complaint.order.created_at|date:"Y-m-d H:i" }}</div>
                 <a href="{% url 'merchant_order_detail' complaint.order.id %}" class="btn btn-sm btn-outline-primary w-100">查看订单详情</a>
             </div>

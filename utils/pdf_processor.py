@@ -124,7 +124,7 @@ def calculate_pdf_area(file_path):
                 os.unlink(local_path)
             except Exception:
                 logger.warning('清理临时PDF文件失败: %s', local_path, exc_info=True)
-        return round(area_cm2, 2)
+        return round(area_cm2, 1)
     except Exception as e:
         return 0
 
@@ -354,9 +354,9 @@ def generate_pdf_preview2(
                 box_height = y2 - y1
                 box_area_pixel = box_width * box_height
                 
-                box_width_mm = round(box_width / dpi * 25.4, 2)
-                box_height_mm = round(box_height / dpi * 25.4, 2)
-                box_area_mm2 = round(box_width_mm * box_height_mm, 2)
+                box_width_mm = round(box_width / dpi * 25.4, 1)
+                box_height_mm = round(box_height / dpi * 25.4, 1)
+                box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                 page_boxes.append({
                     'x': x1,
@@ -461,9 +461,9 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 2)
-                    box_height_mm = round(box_height / dpi * 25.4, 2)
-                    box_area_mm2 = round(box_width_mm * box_height_mm, 2)
+                    box_width_mm = round(box_width / dpi * 25.4, 1)
+                    box_height_mm = round(box_height / dpi * 25.4, 1)
+                    box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
                     storage_path = f"{storage_dir}/{output_filename}"
@@ -556,9 +556,9 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 2)
-                    box_height_mm = round(box_height / dpi * 25.4, 2)
-                    box_area_mm2 = round(box_width_mm * box_height_mm, 2)
+                    box_width_mm = round(box_width / dpi * 25.4, 1)
+                    box_height_mm = round(box_height / dpi * 25.4, 1)
+                    box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
                     storage_path = f"{storage_dir}/{output_filename}"
@@ -696,8 +696,8 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 2)
-                    box_height_mm = round(box_height / dpi * 25.4, 2)
+                    box_width_mm = round(box_width / dpi * 25.4, 1)
+                    box_height_mm = round(box_height / dpi * 25.4, 1)
 
                     results.append({
                         'index': idx,

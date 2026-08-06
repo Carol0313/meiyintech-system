@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from apps.accounts.models import CustomerProfile
+from utils.money_units import q1
 
 
 def get_billing_profile(user):
@@ -26,7 +27,7 @@ def try_charge_credit(user, amount) -> tuple:
     ?????????
     ?? (success: bool, message: str)
     """
-    amount = Decimal(str(amount)).quantize(Decimal('0.01'))
+    amount = q1(amount)
     if amount <= 0:
         return True, '????'
     try:
@@ -35,7 +36,7 @@ def try_charge_credit(user, amount) -> tuple:
         return False, str(exc)
     if profile.credit_remaining < amount:
         return False, '??????'
-    profile.credit_used += amount
+    profile.credit_used = q1(profile.credit_used + amount)
     profile.save(update_fields=['credit_used'])
     return True, 'ok'
 
@@ -43,16 +44,16 @@ def try_charge_credit(user, amount) -> tuple:
 @transaction.atomic
 def release_credit(user, amount):
     """????????????? profile ? None?"""
-    amount = Decimal(str(amount)).quantize(Decimal('0.01'))
+    amount = q1(amount)
     if amount <= 0:
         return get_billing_profile(user)
     try:
         profile = lock_billing_profile(user)
     except ValueError:
         return None
-    profile.credit_used -= amount
+    profile.credit_used = q1(profile.credit_used - amount)
     if profile.credit_used < 0:
-        profile.credit_used = Decimal('0')
+        profile.credit_used = q1(0)
     profile.save(update_fields=['credit_used'])
     return profile
 
@@ -67,7 +68,7 @@ def retry_pending_payment_order(order, operator):
     if order.status != 'pending_payment':
         return False, '仅「待支付」订单可执行重新扣款'
 
-    amount = Decimal(str(order.total_amount)).quantize(Decimal('0.01'))
+    amount = q1(order.total_amount)
     ok, charge_msg = try_charge_credit(order.customer, amount)
     if not ok:
         billing = get_billing_profile(order.customer)

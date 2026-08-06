@@ -387,7 +387,7 @@
                         {% endif %}
                     </div>
                     <div class="layout-item-body">
-                        <div class="layout-item-size">{{ item.length_mm }}×{{ item.width_mm }} mm</div>
+                        <div class="layout-item-size">{{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }} mm</div>
                         <div class="layout-item-meta">
                             ×{{ item.quantity }} 块
                         </div>

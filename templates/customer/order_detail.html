@@ -448,7 +448,7 @@
                     </div>
                     {% if order.statement %}
                     <div class="mb-1"><strong>对账单号：</strong>{{ order.statement.sn }}</div>
-                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
+                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount|floatformat:1 }}</div>
                     {% endif %}
                 {% elif order.statement %}
                     <div class="d-flex align-items-center mb-2">
@@ -461,7 +461,7 @@
                         {% endif %}
                     </div>
                     <div class="mb-1"><strong>对账单号：</strong>{{ order.statement.sn }}</div>
-                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount }}</div>
+                    <div class="mb-1"><strong>账单金额：</strong>¥{{ order.statement.total_amount|floatformat:1 }}</div>
                     <div class="mb-1"><strong>账单周期：</strong>{{ order.statement.period_start|date:"m.d" }} ~ {{ order.statement.period_end|date:"m.d" }}</div>
                     {% if order.statement.status == 'pending' %}
                     <div class="mt-2">

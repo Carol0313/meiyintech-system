@@ -217,23 +217,23 @@
             </div>
             <div class="stat-item stat-amount">
                 <div class="stat-label">金额合计</div>
-                <div class="stat-value" style="color:var(--green);">¥{{ order_stats.total_amount }}</div>
+                <div class="stat-value" style="color:var(--green);">¥{{ order_stats.total_amount|floatformat:1 }}</div>
             </div>
             <div class="stat-item stat-area">
                 <div class="stat-label">面积合计</div>
-                <div class="stat-value muted">{{ order_stats.total_area|floatformat:2 }} cm²</div>
+                <div class="stat-value muted">{{ order_stats.total_area|floatformat:1 }} cm²</div>
             </div>
             <div class="stat-item stat-unsettled">
                 <div class="stat-label">未对账</div>
-                <div class="stat-value" style="color:#d97706;">¥{{ order_stats.unsettled_amount }}</div>
+                <div class="stat-value" style="color:#d97706;">¥{{ order_stats.unsettled_amount|floatformat:1 }}</div>
             </div>
             <div class="stat-item stat-statemented">
                 <div class="stat-label">已对账未结清</div>
-                <div class="stat-value" style="color:#0284c7;">¥{{ order_stats.statemented_amount }}</div>
+                <div class="stat-value" style="color:#0284c7;">¥{{ order_stats.statemented_amount|floatformat:1 }}</div>
             </div>
             <div class="stat-item stat-settled">
                 <div class="stat-label">已结清</div>
-                <div class="stat-value muted">¥{{ order_stats.settled_amount }}</div>
+                <div class="stat-value muted">¥{{ order_stats.settled_amount|floatformat:1 }}</div>
             </div>
         </div>
 
@@ -392,7 +392,7 @@
                                 <span class="pi-badge">{{ item.get_product_name_display|truncatechars:10 }}</span>
                                 <span class="pi-badge">{{ item.get_material_display }}</span>
                                 <span class="pi-badge">{{ item.thickness }}mm</span>
-                                <span class="pi-badge">{{ item.length_mm }}×{{ item.width_mm }}mm</span>
+                                <span class="pi-badge">{{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }}mm</span>
                                 <span class="pi-badge">×{{ item.quantity }}</span>
                             </div>
                             {% endfor %}
@@ -443,7 +443,7 @@
                             <span class="text-muted small">-</span>
                         {% endif %}
                     </td>
-                    <td class="fw-semibold">{% if o.order_type == 'remake' %}<span class="text-success">¥0.00</span>{% else %}¥{{ o.total_amount }}{% endif %}</td>
+                    <td class="fw-semibold">{% if o.order_type == 'remake' %}<span class="text-success">¥0.0</span>{% else %}¥{{ o.total_amount|floatformat:1 }}{% endif %}</td>
                     <td style="color:var(--text-muted);">{{ o.created_at|date:"m-d H:i" }}</td>
                     <td class="pe-4">
                         <a href="{% url 'merchant_order_detail' o.id %}" class="btn btn-sm btn-outline-primary mb-1">详情</a>

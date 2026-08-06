@@ -26,3 +26,10 @@ def order_sn_short(sn):
     if matched:
         return matched.group(1)
     return text
+
+
+@register.filter
+def q1(value):
+    """一位小数展示（四舍五入）。"""
+    from utils.money_units import format_q1
+    return format_q1(value)

@@ -29,7 +29,7 @@
                         {% if r.status == 'pending' %}
                         <form method="post" action="{% url 'spec_request_approve' r.id %}" class="d-inline">
                             {% csrf_token %}
-                            <input type="number" name="unit_price" class="form-control form-control-sm d-inline w-auto" placeholder="单价" step="0.01" style="width:80px; display:inline-block;">
+                            <input type="number" name="unit_price" class="form-control form-control-sm d-inline w-auto" placeholder="单价" step="0.1" style="width:80px; display:inline-block;">
                             <button type="submit" class="btn btn-sm btn-success">通过</button>
                         </form>
                         <form method="post" action="{% url 'spec_request_reject' r.id %}" class="d-inline">

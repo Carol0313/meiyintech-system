@@ -62,8 +62,8 @@
         <div class="card">
             <div class="card-header">信用额度</div>
             <div class="card-body text-center">
-                <div class="fs-1 fw-bold text-primary">¥{{ profile.credit_remaining }}</div>
-                <div class="text-muted small">剩余额度 / ¥{{ profile.credit_limit }} 总额度</div>
+                <div class="fs-1 fw-bold text-primary">¥{{ profile.credit_remaining|floatformat:1 }}</div>
+                <div class="text-muted small">剩余额度 / ¥{{ profile.credit_limit|floatformat:1 }} 总额度</div>
                 <div class="mt-3 progress">
                     {% widthratio profile.credit_used profile.credit_limit 100 as used_pct %}
                     <div class="progress-bar" style="width: {{ used_pct }}%"></div>

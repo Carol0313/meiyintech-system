@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db.models import Q, Sum
 from apps.accounts.models import CustomerProfile
 from apps.orders.models import Order
+from utils.money_units import q1
 
 # 占用信用额度、尚未结清的订单状态
 CREDIT_ENCUMBERED_STATUSES = ('paid', 'in_production', 'shipped', 'received')
@@ -24,7 +25,7 @@ class Command(BaseCommand):
                 status__in=CREDIT_ENCUMBERED_STATUSES,
                 is_settled=False,
             ).aggregate(total=Sum('total_amount'))['total'] or Decimal('0')
-            total = total.quantize(Decimal('0.01'))
+            total = q1(total)
             if profile.credit_used != total:
                 old = profile.credit_used
                 profile.credit_used = total

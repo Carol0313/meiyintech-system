@@ -39,6 +39,7 @@ from utils.factory_access import get_staff_accessible_factories, staff_can_acces
 from utils.order_factory import apply_factory_to_order
 from utils.merchant_context import resolve_merchant_for_user
 from utils.default_factories import ensure_default_factories, DEFAULT_FACTORY_CODES
+from utils.money_units import q1
 from apps.accounts.models import SHIP_DEADLINE_CHOICES, CUSTOMER_CATEGORY_CHOICES, INVOICE_TYPE_CHOICES
 
 CS_UNPROCESSED_STATUSES = ['pending_confirm', 'design_confirmed', 'pending_payment', 'paid']
@@ -3523,7 +3524,7 @@ def _build_statement_excel(statement):
     # 如果订单有紧急费，单独列一行
     for order in statement.orders.all().order_by('created_at'):
         if order.urgent:
-            urgent_fee = (order.total_amount - sum(i.subtotal for i in order.items.all())).quantize(Decimal('0.01'))
+            urgent_fee = q1(order.total_amount - sum(i.subtotal for i in order.items.all()))
             if urgent_fee > 0:
                 data = [
                     seq,

@@ -13,6 +13,7 @@ from utils.pricing_tiers import (
     merchant_allows_platform_price_reference,
 )
 from utils.product_labels import get_product_display_name
+from utils.money_units import q1
 
 ETCHING_THICKNESSES = ['1.5', '2.0', '3.0']
 
@@ -207,7 +208,7 @@ def _parse_price(value):
     try:
         val = Decimal(str(value).strip())
         if val >= 0:
-            return str(val.quantize(Decimal('0.01')))
+            return str(q1(val))
     except (InvalidOperation, ValueError):
         pass
     return None

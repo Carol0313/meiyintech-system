@@ -28,7 +28,7 @@ def calculate_pdf_area(file_path, box_info=None):
         height_mm = rect.height * 25.4 / 72
         area_cm2 = (width_mm * height_mm) / 100.0
         doc.close()
-        return round(area_cm2, 2)
+        return round(area_cm2, 1)
     except Exception:
         return 0
 

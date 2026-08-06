@@ -50,11 +50,11 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">长度 (mm)</label>
-                            <input type="number" step="0.01" name="length_mm" class="form-control" required>
+                            <input type="number" step="0.1" name="length_mm" class="form-control" required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">宽度 (mm)</label>
-                            <input type="number" step="0.01" name="width_mm" class="form-control" required>
+                            <input type="number" step="0.1" name="width_mm" class="form-control" required>
                         </div>
                     </div>
                     <div class="mt-4 d-grid">
@@ -167,7 +167,7 @@ thicknessSelect.addEventListener('change', function() {
     const price = selected.dataset.price || '0';
     unitPriceInput.value = price;
     if (hasPositivePrice(price)) {
-        priceValue.textContent = parseFloat(price).toFixed(2);
+        priceValue.textContent = parseFloat(price).toFixed(1);
         priceDisplay.style.display = 'inline-block';
     } else {
         priceDisplay.style.display = 'none';

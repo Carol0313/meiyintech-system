@@ -6,6 +6,7 @@
 """
 
 from decimal import Decimal
+from utils.money_units import q1
 
 # 旧版 product_name → 当前定价/版类使用的编码
 LEGACY_PRODUCT_ALIASES = {
@@ -156,12 +157,12 @@ CARVING_PRICE_TABLE = {
     },
     'film_alignment': {
         'film': {
-            '-': Decimal('0.01'),
+            '-': Decimal('0.1'),
         },
     },
     'film_uv': {
         'film': {
-            '-': Decimal('0.01'),
+            '-': Decimal('0.1'),
         },
     },
 }
@@ -236,7 +237,7 @@ def apply_texture_surcharge(unit_price, product_name, add_texture):
         return price
     if price <= 0:
         return price
-    return (price * (Decimal('1') + TEXTURE_SURCHARGE_RATE)).quantize(Decimal('0.01'))
+    return q1(price * (Decimal('1') + TEXTURE_SURCHARGE_RATE))
 
 
 def get_tier_by_province(province_name):

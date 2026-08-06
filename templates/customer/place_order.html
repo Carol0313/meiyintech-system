@@ -802,11 +802,11 @@ function buildDimensionsHtml(groupId, idx, f) {
             <div class="row g-2 mt-1 file-dimension-row align-items-end">
                 <div class="col-3">
                     <label class="form-label small mb-0">长(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? parseFloat(f.length_mm).toFixed(1) : ''}">
+                    <input type="number" step="0.1" class="form-control form-control-sm file-length" data-group="${groupId}" data-index="${idx}" value="${f.length_mm ? parseFloat(f.length_mm).toFixed(1) : ''}">
                 </div>
                 <div class="col-3">
                     <label class="form-label small mb-0">宽(mm)</label>
-                    <input type="number" step="0.01" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? parseFloat(f.width_mm).toFixed(1) : ''}">
+                    <input type="number" step="0.1" class="form-control form-control-sm file-width" data-group="${groupId}" data-index="${idx}" value="${f.width_mm ? parseFloat(f.width_mm).toFixed(1) : ''}">
                 </div>
                 <div class="col-3">
                     <label class="form-label small mb-0">数量</label>
@@ -814,7 +814,7 @@ function buildDimensionsHtml(groupId, idx, f) {
                 </div>
                 <div class="col-3">
                     <label class="form-label small mb-0">${areaLabel}</label>
-                    <div class="form-control form-control-sm bg-light file-area">${total.toFixed(2)}</div>
+                    <div class="form-control form-control-sm bg-light file-area">${total.toFixed(1)}</div>
                 </div>
             </div>`;
 }
@@ -840,7 +840,7 @@ function refreshFileAreaDisplay(cardEl) {
         total = boxAreaCm2(l, w, q);
     }
     const areaEl = dimArea.querySelector('.file-area');
-    if (areaEl) areaEl.textContent = total.toFixed(2);
+    if (areaEl) areaEl.textContent = total.toFixed(1);
 }
 
 function createSpecGroup() {
@@ -1164,7 +1164,7 @@ function bindSpecEvents(groupId) {
         group.thickness = value;
         group.unit_price = hasPrice === false || hasPrice === 0 || hasPrice === '0' ? 0 : parseFloat(price) || 0;
         if (group.unit_price > 0) {
-            priceValue.textContent = group.unit_price.toFixed(2);
+            priceValue.textContent = group.unit_price.toFixed(1);
             priceDisplay.style.display = 'inline-block';
         } else {
             priceDisplay.style.display = 'none';
@@ -1551,7 +1551,7 @@ function calcTotalPrice() {
             detailsHtml += `
                 <div class="d-flex justify-content-between small mb-1">
                     <span class="text-muted">${fileGroupLabel(gi + 1)}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}${textureNote}）</span>
-                    <span>¥${groupTotal.toFixed(2)}</span>
+                    <span>¥${groupTotal.toFixed(1)}</span>
                 </div>`;
         } else if (UNPRICED_ORDER_PRODUCTS.has(productName) && g.recognizedFiles.length > 0) {
             detailsHtml += `
@@ -1571,8 +1571,8 @@ function calcTotalPrice() {
     }
 
     detailsEl.innerHTML = detailsHtml;
-    document.getElementById('totalPrice').textContent = total.toFixed(2);
-    document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(2);
+    document.getElementById('totalPrice').textContent = total.toFixed(1);
+    document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(1);
     document.getElementById('urgentDisplay').style.display = isUrgent ? 'inline' : 'none';
     document.getElementById('deliveryFeeDisplay2').style.display = deliveryFee > 0 ? 'inline' : 'none';
     updateEtaDisplay();
@@ -2188,8 +2188,8 @@ function bindCanvasEvents(canvas, groupId, idx) {
                 y: y1 / state.scale,
                 width: widthPx,
                 height: heightPx,
-                length_mm: parseFloat(length_mm.toFixed(2)),
-                width_mm: parseFloat(width_mm.toFixed(2)),
+                length_mm: parseFloat(length_mm.toFixed(1)),
+                width_mm: parseFloat(width_mm.toFixed(1)),
                 quantity: 1,
             });
             renderBoxInfo(groupId, idx);

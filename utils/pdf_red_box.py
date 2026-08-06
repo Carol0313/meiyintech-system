@@ -166,9 +166,9 @@ def find_colored_rectangles(file_path_or_doc):
                     'y': round(rect.y0, 2),
                     'width': round(rect.width, 2),
                     'height': round(rect.height, 2),
-                    'length_mm': round(rect.width * PT_TO_MM, 2),
-                    'width_mm': round(rect.height * PT_TO_MM, 2),
-                    'area': round(rect_area, 2),
+                    'length_mm': round(rect.width * PT_TO_MM, 1),
+                    'width_mm': round(rect.height * PT_TO_MM, 1),
+                    'area': round(rect_area, 1),
                     'is_red': is_red_stroke or is_red_fill,
                 })
 
@@ -238,9 +238,9 @@ def find_colored_rectangles(file_path_or_doc):
                             'y': round(rect.y0, 2),
                             'width': round(rect.width, 2),
                             'height': round(rect.height, 2),
-                            'length_mm': round(rect.width * PT_TO_MM, 2),
-                            'width_mm': round(rect.height * PT_TO_MM, 2),
-                            'area': round(rect_area, 2),
+                            'length_mm': round(rect.width * PT_TO_MM, 1),
+                            'width_mm': round(rect.height * PT_TO_MM, 1),
+                            'area': round(rect_area, 1),
                             'is_red': is_red,
                         })
 
@@ -502,8 +502,8 @@ def extract_red_box_area_mm(file_path, rect_index=0):
     r = rects[rect_index]
     # 点转mm: 1点 = 1/72英寸 = 25.4/72 mm
     pt_to_mm = 25.4 / 72.0
-    length_mm = round(r['width'] * pt_to_mm, 2)
-    width_mm = round(r['height'] * pt_to_mm, 2)
+    length_mm = round(r['width'] * pt_to_mm, 1)
+    width_mm = round(r['height'] * pt_to_mm, 1)
     return length_mm, width_mm
 
 
@@ -721,8 +721,8 @@ def smart_extract_boxes(file_path):
         logger.info(f"[红框识别] 检测到全局数量语义: {global_mode} {global_qty} 块")
 
     for r in rects:
-        length_mm = round(r['width'] * pt_to_mm, 2)
-        width_mm = round(r['height'] * pt_to_mm, 2)
+        length_mm = round(r['width'] * pt_to_mm, 1)
+        width_mm = round(r['height'] * pt_to_mm, 1)
 
         page = doc[r['page']]
         box_rect = fitz.Rect(
@@ -817,7 +817,7 @@ def smart_extract_boxes_for_order(file_path):
         'first_length': boxes[0]['length_mm'],
         'first_width': boxes[0]['width_mm'],
         'first_quantity': boxes[0]['quantity'],
-        'total_area_cm2': round(total_area, 2),
+        'total_area_cm2': round(total_area, 1),
     }
     logger.info(f"[红框识别] {file_path} 订单框信息: {result}")
     return result
@@ -924,8 +924,8 @@ def find_red_boxes_by_image(file_path_or_doc, dpi=150):
                     'height': pt_height,
                     'area': pt_area,
                     'is_red': True,
-                    'length_mm': round(pt_width * pt_to_mm, 2),
-                    'width_mm': round(pt_height * pt_to_mm, 2),
+                    'length_mm': round(pt_width * pt_to_mm, 1),
+                    'width_mm': round(pt_height * pt_to_mm, 1),
                 })
         
         boxes = _dedup_rects(boxes)

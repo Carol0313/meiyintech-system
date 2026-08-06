@@ -13,7 +13,7 @@
                 <select name="customer_id" class="form-select" required>
                     <option value="">请选择客户</option>
                     {% for m in members %}
-                    <option value="{{ m.user.id }}">{{ m.company_name|default:m.user.phone }} ({{ m.user.phone }}) — 已用额度: ¥{{ m.credit_used }} / ¥{{ m.credit_limit }}</option>
+                    <option value="{{ m.user.id }}">{{ m.company_name|default:m.user.phone }} ({{ m.user.phone }}) — 已用额度: ¥{{ m.credit_used|floatformat:1 }} / ¥{{ m.credit_limit|floatformat:1 }}</option>
                     {% endfor %}
                 </select>
             </div>

@@ -4,7 +4,9 @@ Selects shipping factory by address and product type, returns fee breakdown.
 """
 
 import math
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+
+from utils.money_units import q1
 
 # ==================== Factory config ====================
 FACTORIES = {
@@ -415,12 +417,8 @@ def calculate_delivery_fee(
 
     first_kg_fee = rate['first_kg']
     extra_kg_count = max(0, chargeable_weight - 1.0)
-    extra_kg_fee = (
-        Decimal(str(extra_kg_count)) * rate['extra_kg']
-    ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-    estimated_fee = (first_kg_fee + extra_kg_fee).quantize(
-        Decimal('0.01'), rounding=ROUND_HALF_UP,
-    )
+    extra_kg_fee = q1(Decimal(str(extra_kg_count)) * rate['extra_kg'])
+    estimated_fee = q1(first_kg_fee + extra_kg_fee)
 
     return {
         'factory': factory,

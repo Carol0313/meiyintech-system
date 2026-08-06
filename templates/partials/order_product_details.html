@@ -107,8 +107,8 @@
             </td>
             {% endif %}
             <td>{% if boxes %}{{ item.total_box_quantity }} <span class="text-muted small">(合计)</span>{% else %}{{ item.quantity }}{% endif %}</td>
-            <td>{{ item.area }}cm²</td>
-            <td>¥{{ item.subtotal }}</td>
+            <td>{{ item.area|floatformat:1 }}cm²</td>
+            <td>¥{{ item.subtotal|floatformat:1 }}</td>
             {% if show_file_download %}
             <td>
                 {% if item.file %}
@@ -142,7 +142,7 @@
         {% endfor %}
     </tbody>
 </table>
-<div class="text-end fw-medium fs-5">订单总金额：¥{{ order.total_amount }}</div>
+<div class="text-end fw-medium fs-5">订单总金额：¥{{ order.total_amount|floatformat:1 }}</div>
 {% if order.special_requests %}
 <div class="mt-3"><strong>订单特殊要求：</strong>{{ order.special_requests }}</div>
 {% endif %}

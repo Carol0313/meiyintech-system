@@ -144,8 +144,8 @@ class CustomerProfile(models.Model):
         verbose_name='关联商家', null=True, blank=True,
         help_text='注册后由总平台分配商家；未分配前为空',
     )
-    credit_limit = models.DecimalField('信用额度', max_digits=12, decimal_places=2, default=0)
-    credit_used = models.DecimalField('已用额度', max_digits=12, decimal_places=2, default=0)
+    credit_limit = models.DecimalField('信用额度', max_digits=12, decimal_places=1, default=0)
+    credit_used = models.DecimalField('已用额度', max_digits=12, decimal_places=1, default=0)
     invite_code = models.CharField('注册时填写的邀请码', max_length=20, blank=True)
     registration_status = models.CharField(
         '注册审核状态', max_length=20, choices=REGISTRATION_STATUS_CHOICES, default='pending'
@@ -190,7 +190,8 @@ class CustomerProfile(models.Model):
     @property
     def credit_remaining(self):
         """剩余信用额度"""
-        return self.credit_limit - self.credit_used
+        from utils.money_units import q1
+        return q1(self.credit_limit - self.credit_used)
 
 
 class Role(models.Model):

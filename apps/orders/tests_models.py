@@ -93,7 +93,7 @@ class OrderModelTest(TestCase):
             customer=self.customer,
             merchant=self.merchant
         )
-        self.assertEqual(order.total_amount, Decimal('0.00'))
+        self.assertEqual(order.total_amount, Decimal('0.0'))
 
     def test_order_urgent_default(self):
         """加急默认False"""
@@ -180,7 +180,8 @@ class OrderItemMultiBoxPricingTest(TestCase):
         item.refresh_from_db()
         expected = item.compute_area_from_boxes(boxes)
         self.assertEqual(item.area, expected)
-        self.assertEqual(item.subtotal, (expected * item.unit_price).quantize(Decimal('0.01')))
+        from utils.money_units import q1
+        self.assertEqual(item.subtotal, q1(expected * item.unit_price))
 
 
 class OrderComplaintModelTest(TestCase):

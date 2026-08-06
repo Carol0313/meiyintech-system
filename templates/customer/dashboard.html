@@ -22,8 +22,8 @@
             <div class="stat-icon primary"><i class="fa-solid fa-credit-card"></i></div>
             <div class="stat-content">
                 <div class="stat-label">剩余信用额度</div>
-                <div class="stat-value" style="color:var(--primary);">¥{{ profile.credit_remaining }}</div>
-                <div class="small mt-1" style="color:var(--text-muted);">总额度 ¥{{ profile.credit_limit }}</div>
+                <div class="stat-value" style="color:var(--primary);">¥{{ profile.credit_remaining|floatformat:1 }}</div>
+                <div class="small mt-1" style="color:var(--text-muted);">总额度 ¥{{ profile.credit_limit|floatformat:1 }}</div>
             </div>
         </div>
     </div>
@@ -73,7 +73,7 @@
                 <tr>
                     <td><a href="{% url 'order_detail' o.id %}" class="fw-semibold" style="color:var(--primary);">{{ o.sn }}</a></td>
                     <td><span class="badge badge-status status-{{ o.status }}">{{ o.get_status_display }}</span></td>
-                    <td class="fw-semibold">¥{{ o.total_amount }}</td>
+                    <td class="fw-semibold">¥{{ o.total_amount|floatformat:1 }}</td>
                     <td style="color:var(--text-muted);">{{ o.created_at|date:"Y-m-d H:i" }}</td>
                 </tr>
                 {% empty %}
