@@ -4704,20 +4704,26 @@ def _collect_pending_plate_items(merchant, status_filter=''):
     """返回 [(order, item), ...]：有源文件且尚无制版文件（供匹配上传）。"""
     return [
         (order, item)
-        for order, item in _iter_plate_page_item_pairs(merchant, status_filter)
-        if not item.plate_file
+        for order, item in _iter_order_items_with_source(merchant, status_filter, only_without_plate=True)
     ]
 
 
-def _collect_plate_page_items(merchant, status_filter=''):
-    """返回 [(order, item), ...]：有源文件的明细（含已上传制版，供列表展示）。"""
-    return list(_iter_plate_page_item_pairs(merchant, status_filter))
+def _collect_uploaded_plate_items(merchant):
+    """返回已上传制版文件的明细，按上传时间倒序（供列表展示）。"""
+    pairs = list(_iter_order_items_with_source(merchant, only_without_plate=False, only_with_plate=True))
+    pairs.sort(
+        key=lambda pair: pair[1].plate_file_uploaded_at or pair[1].created_at,
+        reverse=True,
+    )
+    return pairs
 
 
-def _iter_plate_page_item_pairs(merchant, status_filter=''):
+def _iter_order_items_with_source(merchant, status_filter='', only_without_plate=False, only_with_plate=False):
+    """遍历商家已提交订单中有客户源文件的明细（匹配范围含生产中等状态）。"""
     orders = merchant.orders.filter(
         is_submitted=True,
-        status__in=['pending_confirm', 'design_confirmed', 'paid'],
+    ).exclude(
+        status__in=['draft', 'cancelled'],
     ).select_related(
         'customer__customer_profile', 'original_order',
     ).prefetch_related('items').order_by('-created_at')
@@ -4725,8 +4731,13 @@ def _iter_plate_page_item_pairs(merchant, status_filter=''):
         orders = orders.filter(status=status_filter)
     for order in orders:
         for item in order.items.all():
-            if item.file:
-                yield order, item
+            if not item.file:
+                continue
+            if only_without_plate and item.plate_file:
+                continue
+            if only_with_plate and not item.plate_file:
+                continue
+            yield order, item
 
 
 def _save_plate_file_to_item(item, uploaded_file, user):
@@ -4747,6 +4758,25 @@ def _save_plate_file_to_item(item, uploaded_file, user):
         return False, '上传失败，请稍后重试'
 
 
+def _download_name_prefix(order, item):
+    """下载命名去掉原文件名后的前缀（订单号_材质_厚度_阴阳片_）。"""
+    from utils.plate_type_rules import build_order_item_download_basename
+    full = build_order_item_download_basename(order, item)
+    raw = _basename_only(item.original_file_name) or 'download'
+    full_base = _basename_only(full)
+    if full_base.lower().endswith('_' + raw.lower()):
+        return full_base[: -(len(raw) + 1)]
+    # 兜底：去掉最后一个下划线分段
+    if '_' in full_base:
+        return full_base.rsplit('_', 1)[0]
+    return full_base
+
+
+def _extract_short_sns_from_filename(name):
+    """从文件名中提取所有 YYYYMMDD-序号 片段。"""
+    return re.findall(r'\d{8}-\d{3,}', _basename_only(name) or '')
+
+
 def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
     """
     按优先级将上传文件名匹配到待上传明细。
@@ -4756,6 +4786,7 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
 
     upload_base = _basename_only(upload_name)
     upload_stem = _stem_lower(upload_name)
+    upload_lower = upload_base.lower()
     if not upload_base:
         return None, '文件名为空'
 
@@ -4766,7 +4797,7 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
     exact = []
     for order, item in available:
         orig = _basename_only(item.original_file_name)
-        if orig and orig.lower() == upload_base.lower():
+        if orig and orig.lower() == upload_lower:
             exact.append((order, item))
     if len(exact) == 1:
         return exact[0]
@@ -4778,7 +4809,13 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
         dl_name = build_order_item_download_basename(order, item)
         dl_stem = _stem_lower(dl_name)
         dl_base = _basename_only(dl_name).lower()
-        if upload_stem.startswith(dl_stem) or upload_base.lower().startswith(dl_base):
+        prefix = _download_name_prefix(order, item).lower()
+        if (
+            upload_stem.startswith(dl_stem)
+            or upload_lower.startswith(dl_base)
+            or (prefix and upload_lower.startswith(prefix))
+            or (prefix and upload_stem.startswith(prefix))
+        ):
             prefix_hits.append((order, item))
     if len(prefix_hits) == 1:
         return prefix_hits[0]
@@ -4796,11 +4833,14 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
     if len(short_orig_hits) > 1:
         return None, '短单号+原名匹配到多条明细，无法自动归属'
 
+    file_sns = set(_extract_short_sns_from_filename(upload_base))
     sn_hits = []
     for order, item in available:
         short_sn = _order_sn_short_text(order.sn)
         full_sn = (order.sn or '').strip()
-        if (short_sn and short_sn in upload_base) or (full_sn and full_sn in upload_base):
+        if (short_sn and (short_sn in upload_base or short_sn in file_sns)) or (
+            full_sn and full_sn in upload_base
+        ):
             sn_hits.append((order, item))
     if not sn_hits:
         return None, '未能匹配到订单明细'
@@ -4822,8 +4862,8 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
 @ensure_csrf_cookie
 def pending_plate_orders(request):
     """
-    制版文件上传页：列表展示有源文件的明细（含已上传）；
-    顶部上传仅匹配尚未有制版文件的明细。
+    制版文件页：列表仅展示已上传制版的明细；
+    顶部上传按文件名匹配订单后写入制版文件。
     """
     try:
         merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
@@ -4831,13 +4871,12 @@ def pending_plate_orders(request):
         messages.error(request, '无权访问')
         return redirect('merchant_dashboard')
 
-    pairs = _collect_plate_page_items(merchant)
+    pairs = _collect_uploaded_plate_items(merchant)
     order_items_data = [{'order': o, 'item': it} for o, it in pairs]
-    pending_count = sum(1 for _o, it in pairs if not it.plate_file)
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
-        'pending_count': pending_count,
+        'pending_count': len(order_items_data),
     })
 
 
@@ -4960,12 +4999,11 @@ def download_plate_file(request, order_id, item_id):
         return redirect('pending_plate_orders')
     
     try:
-        # 【新增】记录工厂下载时间
-        from django.utils import timezone
-        if order.factory_notified_at and not order.factory_downloaded_at:
+        # 记录工厂/员工下载制版文件时间（下载提示用）
+        if not order.factory_downloaded_at:
             order.factory_downloaded_at = timezone.now()
             order.save(update_fields=['factory_downloaded_at'])
-        
+
         with item.plate_file.open('rb') as f:
             response = HttpResponse(f.read(), content_type='application/octet-stream')
             from urllib.parse import quote

@@ -46,7 +46,8 @@
         text-decoration: none;
     }
     .plate-table a.order-sn:hover { text-decoration: underline; }
-    .row-plate-done { background: #f0fdf4; }
+    .dl-done { color: #15803d; font-size: 12px; }
+    .dl-pending { color: #b45309; font-size: 12px; }
 </style>
 
 <!-- 上传制版文件 -->
@@ -58,7 +59,7 @@
 </div>
 <div class="batch-result" id="batchResult"></div>
 
-<!-- 订单列表 -->
+<!-- 已上传制版列表：上传匹配成功后才有数据 -->
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -75,13 +76,13 @@
                         <th>出货时间</th>
                         <th>分切截图</th>
                         <th>文件来源单号</th>
-                        <th class="pe-3">客户文件</th>
+                        <th class="pe-3">制版文件</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for data in order_items_data %}
                     {% with item=data.item order=data.order %}
-                    <tr data-item-id="{{ item.id }}" data-order-id="{{ order.id }}" class="{% if item.plate_file %}row-plate-done{% endif %}">
+                    <tr data-item-id="{{ item.id }}" data-order-id="{{ order.id }}">
                         <td class="ps-3">
                             <a class="order-sn" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
                         </td>
@@ -114,21 +115,24 @@
                             {% endif %}
                         </td>
                         <td class="pe-3">
-                            {% if item.file %}
-                            <a href="{% url 'download_order_file' order.id item.id %}" class="btn btn-sm btn-outline-primary">
-                                <i class="fa-solid fa-download"></i> 下载源文件
+                            <a href="{% url 'download_plate_file' order.id item.id %}" class="btn btn-sm btn-outline-primary">
+                                <i class="fa-solid fa-download"></i> 下载制版文件
                             </a>
-                            <div class="small text-muted mt-1">{{ item.original_file_name|truncatechars:20 }}</div>
-                            {% else %}
-                            <span class="text-muted">无文件</span>
-                            {% endif %}
+                            <div class="mt-1">
+                                {% if order.factory_downloaded_at %}
+                                <span class="dl-done">已下载</span>
+                                <span class="text-muted small">{{ order.factory_downloaded_at|date:"m-d H:i" }}</span>
+                                {% else %}
+                                <span class="dl-pending">未下载</span>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% endwith %}
                     {% empty %}
                     <tr><td colspan="11" class="text-center text-muted py-5">
-                        <i class="fa-solid fa-inbox fs-1 d-block mb-2" style="color:#94a3b8;"></i>
-                        暂无相关订单明细
+                        <i class="fa-solid fa-cloud-arrow-up fs-1 d-block mb-2" style="color:#94a3b8;"></i>
+                        暂无已上传的制版文件，请先在上方上传
                     </td></tr>
                     {% endfor %}
                 </tbody>
@@ -165,11 +169,6 @@ async function parseJsonResponse(response) {
         }
         throw new Error('服务器返回异常(HTTP ' + response.status + ')，请刷新后重试');
     }
-}
-
-function markRowUploaded(itemId) {
-    const row = document.querySelector('tr[data-item-id="' + itemId + '"]');
-    if (row) row.classList.add('row-plate-done');
 }
 
 function handleBatchSelect(event) {
@@ -219,6 +218,13 @@ function handleBatchSelect(event) {
         let html = '<div><strong>成功 ' + matched.length + '</strong>';
         if (failed.length) html += '，<span class="text-danger">失败 ' + failed.length + '</span>';
         html += '</div>';
+        if (matched.length) {
+            html += '<ul class="mb-0 mt-2" style="padding-left:1.1rem;color:#15803d;">';
+            matched.forEach(item => {
+                html += '<li><code>' + (item.filename || '') + '</code> → ' + (item.order_sn_short || item.order_sn || '') + '</li>';
+            });
+            html += '</ul>';
+        }
         if (failed.length) {
             html += '<ul class="fail-list">';
             failed.forEach(item => {
@@ -228,10 +234,6 @@ function handleBatchSelect(event) {
         }
         resultEl.innerHTML = html;
         resultEl.classList.add('show');
-
-        matched.forEach(m => {
-            if (m.item_id) markRowUploaded(m.item_id);
-        });
 
         if (matched.length) {
             setTimeout(() => { window.location.reload(); }, 800);
