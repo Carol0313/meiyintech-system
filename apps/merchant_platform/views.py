@@ -5004,11 +5004,20 @@ def download_plate_file(request, order_id, item_id):
             order.factory_downloaded_at = timezone.now()
             order.save(update_fields=['factory_downloaded_at'])
 
+        from utils.plate_type_rules import build_order_item_download_basename
+        from urllib.parse import quote
+
+        display_name = build_order_item_download_basename(order, item)
+        if not display_name.lower().endswith('.pdf'):
+            display_name = f'{display_name}.pdf'
+
         with item.plate_file.open('rb') as f:
-            response = HttpResponse(f.read(), content_type='application/octet-stream')
-            from urllib.parse import quote
-            filename = os.path.basename(item.plate_file.name)
-            response['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(filename)}"
+            response = HttpResponse(f.read(), content_type='application/pdf')
+            # ASCII 回退名 + UTF-8 可读名，避免中文文件名在部分浏览器乱码
+            ascii_name = 'plate.pdf'
+            response['Content-Disposition'] = (
+                f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(display_name)}"
+            )
             return response
     except Exception:
         messages.error(request, '文件不存在或已被删除')
