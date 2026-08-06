@@ -54,10 +54,27 @@
         border-radius: 4px;
         background: #fff;
         display: block;
+        cursor: zoom-in;
+    }
+    .plate-thumb-btn {
+        padding: 0;
+        border: none;
+        background: transparent;
+        line-height: 0;
     }
     .plate-thumb-empty {
         color: #94a3b8;
         font-size: 12px;
+    }
+    #platePreviewModal .modal-body {
+        text-align: center;
+        background: #0f172a;
+        padding: 12px;
+    }
+    #platePreviewModalImg {
+        max-width: 100%;
+        max-height: 80vh;
+        object-fit: contain;
     }
 </style>
 
@@ -69,6 +86,21 @@
     <input type="file" id="batchFileInput" multiple accept=".pdf,application/pdf" style="display:none;" onchange="handleBatchSelect(event)">
 </div>
 <div class="batch-result" id="batchResult"></div>
+
+<!-- 预览大图（页内展开，不触发下载） -->
+<div class="modal fade" id="platePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0">制版预览</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body">
+                <img id="platePreviewModalImg" src="" alt="制版预览大图">
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- 已上传制版列表：上传匹配成功后才有数据 -->
 <div class="card">
@@ -119,9 +151,10 @@
                         <td>{% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}</td>
                         <td>
                             {% if data.plate_preview_url %}
-                            <a href="{{ data.plate_preview_url }}" target="_blank" rel="noopener" title="查看制版预览">
+                            <button type="button" class="plate-thumb-btn" title="查看大图"
+                                    onclick="openPlatePreview('{{ data.plate_preview_url|escapejs }}')">
                                 <img src="{{ data.plate_preview_url }}" class="plate-thumb" alt="制版预览">
-                            </a>
+                            </button>
                             {% else %}
                             <span class="plate-thumb-empty">暂无</span>
                             {% endif %}
@@ -166,6 +199,16 @@
 </div>
 
 <script>
+function openPlatePreview(url) {
+    if (!url) return;
+    const img = document.getElementById('platePreviewModalImg');
+    const modalEl = document.getElementById('platePreviewModal');
+    if (!img || !modalEl) return;
+    img.src = url;
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    modal.show();
+}
+
 function markPlateDownloaded(el) {
     const statusId = el.getAttribute('data-dl-status');
     const box = statusId ? document.getElementById(statusId) : null;
