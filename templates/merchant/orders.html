@@ -64,18 +64,55 @@
     .stats-strip {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px 20px;
-        align-items: center;
-        padding: 14px 18px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        margin-bottom: 16px;
+        gap: 10px;
+        align-items: stretch;
+        width: 100%;
+        margin: 0 0 14px;
+        padding: 0;
+        background: transparent;
+        border: none;
+        border-radius: 0;
     }
-    .stats-strip .stat-item { min-width: 90px; }
-    .stats-strip .stat-label { font-size: 0.75rem; color: #64748b; }
-    .stats-strip .stat-value { font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+    .stats-strip .stat-item {
+        flex: 1 1 110px;
+        min-width: 100px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+    }
+    .stats-strip .stat-item.stat-orders {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+    }
+    .stats-strip .stat-item.stat-amount {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+    }
+    .stats-strip .stat-item.stat-area {
+        background: #f8fafc;
+        border-color: #e2e8f0;
+    }
+    .stats-strip .stat-item.stat-unsettled {
+        background: #fffbeb;
+        border-color: #fde68a;
+    }
+    .stats-strip .stat-item.stat-statemented {
+        background: #f0f9ff;
+        border-color: #bae6fd;
+    }
+    .stats-strip .stat-item.stat-settled {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+    }
+    .stats-strip .stat-label { font-size: 0.75rem; color: #64748b; margin-bottom: 2px; }
+    .stats-strip .stat-value { font-size: 1.05rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
     .stats-strip .stat-value.muted { color: #64748b; font-weight: 600; }
+    .stats-strip .stat-actions {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        margin-left: auto;
+    }
 
     .product-info-cell {
         font-size: 0.75rem;
@@ -171,6 +208,39 @@
             <a href="?date_preset=year{% if status_filter %}&status={{ status_filter }}{% endif %}{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="{% if date_preset == 'year' %}active{% endif %}">本年</a>
         </div>
 
+        <!-- 金额统计：紧跟快捷日期，色块横向铺满 -->
+        <div class="stats-strip">
+            <div class="stat-item stat-orders">
+                <div class="stat-label">订单数</div>
+                <div class="stat-value">{{ order_stats.order_count }}</div>
+            </div>
+            <div class="stat-item stat-amount">
+                <div class="stat-label">金额合计</div>
+                <div class="stat-value" style="color:var(--green);">¥{{ order_stats.total_amount }}</div>
+            </div>
+            <div class="stat-item stat-area">
+                <div class="stat-label">面积合计</div>
+                <div class="stat-value muted">{{ order_stats.total_area|floatformat:2 }} cm²</div>
+            </div>
+            <div class="stat-item stat-unsettled">
+                <div class="stat-label">未对账</div>
+                <div class="stat-value" style="color:#d97706;">¥{{ order_stats.unsettled_amount }}</div>
+            </div>
+            <div class="stat-item stat-statemented">
+                <div class="stat-label">已对账未结清</div>
+                <div class="stat-value" style="color:#0284c7;">¥{{ order_stats.statemented_amount }}</div>
+            </div>
+            <div class="stat-item stat-settled">
+                <div class="stat-label">已结清</div>
+                <div class="stat-value muted">¥{{ order_stats.settled_amount }}</div>
+            </div>
+            <div class="stat-actions">
+                <a href="{% url 'statement_list' %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-file-invoice-dollar"></i> 对账管理
+                </a>
+            </div>
+        </div>
+
         <form method="get" id="orderFilterForm" class="row g-2 align-items-end">
             <div class="col-md-2">
                 <label class="form-label small text-muted">订单状态</label>
@@ -249,39 +319,6 @@
                 </button>
             </form>
         </div>
-    </div>
-</div>
-
-<!-- 金额统计（当前筛选） -->
-<div class="stats-strip">
-    <div class="stat-item">
-        <div class="stat-label">订单数</div>
-        <div class="stat-value">{{ order_stats.order_count }}</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-label">金额合计</div>
-        <div class="stat-value" style="color:var(--green);">¥{{ order_stats.total_amount }}</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-label">面积合计</div>
-        <div class="stat-value muted">{{ order_stats.total_area|floatformat:2 }} cm²</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-label">未对账</div>
-        <div class="stat-value" style="color:#d97706;">¥{{ order_stats.unsettled_amount }}</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-label">已对账未结清</div>
-        <div class="stat-value" style="color:#0284c7;">¥{{ order_stats.statemented_amount }}</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-label">已结清</div>
-        <div class="stat-value muted">¥{{ order_stats.settled_amount }}</div>
-    </div>
-    <div class="ms-auto">
-        <a href="{% url 'statement_list' %}" class="btn btn-sm btn-outline-secondary">
-            <i class="fa-solid fa-file-invoice-dollar"></i> 对账管理
-        </a>
     </div>
 </div>
 
