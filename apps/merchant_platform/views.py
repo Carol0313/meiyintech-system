@@ -4701,7 +4701,20 @@ def _stem_lower(name):
 
 
 def _collect_pending_plate_items(merchant, status_filter=''):
-    """返回 [(order, item), ...]：有源文件且尚无制版文件。"""
+    """返回 [(order, item), ...]：有源文件且尚无制版文件（供匹配上传）。"""
+    return [
+        (order, item)
+        for order, item in _iter_plate_page_item_pairs(merchant, status_filter)
+        if not item.plate_file
+    ]
+
+
+def _collect_plate_page_items(merchant, status_filter=''):
+    """返回 [(order, item), ...]：有源文件的明细（含已上传制版，供列表展示）。"""
+    return list(_iter_plate_page_item_pairs(merchant, status_filter))
+
+
+def _iter_plate_page_item_pairs(merchant, status_filter=''):
     orders = merchant.orders.filter(
         is_submitted=True,
         status__in=['pending_confirm', 'design_confirmed', 'paid'],
@@ -4710,12 +4723,10 @@ def _collect_pending_plate_items(merchant, status_filter=''):
     ).prefetch_related('items').order_by('-created_at')
     if status_filter:
         orders = orders.filter(status=status_filter)
-    pairs = []
     for order in orders:
         for item in order.items.all():
-            if item.file and not item.plate_file:
-                pairs.append((order, item))
-    return pairs
+            if item.file:
+                yield order, item
 
 
 def _save_plate_file_to_item(item, uploaded_file, user):
@@ -4811,9 +4822,8 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
 @ensure_csrf_cookie
 def pending_plate_orders(request):
     """
-    待上传制版文件的订单列表
-    显示状态为 pending_confirm / design_confirmed / paid 的订单项
-    且没有上传过制版文件的
+    制版文件上传页：列表展示有源文件的明细（含已上传）；
+    顶部上传仅匹配尚未有制版文件的明细。
     """
     try:
         merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
@@ -4821,15 +4831,13 @@ def pending_plate_orders(request):
         messages.error(request, '无权访问')
         return redirect('merchant_dashboard')
 
-    status_filter = request.GET.get('status', '')
-    pairs = _collect_pending_plate_items(merchant, status_filter)
+    pairs = _collect_plate_page_items(merchant)
     order_items_data = [{'order': o, 'item': it} for o, it in pairs]
+    pending_count = sum(1 for _o, it in pairs if not it.plate_file)
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
-        'status_choices': Order.STATUS_CHOICES,
-        'status_filter': status_filter,
-        'pending_count': len(order_items_data),
+        'pending_count': pending_count,
     })
 
 
