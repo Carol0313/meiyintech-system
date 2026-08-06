@@ -75,7 +75,7 @@
                         <th>特殊要求</th>
                         <th>出货时间</th>
                         <th>分切截图</th>
-                        <th>文件来源单号</th>
+                        <th>客户名</th>
                         <th class="pe-3">制版文件</th>
                     </tr>
                 </thead>
@@ -108,17 +108,22 @@
                         <td>{% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}</td>
                         <td>暂无</td>
                         <td>
-                            {% if order.original_order %}
-                                {{ order.original_order.sn|order_sn_short }}
+                            {% if order.customer.customer_profile.company_name %}
+                                {{ order.customer.customer_profile.company_name }}
+                            {% elif order.customer.customer_profile.real_name %}
+                                {{ order.customer.customer_profile.real_name }}
                             {% else %}
-                                -
+                                {{ order.customer.phone }}
                             {% endif %}
                         </td>
                         <td class="pe-3">
-                            <a href="{% url 'download_plate_file' order.id item.id %}" class="btn btn-sm btn-outline-primary">
+                            <a href="{% url 'download_plate_file' order.id item.id %}"
+                               class="btn btn-sm btn-outline-primary"
+                               data-dl-status="plateDlStatus_{{ item.id }}"
+                               onclick="markPlateDownloaded(this)">
                                 <i class="fa-solid fa-download"></i> 下载制版文件
                             </a>
-                            <div class="mt-1">
+                            <div class="mt-1" id="plateDlStatus_{{ item.id }}">
                                 {% if order.factory_downloaded_at %}
                                 <span class="dl-done">已下载</span>
                                 <span class="text-muted small">{{ order.factory_downloaded_at|date:"m-d H:i" }}</span>
@@ -142,6 +147,16 @@
 </div>
 
 <script>
+function markPlateDownloaded(el) {
+    const statusId = el.getAttribute('data-dl-status');
+    const box = statusId ? document.getElementById(statusId) : null;
+    if (!box) return;
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    box.innerHTML = '<span class="dl-done">已下载</span> <span class="text-muted small">' + stamp + '</span>';
+}
+
 function getCsrfToken() {
     const el = document.querySelector('[name=csrfmiddlewaretoken]');
     if (el && el.value) return el.value;
