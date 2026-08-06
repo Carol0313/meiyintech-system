@@ -23,21 +23,10 @@
 
     .batch-upload-bar {
         display: flex;
-        flex-wrap: wrap;
+        justify-content: center;
         align-items: center;
-        gap: 12px 16px;
         padding: 12px 16px;
         margin-bottom: 16px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-    }
-    .batch-upload-hint {
-        flex: 1 1 240px;
-        font-size: 0.8125rem;
-        color: #64748b;
-        line-height: 1.45;
-        min-width: 0;
     }
     .batch-result {
         display: none;
@@ -129,9 +118,6 @@
         <i class="fa-solid fa-cloud-arrow-up me-1"></i>批量上传制版文件
     </button>
     <input type="file" id="batchFileInput" multiple accept=".pdf,application/pdf" style="display:none;" onchange="handleBatchSelect(event)">
-    <div class="batch-upload-hint">
-        多选 PDF，按优先级匹配到待上传明细：①原文件名全等 → ②下载命名前缀 → ③短单号+原名 → ④仅短单号（该订单恰好 1 条待上传时）。未匹配或歧义会列出原因。
-    </div>
 </div>
 <div class="batch-result" id="batchResult"></div>
 
