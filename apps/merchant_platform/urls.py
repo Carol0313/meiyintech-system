@@ -26,6 +26,7 @@ urlpatterns = [
     path('specs/custom-request/', views.spec_custom_request, name='spec_custom_request'),
     # 订单管理
     path('orders/', views.merchant_orders, name='merchant_orders'),
+    path('orders/export/', views.merchant_orders_export, name='merchant_orders_export'),
     path('orders/batch-process/', views.batch_process_orders, name='batch_process_orders'),
     path('orders/batch-download-files/', views.batch_download_order_files, name='batch_download_order_files'),
     path('orders/batch-download-files/<uuid:record_id>/', views.batch_download_order_files_again, name='batch_download_order_files_again'),

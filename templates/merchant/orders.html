@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}订单管理{% endblock %}
 {% block page_title %}订单管理{% endblock %}
-{% block page_subtitle %}审核、安排生产与发货{% endblock %}
+{% block page_subtitle %}审核、安排生产、对账与导出{% endblock %}
 
 {% block content %}
 <style>
@@ -35,6 +35,19 @@
     .statement-tab:hover { background: #e2e8f0; color: #334155; }
     .statement-tab.active { background: #059669; color: #fff; }
 
+    .date-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .date-presets a {
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        color: #475569;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        text-decoration: none;
+    }
+    .date-presets a:hover { border-color: #93c5fd; color: #1d4ed8; }
+    .date-presets a.active { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; font-weight: 600; }
+
     .batch-bar {
         display: none;
         align-items: center;
@@ -47,6 +60,22 @@
     }
     .batch-bar.show { display: flex; }
     .batch-bar .batch-count { font-weight: 700; color: #1e40af; }
+
+    .stats-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        align-items: center;
+        padding: 14px 18px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 16px;
+    }
+    .stats-strip .stat-item { min-width: 90px; }
+    .stats-strip .stat-label { font-size: 0.75rem; color: #64748b; }
+    .stats-strip .stat-value { font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+    .stats-strip .stat-value.muted { color: #64748b; font-weight: 600; }
 
     .product-info-cell {
         font-size: 0.75rem;
@@ -116,25 +145,33 @@
     <div class="card-body">
         <!-- 快捷状态筛选：订单状态 -->
         <div class="status-tabs">
-            <a href="{% url 'merchant_orders' %}?{{ request.GET.urlencode|cut:'status='|cut:'&' }}" class="status-tab {% if not status_filter %}active{% endif %}">全部</a>
-            <a href="?status=pending_confirm" class="status-tab {% if status_filter == 'pending_confirm' %}active{% endif %}">待确认</a>
-            <a href="?status=design_confirmed" class="status-tab {% if status_filter == 'design_confirmed' %}active{% endif %}">设计确认</a>
-            <a href="?status=paid" class="status-tab {% if status_filter == 'paid' %}active{% endif %}">已支付</a>
-            <a href="?status=in_production" class="status-tab {% if status_filter == 'in_production' %}active{% endif %}">生产中</a>
-            <a href="?status=shipped" class="status-tab {% if status_filter == 'shipped' %}active{% endif %}">已发货</a>
-            <a href="?status=received" class="status-tab {% if status_filter == 'received' %}active{% endif %}">已完成</a>
+            <a href="{% url 'merchant_orders' %}?{% if statement_status %}statement_status={{ statement_status }}&{% endif %}{% if customer_query %}customer={{ customer_query|urlencode }}&{% endif %}{% if date_from %}date_from={{ date_from }}&{% endif %}{% if date_to %}date_to={{ date_to }}{% endif %}" class="status-tab {% if not status_filter %}active{% endif %}">全部</a>
+            <a href="?status=pending_confirm{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'pending_confirm' %}active{% endif %}">待确认</a>
+            <a href="?status=design_confirmed{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'design_confirmed' %}active{% endif %}">设计确认</a>
+            <a href="?status=paid{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'paid' %}active{% endif %}">已支付</a>
+            <a href="?status=in_production{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'in_production' %}active{% endif %}">生产中</a>
+            <a href="?status=shipped{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'shipped' %}active{% endif %}">已发货</a>
+            <a href="?status=received{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="status-tab {% if status_filter == 'received' %}active{% endif %}">已完成</a>
         </div>
 
         <!-- 快捷状态筛选：对账状态 -->
         <div class="statement-tabs">
             <span class="small text-muted me-1" style="display:flex;align-items:center;"><i class="fa-solid fa-receipt"></i> 对账：</span>
-            <a href="{% url 'merchant_orders' %}?{{ request.GET.urlencode|cut:'statement_status='|cut:'&' }}" class="statement-tab {% if not statement_status %}active{% endif %}">全部</a>
-            <a href="?statement_status=unsettled" class="statement-tab {% if statement_status == 'unsettled' %}active{% endif %}">未对账</a>
-            <a href="?statement_status=statemented" class="statement-tab {% if statement_status == 'statemented' %}active{% endif %}">已对账</a>
-            <a href="?statement_status=settled" class="statement-tab {% if statement_status == 'settled' %}active{% endif %}">已结清</a>
+            <a href="{% url 'merchant_orders' %}?{% if status_filter %}status={{ status_filter }}&{% endif %}{% if customer_query %}customer={{ customer_query|urlencode }}{% endif %}" class="statement-tab {% if not statement_status %}active{% endif %}">全部</a>
+            <a href="?statement_status=unsettled{% if status_filter %}&status={{ status_filter }}{% endif %}" class="statement-tab {% if statement_status == 'unsettled' %}active{% endif %}">未对账</a>
+            <a href="?statement_status=statemented{% if status_filter %}&status={{ status_filter }}{% endif %}" class="statement-tab {% if statement_status == 'statemented' %}active{% endif %}">已对账</a>
+            <a href="?statement_status=settled{% if status_filter %}&status={{ status_filter }}{% endif %}" class="statement-tab {% if statement_status == 'settled' %}active{% endif %}">已结清</a>
         </div>
 
-        <form method="get" class="row g-2 align-items-end">
+        <div class="date-presets">
+            <span class="small text-muted align-self-center">快捷日期：</span>
+            <a href="?date_preset=today{% if status_filter %}&status={{ status_filter }}{% endif %}{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="{% if date_preset == 'today' %}active{% endif %}">今日</a>
+            <a href="?date_preset=week{% if status_filter %}&status={{ status_filter }}{% endif %}{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="{% if date_preset == 'week' %}active{% endif %}">本周</a>
+            <a href="?date_preset=month{% if status_filter %}&status={{ status_filter }}{% endif %}{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="{% if date_preset == 'month' %}active{% endif %}">本月</a>
+            <a href="?date_preset=year{% if status_filter %}&status={{ status_filter }}{% endif %}{% if statement_status %}&statement_status={{ statement_status }}{% endif %}" class="{% if date_preset == 'year' %}active{% endif %}">本年</a>
+        </div>
+
+        <form method="get" id="orderFilterForm" class="row g-2 align-items-end">
             <div class="col-md-2">
                 <label class="form-label small text-muted">订单状态</label>
                 <select name="status" class="form-select" onchange="this.form.submit()">
@@ -153,21 +190,98 @@
                     <option value="settled" {% if statement_status == 'settled' %}selected{% endif %}>已结清</option>
                 </select>
             </div>
-            <div class="col-md-2"><label class="form-label small text-muted">起始日期</label><input type="date" name="date_from" class="form-control" value="{{ request.GET.date_from }}"></div>
-            <div class="col-md-2"><label class="form-label small text-muted">结束日期</label><input type="date" name="date_to" class="form-control" value="{{ request.GET.date_to }}"></div>
-            <div class="col-md-2"><label class="form-label small text-muted">客户手机</label><input type="text" name="customer" class="form-control" value="{{ request.GET.customer }}"></div>
+            <div class="col-md-2"><label class="form-label small text-muted">起始日期</label><input type="date" name="date_from" class="form-control" value="{{ date_from }}"></div>
+            <div class="col-md-2"><label class="form-label small text-muted">结束日期</label><input type="date" name="date_to" class="form-control" value="{{ date_to }}"></div>
+            <div class="col-md-2"><label class="form-label small text-muted">客户（手机/公司/姓名）</label><input type="text" name="customer" class="form-control" value="{{ customer_query }}" placeholder="手机或公司名"></div>
             <div class="col-md-2 d-flex flex-wrap gap-1 align-items-end">
                 <button type="submit" class="btn btn-primary">查询</button>
                 <a href="{% url 'merchant_orders' %}" class="btn btn-outline-secondary">重置</a>
             </div>
+
+            <div class="col-12">
+                <a class="small text-decoration-none" data-bs-toggle="collapse" href="#moreOrderFilters" role="button" aria-expanded="{% if more_filters_open %}true{% else %}false{% endif %}">
+                    <i class="fa-solid fa-sliders"></i> 更多条件
+                </a>
+            </div>
+            <div class="collapse {% if more_filters_open %}show{% endif %} col-12" id="moreOrderFilters">
+                <div class="row g-2 align-items-end pt-1">
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted">订单号</label>
+                        <input type="text" name="order_sn" class="form-control" value="{{ order_sn }}" placeholder="模糊匹配">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted">工厂</label>
+                        <select name="factory" class="form-select">
+                            <option value="">全部</option>
+                            {% for f in factories %}
+                            <option value="{{ f.id }}" {% if factory_id == f.id|stringformat:"s" %}selected{% endif %}>{{ f.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted">是否需开票</label>
+                        <select name="need_invoice" class="form-select">
+                            <option value="">全部</option>
+                            <option value="1" {% if need_invoice == '1' %}selected{% endif %}>是</option>
+                            <option value="0" {% if need_invoice == '0' %}selected{% endif %}>否</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted">客服处理</label>
+                        <select name="unprocessed" class="form-select">
+                            <option value="">全部</option>
+                            <option value="1" {% if unprocessed_only == '1' %}selected{% endif %}>仅未处理</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
         </form>
-        <form method="post" action="{% url 'batch_download_order_files' %}" class="mt-2 d-flex justify-content-end" id="batchDownloadForm" onsubmit="return prepareBatchDownload();">
-            {% csrf_token %}
-            <input type="hidden" name="order_ids" id="batchDownloadOrderIds" value="">
-            <button type="submit" class="btn btn-outline-primary" id="batchDownloadBtn" disabled title="请先勾选订单">
-                <i class="fa-solid fa-file-zipper"></i> 批量下载源文件
-            </button>
-        </form>
+
+        <div class="mt-2 d-flex flex-wrap justify-content-end gap-2">
+            <a href="{% url 'merchant_orders_export' %}?{{ export_query }}" class="btn btn-outline-success">
+                <i class="fa-solid fa-file-excel"></i> 导出 Excel
+            </a>
+            <form method="post" action="{% url 'batch_download_order_files' %}" class="d-inline" id="batchDownloadForm" onsubmit="return prepareBatchDownload();">
+                {% csrf_token %}
+                <input type="hidden" name="order_ids" id="batchDownloadOrderIds" value="">
+                <button type="submit" class="btn btn-outline-primary" id="batchDownloadBtn" disabled title="请先勾选订单">
+                    <i class="fa-solid fa-file-zipper"></i> 批量下载源文件
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 金额统计（当前筛选） -->
+<div class="stats-strip">
+    <div class="stat-item">
+        <div class="stat-label">订单数</div>
+        <div class="stat-value">{{ order_stats.order_count }}</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-label">金额合计</div>
+        <div class="stat-value" style="color:var(--green);">¥{{ order_stats.total_amount }}</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-label">面积合计</div>
+        <div class="stat-value muted">{{ order_stats.total_area|floatformat:2 }} cm²</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-label">未对账</div>
+        <div class="stat-value" style="color:#d97706;">¥{{ order_stats.unsettled_amount }}</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-label">已对账未结清</div>
+        <div class="stat-value" style="color:#0284c7;">¥{{ order_stats.statemented_amount }}</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-label">已结清</div>
+        <div class="stat-value muted">¥{{ order_stats.settled_amount }}</div>
+    </div>
+    <div class="ms-auto">
+        <a href="{% url 'statement_list' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fa-solid fa-file-invoice-dollar"></i> 对账管理
+        </a>
     </div>
 </div>
 
@@ -286,7 +400,10 @@
                         {% if o.is_settled %}
                             <span class="badge bg-secondary">已结清</span>
                         {% elif o.statement %}
-                            <a href="{% url 'statement_detail' o.statement.id %}" class="badge bg-info text-dark text-decoration-none">{{ o.statement.sn }}</a>
+                            <div>
+                                <span class="badge bg-info text-dark">已对账</span>
+                            </div>
+                            <a href="{% url 'statement_detail' o.statement.id %}" class="small text-decoration-none">{{ o.statement.sn }}</a>
                         {% elif o.status == 'received' %}
                             <span class="badge bg-warning text-dark">未对账</span>
                         {% else %}
@@ -309,7 +426,7 @@
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="9" class="text-center text-muted py-5">
+                <tr><td colspan="10" class="text-center text-muted py-5">
                     <i class="fa-solid fa-box-open fs-1 d-block mb-2" style="color:var(--border-light);"></i>
                     暂无订单
                 </td></tr>
@@ -365,7 +482,6 @@ function prepareBatchDownload() {
         return false;
     }
     document.getElementById('batchDownloadOrderIds').value = ids;
-    // 下载后刷新列表，更新「未处理」标记
     setTimeout(function() { window.location.reload(); }, 1500);
     return true;
 }

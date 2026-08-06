@@ -12,6 +12,7 @@ import zipfile
 from decimal import Decimal
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import FileResponse, HttpResponse, JsonResponse
@@ -1479,19 +1480,55 @@ def spec_custom_request(request):
 
 # ==================== 订单管理 ====================
 
-@login_required
-@merchant_required
-def merchant_orders(request):
-    """商家订单列表"""
-    from django.db.models import Case, IntegerField, Value, When
+ORDER_EXPORT_MAX = 5000
 
-    merchant = get_merchant(request)
-    status_filter = request.GET.get('status')
-    date_from = request.GET.get('date_from')
-    date_to = request.GET.get('date_to')
-    customer_query = request.GET.get('customer')
-    statement_status = request.GET.get('statement_status', '')
-    orders = merchant.orders.filter(is_submitted=True).select_related('customer__customer_profile').prefetch_related('items', 'plate_layout', 'statement', 'complaints')
+
+def _merchant_order_date_range_from_request(request):
+    """解析日期筛选；支持 date_preset=today|week|month|year，覆盖 date_from/date_to。"""
+    from datetime import timedelta
+
+    today = timezone.now().date()
+    preset = (request.GET.get('date_preset') or '').strip()
+    date_from = (request.GET.get('date_from') or '').strip()
+    date_to = (request.GET.get('date_to') or '').strip()
+
+    if preset == 'today':
+        date_from = date_to = today.isoformat()
+    elif preset == 'week':
+        date_from = (today - timedelta(days=today.weekday())).isoformat()
+        date_to = today.isoformat()
+    elif preset == 'month':
+        date_from = today.replace(day=1).isoformat()
+        date_to = today.isoformat()
+    elif preset == 'year':
+        date_from = today.replace(month=1, day=1).isoformat()
+        date_to = today.isoformat()
+    else:
+        preset = ''
+
+    return date_from, date_to, preset
+
+
+def _filter_merchant_orders(request, merchant):
+    """
+    按 GET 参数过滤商家已提交订单，供列表与导出共用。
+    返回 (queryset, filters_dict)。
+    """
+    from django.db.models import Q
+
+    status_filter = (request.GET.get('status') or '').strip()
+    statement_status = (request.GET.get('statement_status') or '').strip()
+    customer_query = (request.GET.get('customer') or '').strip()
+    order_sn = (request.GET.get('order_sn') or '').strip()
+    factory_id = (request.GET.get('factory') or '').strip()
+    need_invoice = (request.GET.get('need_invoice') or '').strip()
+    unprocessed_only = (request.GET.get('unprocessed') or '').strip()
+    date_from, date_to, date_preset = _merchant_order_date_range_from_request(request)
+
+    orders = merchant.orders.filter(is_submitted=True).select_related(
+        'customer__customer_profile', 'factory', 'statement',
+    ).prefetch_related('items', 'plate_layout', 'complaints')
+
     if status_filter:
         orders = orders.filter(status=status_filter)
     if date_from:
@@ -1499,14 +1536,102 @@ def merchant_orders(request):
     if date_to:
         orders = orders.filter(created_at__date__lte=date_to)
     if customer_query:
-        orders = orders.filter(customer__phone__icontains=customer_query)
-    # 对账状态筛选
+        orders = orders.filter(
+            Q(customer__phone__icontains=customer_query)
+            | Q(customer__customer_profile__company_name__icontains=customer_query)
+            | Q(customer__customer_profile__real_name__icontains=customer_query)
+        )
+    if order_sn:
+        orders = orders.filter(sn__icontains=order_sn)
+    if factory_id:
+        orders = orders.filter(factory_id=factory_id)
+    if need_invoice == '1':
+        orders = orders.filter(customer__customer_profile__need_invoice=True)
+    elif need_invoice == '0':
+        orders = orders.filter(
+            Q(customer__customer_profile__need_invoice=False)
+            | Q(customer__customer_profile__isnull=True)
+        )
+    if unprocessed_only == '1':
+        orders = orders.filter(
+            status__in=CS_UNPROCESSED_STATUSES,
+            customer_service_processed_at__isnull=True,
+        )
+
     if statement_status == 'unsettled':
         orders = orders.filter(status='received', is_settled=False, statement__isnull=True)
     elif statement_status == 'statemented':
         orders = orders.filter(statement__isnull=False, is_settled=False)
     elif statement_status == 'settled':
         orders = orders.filter(is_settled=True)
+
+    filters = {
+        'status_filter': status_filter,
+        'statement_status': statement_status,
+        'customer_query': customer_query,
+        'order_sn': order_sn,
+        'factory_id': factory_id,
+        'need_invoice': need_invoice,
+        'unprocessed_only': unprocessed_only,
+        'date_from': date_from,
+        'date_to': date_to,
+        'date_preset': date_preset,
+    }
+    return orders, filters
+
+
+def _aggregate_merchant_order_stats(orders_qs):
+    """当前筛选结果的金额/面积/对账统计（补版单金额按 0，与列表展示一致）。"""
+    from django.db.models import Sum, Count, Q
+    from django.db.models.functions import Coalesce
+
+    billable = orders_qs.exclude(order_type='remake')
+    zero = Decimal('0')
+
+    order_count = orders_qs.count()
+    total_amount = billable.aggregate(s=Sum('total_amount'))['s'] or zero
+    unsettled_amount = billable.filter(
+        status='received', is_settled=False, statement__isnull=True,
+    ).aggregate(s=Sum('total_amount'))['s'] or zero
+    statemented_amount = billable.filter(
+        statement__isnull=False, is_settled=False,
+    ).aggregate(s=Sum('total_amount'))['s'] or zero
+    settled_amount = billable.filter(is_settled=True).aggregate(s=Sum('total_amount'))['s'] or zero
+    total_area = OrderItem.objects.filter(order__in=orders_qs).aggregate(
+        s=Coalesce(Sum('area'), zero),
+    )['s'] or zero
+
+    return {
+        'order_count': order_count,
+        'total_amount': total_amount,
+        'total_area': total_area,
+        'unsettled_amount': unsettled_amount,
+        'statemented_amount': statemented_amount,
+        'settled_amount': settled_amount,
+    }
+
+
+def _order_reconcile_label(order):
+    """列表/导出用对账状态文案。"""
+    if order.is_settled:
+        return '已结清'
+    if order.statement_id:
+        return '已对账'
+    if order.status == 'received':
+        return '未对账'
+    return '-'
+
+
+@login_required
+@merchant_required
+def merchant_orders(request):
+    """商家订单列表：筛选、统计、对账展示"""
+    from django.db.models import Case, IntegerField, Value, When
+
+    merchant = get_merchant(request)
+    orders, filters = _filter_merchant_orders(request, merchant)
+    order_stats = _aggregate_merchant_order_stats(orders)
+
     orders = orders.annotate(
         unprocessed_rank=Case(
             When(
@@ -1518,9 +1643,7 @@ def merchant_orders(request):
             output_field=IntegerField(),
         )
     ).order_by('unprocessed_rank', '-created_at')
-    
-    # 【新增】计算每个订单的时效状态 + 物流摘要
-    from django.utils import timezone
+
     from utils.kuaidi100 import query_order_tracking, format_tracking_data
     now = timezone.now()
     for order in orders:
@@ -1531,15 +1654,13 @@ def merchant_orders(request):
         order.sla_status = None
         order.sla_label = '-'
         order.sla_class = ''
-        
-        # 物流摘要：已发货/已收货的订单预加载
+        order.reconcile_label = _order_reconcile_label(order)
+
         order.tracking_summary = None
         if order.status in ('shipped', 'received') and order.tracking_number:
-            # 优先使用缓存
             if order.tracking_status and order.tracking_last_context:
                 order.tracking_summary = order.get_tracking_summary()
             else:
-                # 缓存为空，查询API并更新缓存
                 try:
                     result = query_order_tracking(order)
                     if result['success']:
@@ -1548,13 +1669,12 @@ def merchant_orders(request):
                         order.tracking_summary = order.get_tracking_summary()
                 except Exception:
                     pass
-        
-        # 客服处理时效：pending_confirm 状态
+
         if order.status == 'pending_confirm' and order.file_uploaded_at:
             elapsed = (now - order.file_uploaded_at).total_seconds() / 60
             if order.customer_service_processed_at:
                 order.sla_status = 'done'
-                order.sla_label = f'已处理'
+                order.sla_label = '已处理'
                 order.sla_class = 'bg-secondary'
             elif elapsed > 30:
                 order.sla_status = 'overdue'
@@ -1568,8 +1688,6 @@ def merchant_orders(request):
                 order.sla_status = 'normal'
                 order.sla_label = '正常'
                 order.sla_class = 'bg-success'
-        
-        # 工厂下载时效：in_production 状态
         elif order.status == 'in_production' and order.factory_notified_at:
             if order.factory_downloaded_at:
                 order.sla_status = 'done'
@@ -1589,14 +1707,163 @@ def merchant_orders(request):
                     order.sla_status = 'normal'
                     order.sla_label = '正常'
                     order.sla_class = 'bg-success'
-    
+
+    factories = Factory.objects.filter(merchant=merchant, is_active=True).order_by('name')
+    more_open = any([
+        filters['order_sn'],
+        filters['factory_id'],
+        filters['need_invoice'],
+        filters['unprocessed_only'] == '1',
+        filters['date_preset'],
+    ])
+
     return render(request, 'merchant/orders.html', {
         'orders': orders,
         'status_choices': Order.STATUS_CHOICES,
-        'status_filter': status_filter,
-        'statement_status': statement_status,
+        'status_filter': filters['status_filter'],
+        'statement_status': filters['statement_status'],
+        'customer_query': filters['customer_query'],
+        'order_sn': filters['order_sn'],
+        'factory_id': filters['factory_id'],
+        'need_invoice': filters['need_invoice'],
+        'unprocessed_only': filters['unprocessed_only'],
+        'date_from': filters['date_from'],
+        'date_to': filters['date_to'],
+        'date_preset': filters['date_preset'],
+        'order_stats': order_stats,
+        'factories': factories,
+        'more_filters_open': more_open,
         'can_order_delete': staff_has_permission(request.user, 'order_delete'),
+        'export_query': request.GET.urlencode(),
     })
+
+
+@login_required
+@merchant_required
+@staff_permission('order_view', 'order_edit', 'order_production', 'design_layout', 'finance_manage')
+def merchant_orders_export(request):
+    """按当前筛选导出订单 + 明细 Excel。"""
+    import io
+    import openpyxl
+    from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+
+    merchant = get_merchant(request)
+    orders_qs, _filters = _filter_merchant_orders(request, merchant)
+    count = orders_qs.count()
+    if count == 0:
+        messages.warning(request, '当前筛选下没有可导出的订单')
+        return redirect(f"{reverse('merchant_orders')}?{request.GET.urlencode()}")
+    if count > ORDER_EXPORT_MAX:
+        messages.error(
+            request,
+            f'当前筛选共 {count} 单，超过导出上限 {ORDER_EXPORT_MAX}，请缩小筛选范围后再导出',
+        )
+        return redirect(f"{reverse('merchant_orders')}?{request.GET.urlencode()}")
+
+    orders = list(orders_qs.order_by('-created_at'))
+
+    wb = openpyxl.Workbook()
+    ws_orders = wb.active
+    ws_orders.title = '订单'
+    header_font = Font(name='微软雅黑', size=11, bold=True)
+    normal_font = Font(name='微软雅黑', size=10)
+    border = Border(
+        left=Side(style='thin', color='CCCCCC'),
+        right=Side(style='thin', color='CCCCCC'),
+        top=Side(style='thin', color='CCCCCC'),
+        bottom=Side(style='thin', color='CCCCCC'),
+    )
+    fill = PatternFill(start_color='E3F2FD', end_color='E3F2FD', fill_type='solid')
+    center = Alignment(horizontal='center', vertical='center')
+
+    order_headers = [
+        '订单号', '客户公司', '客户手机', '状态', '对账状态', '金额',
+        '下单时间', '工厂', '是否需开票', '对账单号',
+    ]
+    for col, h in enumerate(order_headers, 1):
+        cell = ws_orders.cell(row=1, column=col, value=h)
+        cell.font = header_font
+        cell.fill = fill
+        cell.border = border
+        cell.alignment = center
+
+    for row_idx, order in enumerate(orders, start=2):
+        profile = safe_get_related(order.customer, 'customer_profile')
+        company = ''
+        need_inv = '否'
+        if profile:
+            company = profile.company_name or profile.real_name or ''
+            need_inv = '是' if profile.need_invoice else '否'
+        amount = Decimal('0') if order.order_type == 'remake' else (order.total_amount or Decimal('0'))
+        values = [
+            order.sn or '',
+            company,
+            order.customer.phone if order.customer_id else '',
+            order.get_status_display(),
+            _order_reconcile_label(order),
+            float(amount),
+            timezone.localtime(order.created_at).strftime('%Y-%m-%d %H:%M') if order.created_at else '',
+            order.factory.name if order.factory_id else '',
+            need_inv,
+            order.statement.sn if order.statement_id else '',
+        ]
+        for col, val in enumerate(values, 1):
+            cell = ws_orders.cell(row=row_idx, column=col, value=val)
+            cell.font = normal_font
+            cell.border = border
+
+    ws_items = wb.create_sheet('明细')
+    item_headers = [
+        '订单号', '品名', '材质', '厚度(mm)', '尺寸(mm)', '数量', '面积(cm²)', '小计',
+    ]
+    for col, h in enumerate(item_headers, 1):
+        cell = ws_items.cell(row=1, column=col, value=h)
+        cell.font = header_font
+        cell.fill = fill
+        cell.border = border
+        cell.alignment = center
+
+    item_row = 2
+    for order in orders:
+        for item in order.items.all():
+            values = [
+                order.sn or '',
+                item.get_product_name_display(),
+                item.get_material_display(),
+                str(item.thickness or ''),
+                f'{item.length_mm}×{item.width_mm}',
+                item.quantity,
+                float(item.area or 0),
+                float(item.subtotal or 0),
+            ]
+            for col, val in enumerate(values, 1):
+                cell = ws_items.cell(row=item_row, column=col, value=val)
+                cell.font = normal_font
+                cell.border = border
+            item_row += 1
+
+    for ws in (ws_orders, ws_items):
+        for col in ws.columns:
+            max_len = 10
+            col_letter = col[0].column_letter
+            for cell in col[:200]:
+                try:
+                    max_len = max(max_len, min(len(str(cell.value or '')), 40))
+                except Exception:
+                    pass
+            ws.column_dimensions[col_letter].width = max_len + 2
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    stamp = timezone.now().strftime('%Y%m%d_%H%M')
+    filename = f'订单导出_{stamp}.xlsx'
+    response = HttpResponse(
+        buffer.read(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
 
 
 @login_required
