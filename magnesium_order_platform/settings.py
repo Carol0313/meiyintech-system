@@ -97,6 +97,7 @@ CSRF_TRUSTED_ORIGINS = _expand_csrf_origins([
     ).split(',')
     if o.strip()
 ])
+CSRF_FAILURE_VIEW = 'apps.common.views.csrf_failure'
 
 # 备案期间用 IP + HTTP 访问时设为 false；域名 HTTPS 上线后改为 true
 USE_HTTPS = os.environ.get('DJANGO_USE_HTTPS', 'true' if not DEBUG else 'false').lower() in ('true', '1', 'yes')

@@ -20,6 +20,7 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from django.db import transaction, models
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.paginator import Paginator
 from django.core.files.storage import default_storage
 from apps.accounts.models import User, CustomerProfile, Merchant, StaffProfile, Role, MerchantLoginLog
@@ -4807,6 +4808,7 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
 
 @login_required
 @merchant_required
+@ensure_csrf_cookie
 def pending_plate_orders(request):
     """
     待上传制版文件的订单列表
@@ -4876,53 +4878,56 @@ def batch_upload_plate_files(request):
         return JsonResponse({'success': False, 'error': '请使用POST请求'})
 
     try:
-        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
-    except AttributeError:
-        return JsonResponse({'success': False, 'error': '无权访问'})
+        try:
+            merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
+        except AttributeError:
+            return JsonResponse({'success': False, 'error': '无权访问'})
 
-    files = request.FILES.getlist('files') or request.FILES.getlist('files[]')
-    if not files:
-        return JsonResponse({'success': False, 'error': '请选择至少一个 PDF 文件'})
+        files = request.FILES.getlist('files') or request.FILES.getlist('files[]')
+        if not files:
+            return JsonResponse({'success': False, 'error': '请选择至少一个 PDF 文件'})
 
-    candidates = _collect_pending_plate_items(merchant)
-    used_item_ids = set()
-    matched = []
-    failed = []
+        candidates = _collect_pending_plate_items(merchant)
+        used_item_ids = set()
+        matched = []
+        failed = []
 
-    for uploaded in files:
-        name = uploaded.name or 'unknown.pdf'
-        ext = os.path.splitext(name)[1].lower()
-        if ext != '.pdf':
-            failed.append({'filename': name, 'reason': '仅支持 PDF 格式'})
-            continue
+        for uploaded in files:
+            name = uploaded.name or 'unknown.pdf'
+            ext = os.path.splitext(name)[1].lower()
+            if ext != '.pdf':
+                failed.append({'filename': name, 'reason': '仅支持 PDF 格式'})
+                continue
 
-        hit = _match_plate_upload_to_item(name, candidates, used_item_ids)
-        if not isinstance(hit, tuple) or hit[0] is None:
-            failed.append({'filename': name, 'reason': hit[1] if isinstance(hit, tuple) else '匹配失败'})
-            continue
+            hit = _match_plate_upload_to_item(name, candidates, used_item_ids)
+            if not isinstance(hit, tuple) or hit[0] is None:
+                failed.append({'filename': name, 'reason': hit[1] if isinstance(hit, tuple) else '匹配失败'})
+                continue
 
-        order, item = hit
-        ok, result = _save_plate_file_to_item(item, uploaded, request.user)
-        if not ok:
-            failed.append({'filename': name, 'reason': result})
-            continue
+            order, item = hit
+            ok, result = _save_plate_file_to_item(item, uploaded, request.user)
+            if not ok:
+                failed.append({'filename': name, 'reason': result})
+                continue
 
-        used_item_ids.add(str(item.id))
-        matched.append({
-            'filename': name,
-            'order_sn': order.sn or '',
-            'order_sn_short': _order_sn_short_text(order.sn),
-            'item_id': str(item.id),
+            used_item_ids.add(str(item.id))
+            matched.append({
+                'filename': name,
+                'order_sn': order.sn or '',
+                'order_sn_short': _order_sn_short_text(order.sn),
+                'item_id': str(item.id),
+            })
+
+        return JsonResponse({
+            'success': True,
+            'matched': matched,
+            'failed': failed,
+            'matched_count': len(matched),
+            'failed_count': len(failed),
         })
-
-    return JsonResponse({
-        'success': True,
-        'matched': matched,
-        'failed': failed,
-        'matched_count': len(matched),
-        'failed_count': len(failed),
-    })
-
+    except Exception:
+        logger.exception('批量上传制版文件失败')
+        return JsonResponse({'success': False, 'error': '批量上传失败，请稍后重试'}, status=500)
 
 @login_required
 @merchant_required

@@ -5,6 +5,7 @@
 {% block page_subtitle %}批量匹配上传制版 PDF，或按行补传{% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <style>
     .status-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .status-tab {
@@ -237,9 +238,31 @@
 <script>
 function getCsrfToken() {
     const el = document.querySelector('[name=csrfmiddlewaretoken]');
-    if (el) return el.value;
-    const m = document.cookie.match(/csrftoken=([^;]+)/);
-    return m ? decodeURIComponent(m[1]) : '{{ csrf_token }}';
+    if (el && el.value) return el.value;
+    const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    return '{{ csrf_token }}';
+}
+
+function appendCsrf(formData) {
+    const token = getCsrfToken();
+    if (token) formData.append('csrfmiddlewaretoken', token);
+    return token;
+}
+
+async function parseJsonResponse(response) {
+    const text = await response.text();
+    try {
+        return JSON.parse(text);
+    } catch (e) {
+        if (response.status === 403) {
+            throw new Error('安全校验失败，请刷新页面后重试');
+        }
+        if (response.status === 404) {
+            throw new Error('接口不存在，请确认已部署最新代码并重启服务');
+        }
+        throw new Error('服务器返回异常(HTTP ' + response.status + ')，请刷新后重试');
+    }
 }
 
 function handleDragOver(event, itemId) {
@@ -309,16 +332,18 @@ function uploadFile(file, itemId) {
     const formData = new FormData();
     formData.append('plate_file', file);
     formData.append('item_id', itemId);
+    const csrf = appendCsrf(formData);
 
     fetch('{% url "upload_plate_file" %}', {
         method: 'POST',
         body: formData,
+        credentials: 'same-origin',
         headers: {
             'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': getCsrfToken()
+            'X-CSRFToken': csrf
         }
     })
-    .then(response => response.json())
+    .then(parseJsonResponse)
     .then(data => {
         progressBar.style.width = '100%';
         if (data.success) {
@@ -332,7 +357,7 @@ function uploadFile(file, itemId) {
         }
     })
     .catch(error => {
-        alert('上传失败：' + error);
+        alert('上传失败：' + (error.message || error));
         document.getElementById('progress_' + itemId).style.display = 'none';
     });
 }
@@ -358,16 +383,18 @@ function handleBatchSelect(event) {
 
     const formData = new FormData();
     pdfs.forEach(f => formData.append('files', f));
+    const csrf = appendCsrf(formData);
 
     fetch('{% url "batch_upload_plate_files" %}', {
         method: 'POST',
         body: formData,
+        credentials: 'same-origin',
         headers: {
             'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': getCsrfToken()
+            'X-CSRFToken': csrf
         }
     })
-    .then(r => r.json())
+    .then(parseJsonResponse)
     .then(data => {
         btn.disabled = false;
         btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up me-1"></i>批量上传制版文件';
@@ -403,7 +430,7 @@ function handleBatchSelect(event) {
     .catch(err => {
         btn.disabled = false;
         btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up me-1"></i>批量上传制版文件';
-        resultEl.innerHTML = '<div class="text-danger">上传失败：' + err + '</div>';
+        resultEl.innerHTML = '<div class="text-danger">上传失败：' + (err.message || err) + '</div>';
         resultEl.classList.add('show');
     });
 }
