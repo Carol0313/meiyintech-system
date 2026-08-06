@@ -42,6 +42,7 @@ urlpatterns = [
     # 制版文件上传（阶段1新增）
     path('pending-plate-orders/', views.pending_plate_orders, name='pending_plate_orders'),
     path('upload-plate-file/', views.upload_plate_file, name='upload_plate_file'),
+    path('batch-upload-plate-files/', views.batch_upload_plate_files, name='batch_upload_plate_files'),
     path('orders/<uuid:order_id>/items/<uuid:item_id>/download-plate/', views.download_plate_file, name='download_plate_file'),
     # 拼版选择（阶段2新增）
     path('pending-layout-orders/', views.pending_layout_orders, name='pending_layout_orders'),

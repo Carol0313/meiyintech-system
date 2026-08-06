@@ -6,6 +6,7 @@
 import json
 import logging
 import os
+import re
 import tempfile
 import uuid
 import zipfile
@@ -4675,6 +4676,135 @@ def download_plate_batch_file(request, batch_id, field_name):
 
 # ==================== 制版文件上传功能（阶段1）====================
 
+def _order_sn_short_text(sn):
+    """与模板过滤器 order_sn_short 同口径。"""
+    if not sn:
+        return ''
+    text = str(sn).strip()
+    matched = re.search(r'(\d{8}-\d{3,})$', text)
+    if matched:
+        return matched.group(1)
+    return text
+
+
+def _basename_only(name):
+    if not name:
+        return ''
+    return os.path.basename(str(name).replace('\\', '/')).strip()
+
+
+def _stem_lower(name):
+    base = _basename_only(name)
+    stem, _ext = os.path.splitext(base)
+    return stem.lower()
+
+
+def _collect_pending_plate_items(merchant, status_filter=''):
+    """返回 [(order, item), ...]：有源文件且尚无制版文件。"""
+    orders = merchant.orders.filter(
+        is_submitted=True,
+        status__in=['pending_confirm', 'design_confirmed', 'paid'],
+    ).select_related(
+        'customer__customer_profile', 'original_order',
+    ).prefetch_related('items').order_by('-created_at')
+    if status_filter:
+        orders = orders.filter(status=status_filter)
+    pairs = []
+    for order in orders:
+        for item in order.items.all():
+            if item.file and not item.plate_file:
+                pairs.append((order, item))
+    return pairs
+
+
+def _save_plate_file_to_item(item, uploaded_file, user):
+    """保存制版 PDF 到 OrderItem；成功返回 (True, display_name)，失败返回 (False, error)。"""
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    if ext != '.pdf':
+        return False, '仅支持 PDF 格式文件'
+    try:
+        filename = f"plate_files/{item.order.customer.id}/{uuid.uuid4().hex}{ext}"
+        path = default_storage.save(filename, uploaded_file)
+        item.plate_file = path
+        item.plate_file_uploaded_at = timezone.now()
+        item.plate_file_uploaded_by = user
+        item.save(update_fields=['plate_file', 'plate_file_uploaded_at', 'plate_file_uploaded_by'])
+        return True, uploaded_file.name
+    except Exception:
+        logger.exception('制版文件上传失败 item=%s', item.id)
+        return False, '上传失败，请稍后重试'
+
+
+def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
+    """
+    按优先级将上传文件名匹配到待上传明细。
+    返回 (order, item) 或 (None, reason)。
+    """
+    from utils.plate_type_rules import build_order_item_download_basename
+
+    upload_base = _basename_only(upload_name)
+    upload_stem = _stem_lower(upload_name)
+    if not upload_base:
+        return None, '文件名为空'
+
+    available = [(o, it) for o, it in candidates if str(it.id) not in used_item_ids]
+    if not available:
+        return None, '没有可匹配的待上传明细'
+
+    exact = []
+    for order, item in available:
+        orig = _basename_only(item.original_file_name)
+        if orig and orig.lower() == upload_base.lower():
+            exact.append((order, item))
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        return None, '原文件名匹配到多条明细，无法自动归属'
+
+    prefix_hits = []
+    for order, item in available:
+        dl_name = build_order_item_download_basename(order, item)
+        dl_stem = _stem_lower(dl_name)
+        dl_base = _basename_only(dl_name).lower()
+        if upload_stem.startswith(dl_stem) or upload_base.lower().startswith(dl_base):
+            prefix_hits.append((order, item))
+    if len(prefix_hits) == 1:
+        return prefix_hits[0]
+    if len(prefix_hits) > 1:
+        return None, '下载命名匹配到多条明细，无法自动归属'
+
+    short_orig_hits = []
+    for order, item in available:
+        short_sn = _order_sn_short_text(order.sn)
+        orig_stem = _stem_lower(item.original_file_name)
+        if short_sn and short_sn in upload_base and orig_stem and orig_stem in upload_stem:
+            short_orig_hits.append((order, item))
+    if len(short_orig_hits) == 1:
+        return short_orig_hits[0]
+    if len(short_orig_hits) > 1:
+        return None, '短单号+原名匹配到多条明细，无法自动归属'
+
+    sn_hits = []
+    for order, item in available:
+        short_sn = _order_sn_short_text(order.sn)
+        full_sn = (order.sn or '').strip()
+        if (short_sn and short_sn in upload_base) or (full_sn and full_sn in upload_base):
+            sn_hits.append((order, item))
+    if not sn_hits:
+        return None, '未能匹配到订单明细'
+
+    by_order = {}
+    for order, item in sn_hits:
+        by_order.setdefault(str(order.id), []).append((order, item))
+    if len(by_order) != 1:
+        return None, '文件名命中多个订单，无法自动归属'
+    order_id = next(iter(by_order.values()))[0][0].id
+    pending_for_order = [(o, it) for o, it in available if o.id == order_id]
+    if len(pending_for_order) == 1:
+        return pending_for_order[0]
+    return None, '该订单有多条待上传明细，请按原文件名或下载命名上传'
+
+
 @login_required
 @merchant_required
 def pending_plate_orders(request):
@@ -4689,46 +4819,15 @@ def pending_plate_orders(request):
         messages.error(request, '无权访问')
         return redirect('merchant_dashboard')
 
-    # 获取筛选条件
     status_filter = request.GET.get('status', '')
-    
-    # 基础查询：已提交的订单，且状态在生产前
-    orders = merchant.orders.filter(
-        is_submitted=True,
-        status__in=['pending_confirm', 'design_confirmed', 'paid']
-    ).select_related('customer__customer_profile').prefetch_related('items').order_by('-created_at')
-    
-    if status_filter:
-        orders = orders.filter(status=status_filter)
-    
-    # 收集需要显示的数据
-    order_items_data = []
-    for order in orders:
-        for item in order.items.all():
-            # 只显示有客户文件但还没有制版文件的订单项
-            if item.file and not item.plate_file:
-                order_items_data.append({
-                    'order': order,
-                    'item': item,
-                })
-
-    batch_downloads = []
-    try:
-        batch_downloads = list(
-            OrderSourceBatchDownload.objects.filter(merchant=merchant)
-            .select_related('created_by')
-            .order_by('-created_at')[:50]
-        )
-    except Exception as e:
-        # 常见原因：生产环境未执行 migrate（缺 ordersourcebatchdownload 表）
-        logger.error('加载合并下载记录失败: %s', e, exc_info=True)
-        messages.warning(request, '合并下载记录暂不可用，请联系管理员执行数据库迁移后重试')
+    pairs = _collect_pending_plate_items(merchant, status_filter)
+    order_items_data = [{'order': o, 'item': it} for o, it in pairs]
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
         'status_choices': Order.STATUS_CHOICES,
         'status_filter': status_filter,
-        'batch_downloads': batch_downloads,
+        'pending_count': len(order_items_data),
     })
 
 
@@ -4741,50 +4840,88 @@ def upload_plate_file(request):
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': '请使用POST请求'})
-    
+
     try:
         merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
     except AttributeError:
         return JsonResponse({'success': False, 'error': '无权访问'})
-    
+
     item_id = request.POST.get('item_id')
     if not item_id:
         return JsonResponse({'success': False, 'error': '缺少订单项ID'})
-    
-    # 获取订单项并验证权限
+
     item = get_object_or_404(OrderItem, id=item_id, order__merchant=merchant)
-    
-    # 检查是否有文件上传
+
     if 'plate_file' not in request.FILES:
         return JsonResponse({'success': False, 'error': '请选择要上传的文件'})
-    
+
     uploaded_file = request.FILES['plate_file']
-    ext = os.path.splitext(uploaded_file.name)[1].lower()
-    
-    # 验证文件格式
-    if ext != '.pdf':
-        return JsonResponse({'success': False, 'error': '仅支持 PDF 格式文件'})
-    
+    ok, result = _save_plate_file_to_item(item, uploaded_file, request.user)
+    if not ok:
+        return JsonResponse({'success': False, 'error': result})
+
+    return JsonResponse({
+        'success': True,
+        'message': '制版文件上传成功',
+        'file_name': result,
+        'file_url': default_storage.url(item.plate_file.name) if hasattr(default_storage, 'url') else str(item.plate_file),
+    })
+
+
+@login_required
+@merchant_required
+def batch_upload_plate_files(request):
+    """批量上传制版 PDF，按规则匹配到待上传明细。"""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+
     try:
-        # 保存文件
-        filename = f"plate_files/{item.order.customer.id}/{uuid.uuid4().hex}{ext}"
-        path = default_storage.save(filename, uploaded_file)
-        
-        # 更新订单项
-        item.plate_file = path
-        item.plate_file_uploaded_at = timezone.now()
-        item.plate_file_uploaded_by = request.user
-        item.save(update_fields=['plate_file', 'plate_file_uploaded_at', 'plate_file_uploaded_by'])
-        
-        return JsonResponse({
-            'success': True,
-            'message': '制版文件上传成功',
-            'file_name': uploaded_file.name,
-            'file_url': default_storage.url(path) if hasattr(default_storage, 'url') else path,
+        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    files = request.FILES.getlist('files') or request.FILES.getlist('files[]')
+    if not files:
+        return JsonResponse({'success': False, 'error': '请选择至少一个 PDF 文件'})
+
+    candidates = _collect_pending_plate_items(merchant)
+    used_item_ids = set()
+    matched = []
+    failed = []
+
+    for uploaded in files:
+        name = uploaded.name or 'unknown.pdf'
+        ext = os.path.splitext(name)[1].lower()
+        if ext != '.pdf':
+            failed.append({'filename': name, 'reason': '仅支持 PDF 格式'})
+            continue
+
+        hit = _match_plate_upload_to_item(name, candidates, used_item_ids)
+        if not isinstance(hit, tuple) or hit[0] is None:
+            failed.append({'filename': name, 'reason': hit[1] if isinstance(hit, tuple) else '匹配失败'})
+            continue
+
+        order, item = hit
+        ok, result = _save_plate_file_to_item(item, uploaded, request.user)
+        if not ok:
+            failed.append({'filename': name, 'reason': result})
+            continue
+
+        used_item_ids.add(str(item.id))
+        matched.append({
+            'filename': name,
+            'order_sn': order.sn or '',
+            'order_sn_short': _order_sn_short_text(order.sn),
+            'item_id': str(item.id),
         })
-    except Exception:
-        logger.exception('制版文件上传失败')
-        return JsonResponse({'success': False, 'error': '上传失败，请稍后重试'})
+
+    return JsonResponse({
+        'success': True,
+        'matched': matched,
+        'failed': failed,
+        'matched_count': len(matched),
+        'failed_count': len(failed),
+    })
 
 
 @login_required
