@@ -46,8 +46,19 @@
         text-decoration: none;
     }
     .plate-table a.order-sn:hover { text-decoration: underline; }
-    .dl-done { color: #15803d; font-size: 12px; }
-    .dl-pending { color: #b45309; font-size: 12px; }
+    .plate-thumb {
+        width: 48px;
+        height: 48px;
+        object-fit: contain;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        background: #fff;
+        display: block;
+    }
+    .plate-thumb-empty {
+        color: #94a3b8;
+        font-size: 12px;
+    }
 </style>
 
 <!-- 上传制版文件 -->
@@ -106,7 +117,15 @@
                             {% else %}-{% endif %}
                         </td>
                         <td>{% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}</td>
-                        <td>暂无</td>
+                        <td>
+                            {% if data.plate_preview_url %}
+                            <a href="{{ data.plate_preview_url }}" target="_blank" rel="noopener" title="查看制版预览">
+                                <img src="{{ data.plate_preview_url }}" class="plate-thumb" alt="制版预览">
+                            </a>
+                            {% else %}
+                            <span class="plate-thumb-empty">暂无</span>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if order.customer.customer_profile.company_name %}
                                 {{ order.customer.customer_profile.company_name }}

@@ -4740,6 +4740,36 @@ def _iter_order_items_with_source(merchant, status_filter='', only_without_plate
             yield order, item
 
 
+def _plate_preview_relpath(plate_file_name):
+    """plate_files/.../uuid.pdf -> plate_previews/.../uuid.png"""
+    if not plate_file_name:
+        return ''
+    name = str(plate_file_name).replace('\\', '/')
+    stem, _ext = os.path.splitext(name)
+    if stem.startswith('plate_files/'):
+        return 'plate_previews/' + stem[len('plate_files/'):] + '.png'
+    return stem + '_preview.png'
+
+
+def _ensure_plate_preview_url(plate_file_name, generate_if_missing=True):
+    """返回制版 PDF 预览图 URL；可按需生成。"""
+    if not plate_file_name:
+        return None
+    preview_rel = _plate_preview_relpath(plate_file_name)
+    if not preview_rel:
+        return None
+    try:
+        if default_storage.exists(preview_rel):
+            return default_storage.url(preview_rel)
+        if not generate_if_missing:
+            return None
+        from utils.pdf_processor import generate_pdf_preview
+        return generate_pdf_preview(plate_file_name, preview_rel, dpi=72, black_only=True)
+    except Exception:
+        logger.exception('制版预览图处理失败 plate=%s', plate_file_name)
+        return None
+
+
 def _save_plate_file_to_item(item, uploaded_file, user):
     """保存制版 PDF 到 OrderItem；成功返回 (True, display_name)，失败返回 (False, error)。"""
     ext = os.path.splitext(uploaded_file.name)[1].lower()
@@ -4752,6 +4782,8 @@ def _save_plate_file_to_item(item, uploaded_file, user):
         item.plate_file_uploaded_at = timezone.now()
         item.plate_file_uploaded_by = user
         item.save(update_fields=['plate_file', 'plate_file_uploaded_at', 'plate_file_uploaded_by'])
+        # 同步生成缩略预览（分切截图列）
+        _ensure_plate_preview_url(path, generate_if_missing=True)
         return True, uploaded_file.name
     except Exception:
         logger.exception('制版文件上传失败 item=%s', item.id)
@@ -4872,7 +4904,16 @@ def pending_plate_orders(request):
         return redirect('merchant_dashboard')
 
     pairs = _collect_uploaded_plate_items(merchant)
-    order_items_data = [{'order': o, 'item': it} for o, it in pairs]
+    order_items_data = []
+    for o, it in pairs:
+        preview_url = None
+        if it.plate_file:
+            preview_url = _ensure_plate_preview_url(it.plate_file.name, generate_if_missing=True)
+        order_items_data.append({
+            'order': o,
+            'item': it,
+            'plate_preview_url': preview_url,
+        })
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
