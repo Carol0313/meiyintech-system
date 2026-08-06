@@ -390,20 +390,6 @@
             </div>
         </div>
         {% endif %}
-        <!-- 源文件详情 -->
-        {% with item=order.first_item_with_file %}
-        {% if item %}
-        <div class="card mb-3">
-            <div class="card-header"><i class="fa-solid fa-file-lines"></i> 源文件详情</div>
-            <div class="card-body small">
-                <div class="mb-2"><strong>文件名：</strong>{{ item.original_file_name|default:item.file.name|cut:"order_files/" }}</div>
-                <div class="mb-2"><strong>文件类型：</strong>{% if item.is_image_file %}图片{% else %}PDF/AI{% endif %}</div>
-                <div class="mb-2"><strong>文件处理：</strong>{% if item.file_processed %}<span class="text-success">已处理</span>{% else %}<span class="text-warning">待处理</span>{% endif %}</div>
-                <div class="mb-0"><strong>标准检查：</strong>{% if item.file_standard_checked %}<span class="text-success">通过</span>{% else %}<span class="text-muted">未检查</span>{% endif %}</div>
-            </div>
-        </div>
-        {% endif %}
-        {% endwith %}
 
         <!-- 拍照对比 -->
         <div class="card mb-3">
