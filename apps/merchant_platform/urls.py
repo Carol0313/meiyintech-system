@@ -17,6 +17,7 @@ urlpatterns = [
     path('factories/', views.factory_list, name='factory_list'),
     path('factories/add/', views.factory_add, name='factory_add'),
     path('factories/<uuid:pk>/edit/', views.factory_edit, name='factory_edit'),
+    path('factories/<uuid:pk>/delete/', views.factory_delete, name='factory_delete'),
     path('factories/<uuid:pk>/settings/', views.factory_settings, name='factory_settings'),
     path('factories/<uuid:pk>/', views.factory_detail, name='factory_detail'),
     path('factories/<uuid:pk>/export-inventory/', views.export_inventory, name='export_inventory'),

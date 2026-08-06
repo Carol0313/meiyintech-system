@@ -880,6 +880,30 @@ def factory_add(request):
 
 @login_required
 @merchant_admin_required
+@require_POST
+def factory_delete(request, pk):
+    """删除工厂（仅商家总管理员）。生产中仍绑定该厂的订单时禁止删除。"""
+    merchant = get_merchant(request)
+    factory = get_object_or_404(Factory, pk=pk, merchant=merchant)
+    in_use = Order.objects.filter(
+        merchant=merchant,
+        factory=factory,
+        status='in_production',
+    ).count()
+    if in_use:
+        messages.error(
+            request,
+            f'「{factory.name}」仍有 {in_use} 单处于生产中，请先改派或完成后再删除',
+        )
+        return redirect('factory_list')
+    name = factory.name
+    factory.delete()
+    messages.success(request, f'工厂「{name}」已删除')
+    return redirect('factory_list')
+
+
+@login_required
+@merchant_admin_required
 def factory_edit(request, pk):
     """编辑工厂信息（仅商家总管理员）"""
     merchant = get_merchant(request)

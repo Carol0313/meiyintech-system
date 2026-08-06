@@ -29,6 +29,10 @@
                     {% if is_merchant_admin %}
                     <a href="{% url 'factory_edit' f.id %}" class="btn btn-sm btn-outline-secondary">编辑信息</a>
                     <a href="{% url 'factory_settings' f.id %}" class="btn btn-sm btn-outline-secondary">库存设备</a>
+                    <form method="post" action="{% url 'factory_delete' f.id %}" class="d-inline" onsubmit="return confirm('确定删除工厂「{{ f.name }}」？删除后不可恢复；历史订单上的工厂绑定将清空，生产中的订单需先处理完。');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                    </form>
                     {% endif %}
                 </div>
             </div>
