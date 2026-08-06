@@ -27,24 +27,26 @@
     .batch-result .fail-list { margin: 8px 0 0; padding-left: 1.1rem; color: #b91c1c; }
     .batch-result .fail-list li { margin-bottom: 2px; }
 
-    .prod-info {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 4px 16px;
-        font-size: 12px;
-        line-height: 1.5;
-        color: #475569;
-    }
-    .prod-info > div {
+    .plate-table {
+        font-size: 0.8125rem;
         white-space: nowrap;
     }
-    .prod-info .pi-label { color: #94a3b8; margin-right: 4px; }
-    .prod-info a { font-weight: 600; color: var(--primary); text-decoration: none; }
-    .prod-info a:hover { text-decoration: underline; }
-    .plate-done { color: #15803d; }
-    .plate-pending { color: #b45309; }
+    .plate-table th {
+        font-weight: 600;
+        color: #64748b;
+        background: #f8fafc;
+    }
+    .plate-table td, .plate-table th {
+        padding: 0.65rem 0.75rem;
+        vertical-align: middle;
+    }
+    .plate-table a.order-sn {
+        font-weight: 600;
+        color: var(--primary);
+        text-decoration: none;
+    }
+    .plate-table a.order-sn:hover { text-decoration: underline; }
+    .row-plate-done { background: #f0fdf4; }
 </style>
 
 <!-- 上传制版文件 -->
@@ -60,83 +62,58 @@
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover mb-0 align-middle">
+            <table class="table table-hover mb-0 plate-table">
                 <thead>
                     <tr>
-                        <th class="ps-4">生产信息</th>
-                        <th>客户</th>
-                        <th>状态</th>
-                        <th>客户文件</th>
+                        <th class="ps-3">生产订单号</th>
+                        <th>厚度</th>
+                        <th>尺寸</th>
+                        <th>面积</th>
+                        <th>版类</th>
+                        <th>菲林</th>
+                        <th>特殊要求</th>
+                        <th>出货时间</th>
+                        <th>分切截图</th>
+                        <th>文件来源单号</th>
+                        <th class="pe-3">客户文件</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for data in order_items_data %}
                     {% with item=data.item order=data.order %}
                     <tr data-item-id="{{ item.id }}" data-order-id="{{ order.id }}" class="{% if item.plate_file %}row-plate-done{% endif %}">
-                        <td class="ps-4">
-                            <div class="prod-info">
-                                <div>
-                                    <span class="pi-label">生产订单号</span>
-                                    <a href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
-                                </div>
-                                <div><span class="pi-label">厚度</span>{{ item.thickness }} mm</div>
-                                <div>
-                                    <span class="pi-label">尺寸</span>{{ item.length_mm }}×{{ item.width_mm }} mm
-                                    {% with boxes=item.parse_red_boxes %}
-                                    {% if boxes %}<span class="text-muted">（{{ boxes|length }} 块）</span>{% endif %}
-                                    {% endwith %}
-                                </div>
-                                <div><span class="pi-label">面积</span>{{ item.area }} cm²</div>
-                                <div>
-                                    <span class="pi-label">版类</span>{{ item.get_product_name_display }} · {{ item.get_material_display }}
-                                </div>
-                                <div>
-                                    <span class="pi-label">菲林</span>
-                                    {% with pname=item.get_product_name_display mat=item.get_material_display %}
-                                    {% if '菲林' in pname or '菲林' in mat %}是{% else %}否{% endif %}
-                                    {% endwith %}
-                                </div>
-                                <div>
-                                    <span class="pi-label">特殊要求</span>
-                                    {% if item.special_requests %}{{ item.special_requests|truncatechars:36 }}
-                                    {% elif order.special_requests %}{{ order.special_requests|truncatechars:36 }}
-                                    {% else %}-{% endif %}
-                                </div>
-                                <div>
-                                    <span class="pi-label">出货时间</span>
-                                    {% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}
-                                </div>
-                                <div><span class="pi-label">分切截图</span>暂无</div>
-                                <div>
-                                    <span class="pi-label">文件来源单号</span>
-                                    {% if order.original_order %}
-                                        {{ order.original_order.sn|order_sn_short }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </div>
-                                <div id="plateStatus_{{ item.id }}">
-                                    <span class="pi-label">制版文件</span>
-                                    {% if item.plate_file %}
-                                        <span class="plate-done">已上传</span>
-                                        <a href="{% url 'download_plate_file' order.id item.id %}" class="ms-1">下载</a>
-                                    {% else %}
-                                        <span class="plate-pending">待上传</span>
-                                    {% endif %}
-                                </div>
-                            </div>
+                        <td class="ps-3">
+                            <a class="order-sn" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
                         </td>
-                        <td style="color:var(--text-muted);">
-                            {% if order.customer.customer_profile.company_name %}
-                                {{ order.customer.customer_profile.company_name }}
-                            {% elif order.customer.customer_profile.real_name %}
-                                {{ order.customer.customer_profile.real_name }}
+                        <td>{{ item.thickness }} mm</td>
+                        <td>
+                            {{ item.length_mm }}×{{ item.width_mm }} mm
+                            {% with boxes=item.parse_red_boxes %}
+                            {% if boxes %}<span class="text-muted">（{{ boxes|length }} 块）</span>{% endif %}
+                            {% endwith %}
+                        </td>
+                        <td>{{ item.area }} cm²</td>
+                        <td>{{ item.get_product_name_display }} · {{ item.get_material_display }}</td>
+                        <td>
+                            {% with pname=item.get_product_name_display mat=item.get_material_display %}
+                            {% if '菲林' in pname or '菲林' in mat %}是{% else %}否{% endif %}
+                            {% endwith %}
+                        </td>
+                        <td style="max-width:140px;white-space:normal;">
+                            {% if item.special_requests %}{{ item.special_requests|truncatechars:24 }}
+                            {% elif order.special_requests %}{{ order.special_requests|truncatechars:24 }}
+                            {% else %}-{% endif %}
+                        </td>
+                        <td>{% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}</td>
+                        <td>暂无</td>
+                        <td>
+                            {% if order.original_order %}
+                                {{ order.original_order.sn|order_sn_short }}
                             {% else %}
-                                {{ order.customer.phone }}
+                                -
                             {% endif %}
                         </td>
-                        <td><span class="badge badge-status status-{{ order.status }}">{{ order.get_status_display }}</span></td>
-                        <td>
+                        <td class="pe-3">
                             {% if item.file %}
                             <a href="{% url 'download_order_file' order.id item.id %}" class="btn btn-sm btn-outline-primary">
                                 <i class="fa-solid fa-download"></i> 下载源文件
@@ -149,7 +126,7 @@
                     </tr>
                     {% endwith %}
                     {% empty %}
-                    <tr><td colspan="4" class="text-center text-muted py-5">
+                    <tr><td colspan="11" class="text-center text-muted py-5">
                         <i class="fa-solid fa-inbox fs-1 d-block mb-2" style="color:#94a3b8;"></i>
                         暂无相关订单明细
                     </td></tr>
@@ -190,14 +167,7 @@ async function parseJsonResponse(response) {
     }
 }
 
-function markRowUploaded(itemId, fileName) {
-    const statusEl = document.getElementById('plateStatus_' + itemId);
-    if (!statusEl) return;
-    const safeName = (fileName || '').replace(/[<>&"']/g, '');
-    statusEl.innerHTML =
-        '<span class="pi-label">制版文件</span>' +
-        '<span class="plate-done">已上传</span>' +
-        (safeName ? '<span class="text-muted ms-1">' + safeName + '</span>' : '');
+function markRowUploaded(itemId) {
     const row = document.querySelector('tr[data-item-id="' + itemId + '"]');
     if (row) row.classList.add('row-plate-done');
 }
@@ -260,7 +230,7 @@ function handleBatchSelect(event) {
         resultEl.classList.add('show');
 
         matched.forEach(m => {
-            if (m.item_id) markRowUploaded(m.item_id, m.filename);
+            if (m.item_id) markRowUploaded(m.item_id);
         });
 
         if (matched.length) {
