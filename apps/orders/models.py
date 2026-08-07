@@ -443,7 +443,7 @@ class OrderItem(models.Model):
     length_mm = models.DecimalField('长度(mm)', max_digits=10, decimal_places=1)
     width_mm = models.DecimalField('宽度(mm)', max_digits=10, decimal_places=1)
     quantity = models.PositiveIntegerField('数量', default=1)
-    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=1, default=0)
+    unit_price = models.DecimalField('单价(元/cm²)', max_digits=10, decimal_places=2, default=0)
     area = models.DecimalField('面积(cm²)', max_digits=12, decimal_places=1, default=0)
     subtotal = models.DecimalField('小计(元)', max_digits=12, decimal_places=1, default=0)
     file = models.FileField('上传文件', upload_to='order_files/%Y%m/', blank=True, null=True)

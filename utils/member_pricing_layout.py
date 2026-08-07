@@ -13,7 +13,6 @@ from utils.pricing_tiers import (
     merchant_allows_platform_price_reference,
 )
 from utils.product_labels import get_product_display_name
-from utils.money_units import q1
 
 ETCHING_THICKNESSES = ['1.5', '2.0', '3.0']
 
@@ -208,7 +207,8 @@ def _parse_price(value):
     try:
         val = Decimal(str(value).strip())
         if val >= 0:
-            return str(q1(val))
+            # 保留原始精度：腐蚀版档位价为两位小数（如 0.15），不能用 q1 量化
+            return str(val)
     except (InvalidOperation, ValueError):
         pass
     return None
@@ -264,7 +264,8 @@ def apply_platform_reference_prices(profile, existing=None):
         ref = get_etching_price(tier, thickness)
         if ref is None or ref <= 0:
             continue
-        val = str(q1(ref))
+        # 保留原始档位价精度（0.15 等两位小数），与定价页显示/回退计价口径一致
+        val = str(ref)
         for product in ETCHING_PRODUCTS:
             key = _spec_keys(product, ETCHING_MATERIAL, thickness)
             if key not in result:
@@ -281,11 +282,11 @@ def apply_platform_reference_prices(profile, existing=None):
                     ref = get_carving_price(product, material, thickness)
                     if ref is None or ref <= 0:
                         continue
-                    result[key] = str(q1(ref))
+                    result[key] = str(ref)
 
     resin_ref = get_carving_price('resin_mold', 'resin', '-')
     if resin_ref and resin_ref > 0:
-        val = str(q1(resin_ref))
+        val = str(resin_ref)
         for product in RESIN_PRODUCTS:
             key = _spec_keys(product, 'resin', '-')
             if key not in result:
@@ -293,7 +294,7 @@ def apply_platform_reference_prices(profile, existing=None):
 
     film_ref = get_carving_price('film_alignment', 'film', '-')
     if film_ref and film_ref > 0:
-        val = str(q1(film_ref))
+        val = str(film_ref)
         for product in FILM_PRODUCTS:
             key = _spec_keys(product, 'film', '-')
             if key not in result:
