@@ -363,9 +363,9 @@ class MerchantStaffLoginFlowTest(TestCase):
         self.client.login(phone='13982567152', password='testpass123')
         response = self.client.get(reverse('merchant_dashboard'))
         self.assertEqual(response.status_code, 200)
-        # 商家端侧边品牌显示所属商家名（制版之家平台名下商家各自显示）
+        # 商家端侧边品牌与平台统一为「制版之家」
         self.assertIn('sidebar-brand-text'.encode('utf-8'), response.content)
-        self.assertIn('测试商家'.encode('utf-8'), response.content)
+        self.assertIn('制版之家'.encode('utf-8'), response.content)
 
     def test_staff_menu_shows_order_dot_for_pending_confirm_orders(self):
         Order.objects.create(

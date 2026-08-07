@@ -50,8 +50,7 @@ def global_context(request):
         elif user.user_type in ('merchant_admin', 'merchant_staff'):
             ctx['user_merchant'] = resolve_merchant_for_user(user)
             if ctx['user_merchant']:
-                # 商家端侧边品牌显示商家名（如"闪电制版"商家即显示闪电制版），其余端一律显示平台名"制版之家"
-                ctx['brand_name'] = ctx['user_merchant'].name
+                # 商家端侧边栏与平台统一显示「制版之家」，不再用商家名覆盖
                 ctx['merchant_unprocessed_order_count'] = ctx['user_merchant'].orders.filter(
                     is_submitted=True,
                     status__in=['pending_confirm', 'design_confirmed', 'pending_payment', 'paid'],
