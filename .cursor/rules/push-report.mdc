@@ -1,0 +1,16 @@
+---
+description: After every successful git push, report commit hash + one-line summary
+alwaysApply: true
+---
+
+# Push 回报格式
+
+每次成功将代码推送到远程（Gitee / GitHub 等）后，必须向用户回报：
+
+1. **哈希号**：完整或短哈希均可（优先短哈希，如 `bb27cae`）
+2. **一句话**：用一句话形容本次推送的修改内容（说清「改了什么/为什么」，不要罗列文件清单）
+
+示例：
+`bb27cae` — 客户注册去掉邀请码，改由总平台分配商家后再由商家审价开通。
+
+不要额外展开部署步骤或无关说明，除非用户另行要求。

@@ -90,7 +90,7 @@ else:
 PY
   /www/server/nginx/sbin/nginx -t && /www/server/nginx/sbin/nginx -s reload
 else
-  echo "WARN: $NGINX_CONF not found — run deploy/fix_502_and_merchant.sh manually"
+  echo "WARN: $NGINX_CONF not found ï¿½ run deploy/fix_502_and_merchant.sh manually"
 fi
 
 echo ""

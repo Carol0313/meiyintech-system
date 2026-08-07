@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>闪电拼版</title>
+  <link rel="stylesheet" href="css/panel.css" />
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">闪电拼版</div>
+    <button type="button" id="btnPing" class="linkish" title="检测连接">连接</button>
+  </header>
+
+  <section class="card">
+    <h2>1. 新建拼版</h2>
+    <label class="field">板材
+      <select id="plateSpec"></select>
+    </label>
+    <label class="field">批次前缀
+      <input id="batchPrefix" type="text" placeholder="如 广州-0807002" />
+    </label>
+    <div class="row">
+      <label class="field grow">阴/阳
+        <select id="yinYang">
+          <option value="阳片">阳片</option>
+          <option value="阴片">阴片</option>
+        </select>
+      </label>
+      <label class="field grow">厚度(mm)
+        <select id="thickness">
+          <option value="1.5">1.5 → 间距10</option>
+          <option value="2.0">2.0 → 间距10</option>
+          <option value="3.0" selected>3.0 → 间距15</option>
+          <option value="4.0">4.0 → 间距15</option>
+          <option value="6.0">6.0 → 间距15</option>
+          <option value="6.35">6.35 → 间距15</option>
+        </select>
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" id="allowRotate" checked /> 允许 0°/90° 旋转</label>
+    <button type="button" id="btnNew" class="primary">新建拼版画板</button>
+  </section>
+
+  <section class="card">
+    <h2>2. 导入（一次进齐）</h2>
+    <div class="btn-row">
+      <button type="button" id="btnImportFolder" class="primary">导入文件夹</button>
+      <button type="button" id="btnImportFiles">多选文件</button>
+    </div>
+    <div id="itemList" class="item-list"></div>
+  </section>
+
+  <section class="card">
+    <h2>3. 排料</h2>
+    <button type="button" id="btnPack" class="primary">自动排料</button>
+    <p class="hint">可在画板内拖拽微调；勾选「锁」后重排不移动该件。</p>
+    <div id="stats" class="stats"></div>
+  </section>
+
+  <section class="card">
+    <h2>4. 标注</h2>
+    <button type="button" id="btnLabels" class="primary">生成标注</button>
+    <p class="hint">红字 + 红虚线引线；按板上位置编号。可反复刷新。</p>
+  </section>
+
+  <section class="card">
+    <h2>5. 检查与导出</h2>
+    <div class="btn-row">
+      <button type="button" id="btnCheck">冲突检测</button>
+      <button type="button" id="btnExport" class="primary">导出生产文件</button>
+    </div>
+    <p class="hint">导出 PDF + AI + 清单；不含红外框；含标注层。</p>
+    <div id="conflicts" class="conflicts"></div>
+  </section>
+
+  <div id="status" class="status">准备就绪</div>
+
+  <script src="js/CSInterface.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/maxrects.js"></script>
+  <script src="js/packer.js"></script>
+  <script src="js/panel.js"></script>
+</body>
+</html>

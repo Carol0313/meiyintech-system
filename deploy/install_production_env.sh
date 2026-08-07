@@ -99,5 +99,5 @@ echo "Register: https://www.zhibanhome.com/register/customer/"
 
 echo "[8] nginx www redirect (fix register CSRF)"
 if [ -f "$PROJECT_DIR/deploy/fix_nginx_www_redirect.sh" ]; then
-    bash "$PROJECT_DIR/deploy/fix_nginx_www_redirect.sh" || echo "WARN: nginx redirect skipped — run deploy/fix_nginx_www_redirect.sh manually"
+    bash "$PROJECT_DIR/deploy/fix_nginx_www_redirect.sh" || echo "WARN: nginx redirect skipped ï¿½ run deploy/fix_nginx_www_redirect.sh manually"
 fi

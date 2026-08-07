@@ -1,0 +1,6 @@
+{
+  "com.zhibanhome.shandian.nest.panel": {
+    "path": "./",
+    "debugPort": 8088
+  }
+}

@@ -84,3 +84,14 @@ media/test_effects/
 media/test_red_box.pdf
 test_red_box.pdf
 demo.mp4
+
+# Local test environment & artifacts
+.venv_test/
+test_media/
+logs/
+
+# Transfer/rescue artifacts
+deploy/github-sync.bundle
+
+# Unused full region dataset (app uses provinces/cities/areas/streets.json)
+static/data/pcas-code.json

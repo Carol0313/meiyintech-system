@@ -19,7 +19,7 @@ reload_nginx() {
     if command -v nginx >/dev/null 2>&1; then
         nginx -t && nginx -s reload && echo "OK: nginx -s reload" && return 0
     fi
-    echo "WARN: could not reload nginx automatically  use Baota panel: Software -> Nginx -> Reload"
+    echo "WARN: could not reload nginx automatically ï¿½ use Baota panel: Software -> Nginx -> Reload"
     return 1
 }
 

@@ -24,7 +24,7 @@ icp=$(grep -c "2023003293" /tmp/login_https.html 2>/dev/null || echo "0")
 footer=$(grep -c "login-footer" /tmp/login_https.html 2>/dev/null || echo "0")
 echo "  HTTP $code  login-footer=$footer  ICP-id=$icp"
 if [ "$icp" = "0" ]; then
-  echo "  WARN: Django still not rendering beian ù check templates above"
+  echo "  WARN: Django still not rendering beian ÔøΩ check templates above"
 fi
 
 echo ""
