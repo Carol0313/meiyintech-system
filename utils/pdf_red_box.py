@@ -60,13 +60,40 @@ RED_CMYK_K_MAX = 0.50                 # 红色 CMYK K 最大值
 TEXT_OVERLAP_THRESHOLD = 0.85         # 框与文字块重叠面积超过此比例视为文字区域
 
 
-def find_colored_rectangles(file_path_or_doc):
+def _get_page_drawings(page):
+    """
+    提取页面绘图元素，优先使用高性能 C 实现 get_cdrawings（PyMuPDF>=1.24），
+    与 get_drawings 结果一致但解析速度提升约2~4倍（超大内容流文件尤其明显）。
+    老版本 PyMuPDF 或无该接口时自动回退 get_drawings。
+    统一规整返回值：rect 转为 fitz.Rect、补齐 color/width 缺省键，
+    使下游代码无需感知两种接口的差异。
+    """
+    get_cdrawings = getattr(page, 'get_cdrawings', None)
+    if get_cdrawings is None:
+        return page.get_drawings()
+    drawings = get_cdrawings()
+    for d in drawings:
+        r = d.get('rect')
+        if r is not None and not isinstance(r, fitz.Rect):
+            d['rect'] = fitz.Rect(r)
+        if 'color' not in d:
+            d['color'] = None
+        if 'fill' not in d:
+            d['fill'] = None
+        if 'width' not in d:
+            d['width'] = 0
+    return drawings
+
+
+def find_colored_rectangles(file_path_or_doc, pages=None):
     """
     识别PDF页面中的有效制版框（排除文字笔画、装饰元素、内嵌描边等干扰）
     返回 [{x, y, width, height, area}, ...] 列表，按面积从大到小排序
     
     支持传入文件路径(str)或已打开的fitz.Document对象，避免重复打开文件
-    
+    pages: 可选，指定只解析哪些页（0基页号列表）。不传时保持原行为（前 MAX_PAGES 页）。
+           矢量法校准场景下只解析"图像法找到框的页"，避免对大文件全页解析拖慢识别。
+
     过滤策略：
     1. 最小尺寸放宽到 15x10pt（约5.3x3.5mm），保留小制版框
     2. 排除页面边框/裁切框（与页面边界重合或面积超过页面90%）
@@ -88,18 +115,22 @@ def find_colored_rectangles(file_path_or_doc):
         should_close = False
     
     colored_rects = []
-    pages_to_process = min(len(doc), MAX_PAGES)
+    if pages is None:
+        page_numbers = range(min(len(doc), MAX_PAGES))
+    else:
+        # 只解析指定页（仍受 MAX_PAGES 上限约束，保持一致的处理范围）
+        page_numbers = sorted({p for p in pages if 0 <= p < min(len(doc), MAX_PAGES)})
 
-    for page_num in range(pages_to_process):
+    for page_num in page_numbers:
         page = doc[page_num]
         page_rect = page.rect
         page_area = page_rect.width * page_rect.height
-        
+
         # 【优化】延迟提取文字块：先过滤drawings，有候选框后再提取文字
         text_rects = None
-        
-        # 方法1: 通过绘图路径识别
-        drawings = page.get_drawings()
+
+        # 方法1: 通过绘图路径识别（优先高速 get_cdrawings，老版本自动回退）
+        drawings = _get_page_drawings(page)
         
         # 【优化】限制每页处理的drawings数量，防止超大文件卡死
         if len(drawings) > MAX_DRAWINGS_PER_PAGE:
@@ -743,9 +774,11 @@ def smart_extract_boxes(file_path):
 
     # 两路并行：图像法定位 + 矢量法精确定尺寸
     img_rects = find_red_boxes_by_image(doc)
-    vec_rects = find_colored_rectangles(doc)
 
     if img_rects:
+        # 【性能】矢量校准只解析"图像法找到框的页"：
+        # 校准匹配要求同页，其余页的矢量解析纯属浪费（大文件全页解析可多耗数秒）
+        vec_rects = find_colored_rectangles(doc, pages={ib['page'] for ib in img_rects})
         calibrated = []
         used_vec_ids = set()  # 用对象 id 记录已匹配的矢量框，避免一框多配
         for ib in img_rects:
@@ -766,8 +799,9 @@ def smart_extract_boxes(file_path):
                 calibrated.append(ib)
         rects = calibrated
     else:
+        # 图像法完全无结果时才全页跑矢量法兜底（原行为不变）
         logger.info(f"[红框识别] 图像法未识别到框，回退矢量绘图检测")
-        rects = vec_rects
+        rects = find_colored_rectangles(doc)
 
     if not rects:
         logger.info(f"[红框识别] {file_path} 未识别到框")
