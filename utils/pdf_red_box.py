@@ -677,30 +677,98 @@ def enrich_boxes_inner_text(file_path, boxes):
     return boxes
 
 
+def _match_vector_box(image_box, vector_boxes, min_overlap=0.5):
+    """
+    在矢量框列表中寻找与图像框位置重合的框，用于精确尺寸校准。
+    匹配准则：同页，且交集面积占较小框面积的比例 >= min_overlap。
+    返回最匹配的矢量框（dict），无匹配返回 None。
+    """
+    ix = image_box.get('x', 0)
+    iy = image_box.get('y', 0)
+    iw = image_box.get('width', 0)
+    ih = image_box.get('height', 0)
+    if iw <= 0 or ih <= 0:
+        return None
+    i_rect = fitz.Rect(ix, iy, ix + iw, iy + ih)
+    i_area = i_rect.get_area()
+    if i_area <= 0:
+        return None
+
+    best = None
+    best_score = 0.0
+    for vb in vector_boxes:
+        if vb.get('page', 0) != image_box.get('page', 0):
+            continue
+        v_rect = fitz.Rect(
+            vb.get('x', 0), vb.get('y', 0),
+            vb.get('x', 0) + vb.get('width', 0),
+            vb.get('y', 0) + vb.get('height', 0),
+        )
+        v_area = v_rect.get_area()
+        if v_area <= 0:
+            continue
+        inter = i_rect & v_rect
+        if inter.is_empty:
+            continue
+        # 占较小框的比例，避免“大噪声框吞小框”的误配
+        score = inter.get_area() / min(i_area, v_area)
+        if score > best_score:
+            best_score = score
+            best = vb
+
+    if best is not None and best_score >= min_overlap:
+        return best
+    return None
+
+
 def smart_extract_boxes(file_path):
     """
     智能识别PDF中所有框及其对应的数量
     支持全局数量语义理解（如"各3块"）
     对尺寸相同的框去重（认为是同一内容的重复）
     返回: [{'length_mm': ..., 'width_mm': ..., 'quantity': ..., 'nearby_text': ...}, ...]
-    
-    优先使用基于图像的OpenCV HSV检测方法（find_red_boxes_by_image），
-    该方法能够正确识别完整的红框，不受PDF内部矢量结构影响。
-    如果图像法未识别到框，再回退到矢量绘图检测方法。
+
+    【2026-08-07 修复】图像法与矢量法两路并行、分工融合：
+    - 图像法（find_red_boxes_by_image）负责"定位"：能找到矢量法遗漏的栅格红框；
+    - 矢量法（find_colored_rectangles）负责"定尺寸"：PDF 内部矢量坐标是精确的，
+      凡图像框能在矢量层找到位置重合的矩形，一律采用矢量坐标报价，
+      消除像素渲染/膨胀/收缩带来的毫米级系统偏差；
+    - 矢量层找不到对应矩形的图像框（如扫描件），保留图像法像素坐标兜底；
+    - 图像法完全无结果时，整体回退矢量法。
     """
     start_time = time.time()
-    
+
     # 【优化】只打开一次文件，复用文档对象
     doc = fitz.open(file_path)
-    
-    # 优先使用基于图像的检测方法（能够正确识别完整的红框）
-    rects = find_red_boxes_by_image(doc)
-    
-    # 如果图像法未识别到框，回退到原有的矢量绘图检测方法
-    if not rects:
-        logger.info(f"[红框识别] 图像法未识别到框，尝试矢量绘图检测")
-        rects = find_colored_rectangles(doc)
-    
+
+    # 两路并行：图像法定位 + 矢量法精确定尺寸
+    img_rects = find_red_boxes_by_image(doc)
+    vec_rects = find_colored_rectangles(doc)
+
+    if img_rects:
+        calibrated = []
+        used_vec_ids = set()  # 用对象 id 记录已匹配的矢量框，避免一框多配
+        for ib in img_rects:
+            candidates = [v for v in vec_rects if id(v) not in used_vec_ids]
+            match = _match_vector_box(ib, candidates)
+            if match is not None:
+                used_vec_ids.add(id(match))
+                # 采用矢量的精确 pt 坐标；红色标记以图像法为准（它只认红/品红）
+                merged = dict(match)
+                merged['is_red'] = bool(ib.get('is_red', True))
+                calibrated.append(merged)
+                logger.info(
+                    f"[红框识别] 矢量校准: 图像 ({ib['width']:.1f}x{ib['height']:.1f}pt) "
+                    f"-> 矢量 ({match['width']:.2f}x{match['height']:.2f}pt)"
+                )
+            else:
+                # 矢量层无对应矩形（扫描件/栅格红框），保留像素坐标兜底
+                calibrated.append(ib)
+        rects = calibrated
+    else:
+        logger.info(f"[红框识别] 图像法未识别到框，回退矢量绘图检测")
+        rects = vec_rects
+
     if not rects:
         logger.info(f"[红框识别] {file_path} 未识别到框")
         doc.close()
@@ -876,10 +944,11 @@ def find_red_boxes_by_image(file_path_or_doc, dpi=150):
             
             mask1 = cv2.inRange(hsv, lower1, upper1)
             mask2 = cv2.inRange(hsv, lower2, upper2)
-            mask = cv2.bitwise_or(mask1, mask2)
-            
+            # 保留膨胀前的原始红色像素掩码，用于精确测量框边界
+            raw_mask = cv2.bitwise_or(mask1, mask2)
+
             kernel = np.ones((5, 5), np.uint8)
-            mask = cv2.dilate(mask, kernel, iterations=2)
+            mask = cv2.dilate(raw_mask, kernel, iterations=2)
             mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
             
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -891,21 +960,28 @@ def find_red_boxes_by_image(file_path_or_doc, dpi=150):
             
             for c in contours:
                 x, y, bw, bh = cv2.boundingRect(c)
-                
+
                 if bw * bh < 1500:
                     continue
-                
-                pad = 10
-                x1 = max(x + pad, 0)
-                y1 = max(y + pad, 0)
-                x2 = min(x + bw - pad, w)
-                y2 = min(y + bh - pad, h)
-                
-                if x2 <= x1 or y2 <= y1:
+
+                # 【修复】不再用固定 pad=10 向内收缩（会导致尺寸系统性偏小约1.2-1.7mm/边）。
+                # 改为在填充轮廓区域内取【膨胀前】的原始红色像素，用其边界作为框边界，
+                # 既保留膨胀/闭运算对断线的连接能力，又避免膨胀外扩与 pad 内缩的双重误差。
+                region_mask = np.zeros_like(mask)
+                cv2.drawContours(region_mask, [c], -1, 255, thickness=cv2.FILLED)
+                frame_pixels = cv2.bitwise_and(raw_mask, region_mask)
+                ys, xs = np.nonzero(frame_pixels)
+                if xs.size == 0:
                     continue
-                
+
+                x1, x2 = int(xs.min()), int(xs.max()) + 1
+                y1, y2 = int(ys.min()), int(ys.max()) + 1
+
                 box_width = x2 - x1
                 box_height = y2 - y1
+
+                if box_width * box_height < 1500:
+                    continue
                 
                 scale_x = page_pt_width / w
                 scale_y = page_pt_height / h

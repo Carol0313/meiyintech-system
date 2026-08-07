@@ -353,9 +353,11 @@ def generate_pdf_preview2(
                 box_width = x2 - x1
                 box_height = y2 - y1
                 box_area_pixel = box_width * box_height
-                
-                box_width_mm = round(box_width / dpi * 25.4, 1)
-                box_height_mm = round(box_height / dpi * 25.4, 1)
+
+                # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
+                # （大页面会被 _get_safe_dpi 动态降 dpi，用参数 dpi 会算错尺寸）
+                box_width_mm = round(box_width / safe_dpi * 25.4, 1)
+                box_height_mm = round(box_height / safe_dpi * 25.4, 1)
                 box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                 page_boxes.append({
@@ -415,7 +417,9 @@ def extract_box_images(
 
             h, w = img.shape[:2]
 
-            pt_scale = dpi / 72.0
+            # 【修复】pt->px 换算必须用实际渲染的 safe_dpi，
+            # 否则大页面被动态降 dpi 后裁剪坐标会整体偏移
+            pt_scale = safe_dpi / 72.0
 
             gray_page = None
             binary_page = None
@@ -461,8 +465,9 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 1)
-                    box_height_mm = round(box_height / dpi * 25.4, 1)
+                    # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
+                    box_width_mm = round(box_width / safe_dpi * 25.4, 1)
+                    box_height_mm = round(box_height / safe_dpi * 25.4, 1)
                     box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
@@ -556,8 +561,9 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 1)
-                    box_height_mm = round(box_height / dpi * 25.4, 1)
+                    # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
+                    box_width_mm = round(box_width / safe_dpi * 25.4, 1)
+                    box_height_mm = round(box_height / safe_dpi * 25.4, 1)
                     box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
@@ -696,8 +702,9 @@ def generate_red_box_previews(pdf_path, storage_dir, dpi=150):
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    box_width_mm = round(box_width / dpi * 25.4, 1)
-                    box_height_mm = round(box_height / dpi * 25.4, 1)
+                    # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
+                    box_width_mm = round(box_width / safe_dpi * 25.4, 1)
+                    box_height_mm = round(box_height / safe_dpi * 25.4, 1)
 
                     results.append({
                         'index': idx,
