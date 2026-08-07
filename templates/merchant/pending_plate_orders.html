@@ -192,7 +192,6 @@
                     <tr>
                         <th class="ps-3">生产订单号</th>
                         <th>厚度</th>
-                        <th>尺寸</th>
                         <th>面积</th>
                         <th>版类</th>
                         <th>菲林</th>
@@ -213,12 +212,6 @@
                             <a class="order-sn {% if order.urgent %}order-sn-urgent{% endif %}" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
                         </td>
                         <td>{{ item.thickness }} mm</td>
-                        <td>
-                            {{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }} mm
-                            {% with boxes=item.parse_red_boxes %}
-                            {% if boxes %}<span class="text-muted">（{{ boxes|length }} 块）</span>{% endif %}
-                            {% endwith %}
-                        </td>
                         <td>{{ item.area|floatformat:1 }} cm²</td>
                         <td>{{ item.get_product_name_display }} · {{ item.get_material_display }}</td>
                         <td>
@@ -317,7 +310,7 @@
                     </tr>
                     {% endwith %}
                     {% empty %}
-                    <tr><td colspan="12" class="text-center text-muted py-5">
+                    <tr><td colspan="11" class="text-center text-muted py-5">
                         <i class="fa-solid fa-inbox fs-1 d-block mb-2" style="color:#94a3b8;"></i>
                         暂无制版相关订单明细
                     </td></tr>
