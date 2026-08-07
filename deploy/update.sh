@@ -1,79 +1,43 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ============================================================
-# 镁印制版下单系统 - 服务器更新脚本
-# 用法：
-#   1. SSH登录服务器
-#   2. cd /home/magnesium/magnesium_order_platform
-#   3. chmod +x deploy/update.sh
-#   4. sudo bash deploy/update.sh
+# 镁印制版下单系统 · 一键部署脚本
+# 用法（Xshell，deploy 账号）：
+#     cd /www/wwwroot/zhibanhome && bash deploy/update.sh
+#
+# 注意：
+#   - 必须直接用 deploy 账号运行本脚本，【不要】用 sudo 运行整个脚本
+#     （sudo 跑 git 会把 .git 属主污染成 root，之后 pull 全部失败）；
+#   - 脚本内部只在 chown 时使用 sudo，git/python 全部以 deploy 身份执行；
+#   - 脚本结束后，请自行去宝塔面板重启 Python 项目 zhibanhome。
 # ============================================================
-
 set -e
 
-PROJECT_DIR="/home/magnesium/magnesium_order_platform"
-VENV_DIR="$PROJECT_DIR/venv"
-
-echo "=========================================="
-echo "  镁印制版系统 - 服务器更新"
-echo "=========================================="
-echo ""
-
+PROJECT_DIR="/www/wwwroot/zhibanhome"
 cd "$PROJECT_DIR"
 
-# -------------------- 步骤1：拉取最新代码 --------------------
-echo "[1/5] 拉取最新代码..."
-git pull origin master
-echo "       代码更新完成"
-echo ""
-
-# -------------------- 步骤2：激活虚拟环境并安装依赖 --------------------
-echo "[2/5] 安装/更新依赖..."
-source "$VENV_DIR/bin/activate"
-pip install -r requirements.txt
-echo "       依赖更新完成"
-echo ""
-
-# -------------------- 步骤3：数据库迁移 --------------------
-echo "[3/5] 执行数据库迁移..."
-export $(cat .env | xargs)
-python manage.py migrate
-echo "       数据库迁移完成"
-echo ""
-
-# -------------------- 步骤3.5：检查 Redis（如已配置） --------------------
-if grep -q '^REDIS_URL=' .env 2>/dev/null; then
-    echo "[3.5/5] 检查 Redis 缓存..."
-    python manage.py check_redis
-    echo "       Redis 检查通过"
-    echo ""
+if [ "$(id -un)" = "root" ]; then
+    echo "❌ 请不要用 root 或 sudo 运行本脚本，请切换 deploy 账号后直接执行：bash deploy/update.sh"
+    exit 1
 fi
 
-# -------------------- 步骤4：收集静态文件 --------------------
-echo "[4/5] 收集静态文件..."
-python manage.py collectstatic --noinput
-echo "       静态文件收集完成"
-echo ""
+echo "==> ① 修复 .git 属主（如提示输入密码，请输入 deploy 的 sudo 密码）"
+sudo chown -R deploy:deploy .git
 
-# -------------------- 步骤5：重启服务 --------------------
-echo "[5/5] 重启服务..."
-bash "$PROJECT_DIR/deploy/ensure_runtime.sh"
-systemctl restart magnesium
-systemctl reload nginx
-echo "       服务重启完成"
-echo ""
-echo "  若仍 502，请检查："
-echo "    sudo systemctl status magnesium"
-echo "    sudo journalctl -u magnesium -n 50 --no-pager"
-echo "    tail -50 $PROJECT_DIR/logs/gunicorn/magnesium_error.log"
-echo ""
+echo "==> ② 拉取最新代码（裸跑 git，不加 sudo）"
+if ! git pull origin master; then
+    echo "    pull 失败，整树修复属主后重试一次…"
+    sudo chown -R deploy:deploy "$PROJECT_DIR"
+    # gunicorn 工作进程需要写上传文件和日志，这两个目录必须归还 www
+    sudo chown -R www:www "$PROJECT_DIR/media" "$PROJECT_DIR/logs" 2>/dev/null || true
+    git pull origin master
+fi
 
-echo "=========================================="
-echo "  更新完成！"
-echo "=========================================="
+echo "==> ③ 当前版本（请核对是否与预期提交一致）"
+git log --oneline -1
+
+echo "==> ④ 应用数据库迁移"
+source venv/bin/activate
+python manage.py migrate
+
 echo ""
-echo "  访问地址：http://$(curl -s ifconfig.me)"
-echo ""
-echo "  常用命令："
-echo "    查看状态：sudo systemctl status magnesium"
-echo "    查看日志：sudo tail -f /var/log/gunicorn/magnesium_error.log"
-echo ""
+echo "✅ 部署完成！最后一步：请去宝塔面板重启 Python 项目 zhibanhome。"
