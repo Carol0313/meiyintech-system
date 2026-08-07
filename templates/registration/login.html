@@ -356,7 +356,7 @@
             <!-- 手机号验证码登录表单 -->
             <form method="post" action="{% url 'phone_code_login' %}" novalidate class="login-form" id="phoneForm" {% if login_mode != 'phone' %}style="display:none;"{% endif %}>
                 {% csrf_token %}
-                <input type="hidden" name="portal" value="{{ portal|default:'customer' }}">
+                <input type="hidden" name="portal" value="{{ portal|default:'' }}">
                 <div class="form-group">
                     <label class="form-label" for="phone">手机号</label>
                     <input type="text" name="phone" id="phone" class="form-control" placeholder="请输入手机号" maxlength="11" required>
@@ -369,6 +369,18 @@
                     </div>
                 </div>
                 <button type="submit" class="login-btn">确定</button>
+                {% if phone_role_choices %}
+                <div class="form-group mt-3">
+                    <label class="form-label">该手机号对应多个身份，请选择要登录的账号类型：</label>
+                    <div class="d-grid gap-2">
+                        {% for u in phone_role_choices %}
+                        <button type="submit" name="login_user_id" value="{{ u.pk }}" class="btn btn-outline-primary" formnovalidate>
+                            {{ u.get_user_type_display }}（{{ u.phone }}）
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
             </form>
 
             <div class="login-links">

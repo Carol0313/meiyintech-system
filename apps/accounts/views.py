@@ -32,13 +32,14 @@ def _login_portal(request):
     return (request.GET.get('portal') or request.POST.get('portal') or '').strip()
 
 
-def _render_login(request, form, portal='', role_choices=None, login_error='', login_mode='password'):
+def _render_login(request, form, portal='', role_choices=None, login_error='', login_mode='password', phone_role_choices=None):
     return render(request, 'registration/login.html', {
         'form': form,
         'portal': portal,
         'role_choices': role_choices or [],
         'login_error': login_error,
         'login_mode': login_mode,
+        'phone_role_choices': phone_role_choices or [],
     })
 
 
@@ -239,10 +240,11 @@ def merchant_register(request):
                 merchant = form.save(commit=False)
                 merchant.status = 'pending'
                 merchant.save()
-                # 创建商家管理员账号
+                # 创建商家管理员账号（username 防撞：同手机号可能已注册终端客户账号）
+                admin_phone = form.cleaned_data['admin_phone']
                 user = User.objects.create_user(
-                    username=form.cleaned_data['admin_phone'],
-                    phone=form.cleaned_data['admin_phone'],
+                    username=suggest_username(admin_phone, 'merchant_admin', admin_phone),
+                    phone=admin_phone,
                     password=form.cleaned_data['admin_password'],
                     user_type='merchant_admin',
                     is_approved=False
@@ -476,13 +478,42 @@ def api_send_verify_code(request):
 
 
 def phone_code_login(request):
-    """手机号验证码登录"""
-    portal = (request.POST.get('portal') or request.GET.get('portal') or 'customer').strip()
+    """手机号验证码登录
+
+    portal 为空时不限制身份（与密码登录一致）：商家/客户都能用验证码登录；
+    同一手机号存在多个身份时，验证码通过后让用户选择登录身份
+    （候选账号存 session，防止未通过验证码直接选身份登录）。
+    """
+    portal = (request.POST.get('portal') or request.GET.get('portal') or '').strip()
 
     if request.user.is_authenticated:
         return _redirect_by_user_type(request.user)
 
     if request.method == 'POST':
+        from apps.accounts.user_utils import find_users_by_login_id
+
+        # 多身份选择回跳：候选账号已通过验证码校验（存于 session）
+        selected_id = (request.POST.get('login_user_id') or '').strip()
+        candidates = request.session.get('phone_login_candidates') or {}
+        candidate_ids = [str(pk) for pk in (candidates.get('user_ids') or [])]
+        if selected_id and candidate_ids:
+            if selected_id in candidate_ids:
+                user = User.objects.filter(pk=selected_id).first()
+                if user:
+                    form = PhoneLoginForm(request)
+                    try:
+                        form.confirm_login_allowed(user)
+                    except Exception as e:
+                        messages.error(request, str(e))
+                        return _render_login(request, PhoneLoginForm(request), portal, login_mode='phone')
+                    request.session.pop('phone_login_candidates', None)
+                    login_user(request, user)
+                    _record_merchant_login(request, user, 'phone_code')
+                    messages.success(request, f'登录成功，{user.username or user.phone}')
+                    return _redirect_by_user_type(user)
+            messages.error(request, '登录身份选择无效，请重新验证手机号')
+            return _render_login(request, PhoneLoginForm(request), portal, login_mode='phone')
+
         phone = request.POST.get('phone', '').strip()
         code = request.POST.get('code', '').strip()
 
@@ -495,14 +526,23 @@ def phone_code_login(request):
             messages.error(request, '验证码错误或已过期')
             return _render_login(request, PhoneLoginForm(request), portal, login_mode='phone')
 
-        from apps.accounts.user_utils import find_users_by_login_id
-
-        users = find_users_by_login_id(phone, portal=portal)
-        user = users.first()
-        if not user:
+        users = list(find_users_by_login_id(phone, portal=portal or None))
+        if not users:
             messages.error(request, '该手机号未注册对应身份')
             return _render_login(request, PhoneLoginForm(request), portal, login_mode='phone')
 
+        if len(users) > 1:
+            # 验证码已通过 → 记录候选账号，前端渲染身份选择按钮
+            request.session['phone_login_candidates'] = {
+                'phone': phone,
+                'user_ids': [u.pk for u in users],
+            }
+            return _render_login(
+                request, PhoneLoginForm(request), portal,
+                login_mode='phone', phone_role_choices=users,
+            )
+
+        user = users[0]
         form = PhoneLoginForm(request)
         try:
             form.confirm_login_allowed(user)

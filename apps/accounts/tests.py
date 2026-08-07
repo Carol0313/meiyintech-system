@@ -404,3 +404,95 @@ class MerchantStaffLoginFlowTest(TestCase):
         response = self.client.get(reverse('merchant_dashboard'))
         self.assertEqual(response.status_code, 200)
         self.assertIn('未分配岗位'.encode('utf-8'), response.content)
+
+
+class PhoneCodeLoginTest(TestCase):
+    """手机号验证码登录：不限身份（商家可用）+ 多身份选择（2026-08-07 修复）"""
+
+    def setUp(self):
+        from django.core.cache import cache
+        self.cache = cache
+        self.client = Client()
+        self.merchant = Merchant.objects.create(
+            name='闪电制版', status='approved', invite_code='SHAND1',
+        )
+        self.merchant_admin = User.objects.create_user(
+            phone='15921222951', username='15921222951_merchant',
+            password='testpass123', user_type='merchant_admin', is_approved=True,
+        )
+        self.merchant.admin_user = self.merchant_admin
+        self.merchant.save(update_fields=['admin_user'])
+
+    def _set_code(self, phone, code='654321'):
+        self.cache.set(f'sms_code:{phone}', code, timeout=300)
+        return code
+
+    def test_merchant_admin_phone_code_login_without_portal(self):
+        """商家总管理用验证码登录（无 portal 参数）应成功 —— 原 Bug：portal 硬塞 customer 导致永远"未注册对应身份"。"""
+        code = self._set_code(self.merchant_admin.phone)
+        resp = self.client.post(reverse('phone_code_login'), {
+            'phone': self.merchant_admin.phone, 'code': code,
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/merchant/', resp.url)
+
+    def test_unknown_phone_rejected(self):
+        code = self._set_code('15900000000')
+        resp = self.client.post(reverse('phone_code_login'), {
+            'phone': '15900000000', 'code': code,
+        }, follow=True)
+        self.assertContains(resp, '未注册对应身份')
+
+    def test_multi_identity_requires_choice_then_logs_in(self):
+        """同一手机号有客户+商家两个身份：验证码通过后出身份选择，选择后登录。"""
+        customer = User.objects.create_user(
+            phone='15921222951', username='15921222951_customer',
+            password='testpass123', user_type='customer', is_approved=True,
+        )
+        CustomerProfile.objects.create(
+            user=customer, merchant=self.merchant, registration_status='approved',
+        )
+        code = self._set_code('15921222951')
+        resp = self.client.post(reverse('phone_code_login'), {
+            'phone': '15921222951', 'code': code,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '多个身份')
+        # 选择商家身份
+        resp2 = self.client.post(reverse('phone_code_login'), {
+            'login_user_id': str(self.merchant_admin.pk),
+        })
+        self.assertEqual(resp2.status_code, 302)
+        self.assertIn('/merchant/', resp2.url)
+
+    def test_role_choice_without_verified_code_rejected(self):
+        """未通过验证码直接提交身份选择 → 不允许登录。"""
+        resp = self.client.post(reverse('phone_code_login'), {
+            'login_user_id': str(self.merchant_admin.pk),
+        })
+        self.assertEqual(resp.status_code, 200)  # 重新渲染登录页
+        resp2 = self.client.get(reverse('merchant_dashboard'))
+        self.assertEqual(resp2.status_code, 302)  # 仍未登录，被重定向
+
+
+class MerchantRegisterUsernameCollisionTest(TestCase):
+    """商家入驻：管理员手机号已被客户账号占用 username 时不应 500（2026-08-07 修复）"""
+
+    def setUp(self):
+        self.client = Client()
+
+    def test_register_merchant_when_phone_already_customer(self):
+        # 精简注册的客户账号 username=手机号
+        User.objects.create_user(
+            phone='15811112222', username='15811112222',
+            password='testpass123', user_type='customer', is_approved=False,
+        )
+        resp = self.client.post(reverse('merchant_register'), {
+            'name': '新商家', 'address': '', 'admin_name': '王五',
+            'admin_phone': '15811112222', 'admin_password': 'pass1234',
+            'agree_terms': True,
+        })
+        self.assertEqual(resp.status_code, 302)
+        admin = User.objects.get(phone='15811112222', user_type='merchant_admin')
+        self.assertNotEqual(admin.username, '15811112222')
+        self.assertEqual(admin.first_name, '王五')
