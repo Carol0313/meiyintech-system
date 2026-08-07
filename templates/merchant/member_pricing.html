@@ -69,8 +69,13 @@
     </div>
 </div>
 
-<form method="post" action="{% url 'member_pricing' profile.id %}">
+<form method="post" action="{% url 'member_pricing' profile.id %}" novalidate>
     {% csrf_token %}
+    {% if show_platform_reference %}
+    <div class="alert alert-info py-2 mb-3">
+        参考价仅作对照提示，<strong>高于或低于参考价均可保存</strong>并审核通过。
+    </div>
+    {% endif %}
 
     <!-- 腐蚀版：三档厚度矩阵 -->
     <div class="card mb-4">
@@ -111,7 +116,7 @@
                                 <input type="number" name="{{ col.input_name }}"
                                     class="form-control form-control-sm price-input"
                                     value="{{ col.current_price }}"
-                                    step="0.1" min="0"
+                                    step="any" min="0"
                                     {% if show_platform_reference %}data-ref-price="{{ col.ref_price }}"{% endif %}>
                                 {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
                             </td>
@@ -160,7 +165,7 @@
                                     <input type="number" name="{{ cell.input_name }}"
                                         class="form-control form-control-sm price-input"
                                         value="{{ cell.current_price }}"
-                                        step="0.1" min="0"
+                                        step="any" min="0"
                                         {% if show_platform_reference %}data-ref-price="{{ cell.ref_price }}"{% endif %}>
                                     {% if show_platform_reference %}<div class="pricing-diff diff-cell mt-1"></div>{% endif %}
                                 </td>
@@ -192,7 +197,7 @@
                     class="form-control form-control-sm price-input"
                     style="max-width:6rem"
                     value="{{ item.current_price }}"
-                    step="0.1" min="0"
+                    step="any" min="0"
                     {% if show_platform_reference %}data-ref-price="{{ item.ref_price }}"{% endif %}>
                 {% if show_platform_reference %}<div class="pricing-diff diff-cell"></div>{% endif %}
             </div>
@@ -228,17 +233,22 @@
         <div class="card-body">
             <div class="row align-items-center">
                 <div class="col-md-4">
-                    <label class="form-label">初始信用额度</label>
-                    <input type="number" name="credit_limit" class="form-control" value="10000" step="0.1">
+                    <label class="form-label">信用额度</label>
+                    <input type="number" name="credit_limit" class="form-control" value="{{ profile.credit_limit|default:10000 }}" step="0.1" min="0">
                 </div>
                 <div class="col-md-8 text-md-end mt-3 mt-md-0">
                     {% if show_platform_reference %}
                     <button type="button" class="btn btn-outline-primary btn-sm" id="fillRefPricesBtn">
                         一键按参考价填充
                     </button>
+                    <input type="hidden" name="fill_platform_reference" id="fillPlatformReference" value="0">
                     {% endif %}
                     <a href="{% url 'member_list' %}" class="btn btn-outline-secondary ms-2">返回列表</a>
+                    {% if profile.registration_status == 'approved' %}
+                    <button type="submit" class="btn btn-success ms-2">保存报价</button>
+                    {% else %}
                     <button type="submit" class="btn btn-success ms-2">保存报价并审核通过</button>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -263,9 +273,9 @@
         if (diffAbs < 0.001) {
             cell.innerHTML = '<span class="text-success">✓ 与参考价一致</span>';
         } else if (diff > 0) {
-            cell.innerHTML = '<span class="text-danger">⚠ 高于参考 ¥' + diff.toFixed(1) + '</span>';
+            cell.innerHTML = '<span class="text-muted">高于参考 ¥' + diff.toFixed(1) + '（可保存）</span>';
         } else {
-            cell.innerHTML = '<span class="text-warning">⚠ 低于参考 ¥' + diffAbs.toFixed(1) + '</span>';
+            cell.innerHTML = '<span class="text-muted">低于参考 ¥' + diffAbs.toFixed(1) + '（可保存）</span>';
         }
     }
 
@@ -279,9 +289,13 @@
     if (fillBtn) {
         fillBtn.addEventListener('click', function() {
             document.querySelectorAll('.price-input').forEach(function(input) {
-                input.value = input.dataset.refPrice;
-                checkDiff(input);
+                if (input.dataset.refPrice) {
+                    input.value = input.dataset.refPrice;
+                    checkDiff(input);
+                }
             });
+            var flag = document.getElementById('fillPlatformReference');
+            if (flag) flag.value = '1';
         });
     }
 })();

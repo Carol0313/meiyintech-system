@@ -83,6 +83,7 @@
                         <a href="{% url 'member_pricing' m.id %}" class="btn btn-sm btn-success">去报价</a>
                         <button class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ m.id }}">拒绝</button>
                         {% elif m.registration_status == 'approved' %}
+                        <a href="{% url 'member_pricing' m.id %}" class="btn btn-sm btn-outline-success">修改报价</a>
                         <a href="{% url 'member_profile_settings' m.id %}" class="btn btn-sm btn-outline-secondary">客户要求</a>
                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#creditModal{{ m.id }}">调整额度</button>
                         {% endif %}

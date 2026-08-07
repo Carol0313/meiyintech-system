@@ -715,19 +715,47 @@ def member_pricing(request, profile_id):
     from utils.member_pricing_layout import (
         build_member_pricing_context,
         parse_member_pricing_post,
+        apply_platform_reference_prices,
     )
+    from utils.pricing_tiers import merchant_allows_platform_price_reference
 
     if request.method == 'POST':
         import json
         custom_prices = parse_member_pricing_post(request.POST)
+        show_ref = merchant_allows_platform_price_reference(profile)
+        # 勾选「按参考价落库」或表单全空且允许参考价时，写入平台参考价，避免审核通过却无报价
+        use_ref_fill = request.POST.get('fill_platform_reference') in ('1', 'on', 'true', 'yes')
+        if show_ref and (use_ref_fill or not custom_prices):
+            custom_prices = apply_platform_reference_prices(profile, custom_prices)
+
+        if not custom_prices and not show_ref:
+            messages.error(request, '请至少填写一项报价后再保存。当前商家未开启平台参考价，空报价将导致客户无法下单计价。')
+            pricing = build_member_pricing_context(profile)
+            return render(request, 'merchant/member_pricing.html', {
+                'profile': profile,
+                'show_platform_reference': pricing['show_platform_reference'],
+                'etching': pricing['etching'],
+                'carving_sections': pricing['carving_sections'],
+                'simple': pricing['simple'],
+                'ship_deadline_choices': SHIP_DEADLINE_CHOICES,
+                'customer_category_choices': CUSTOMER_CATEGORY_CHOICES,
+            })
+
         profile.custom_prices = json.dumps(custom_prices, ensure_ascii=False)
-        profile.credit_limit = Decimal(request.POST.get('credit_limit', '10000'))
+        try:
+            profile.credit_limit = q1(request.POST.get('credit_limit', profile.credit_limit or '10000'))
+        except Exception:
+            profile.credit_limit = q1(profile.credit_limit or 10000)
         _save_customer_profile_defaults(profile, request.POST)
+        was_pending = profile.registration_status != 'approved'
         profile.registration_status = 'approved'
         profile.save()
         profile.user.is_approved = True
         profile.user.save(update_fields=['is_approved'])
-        messages.success(request, f'已保存报价并审核通过 {profile.real_name or profile.user.phone}')
+        if was_pending:
+            messages.success(request, f'已保存报价并审核通过 {profile.real_name or profile.user.phone}')
+        else:
+            messages.success(request, f'已更新报价 {profile.real_name or profile.user.phone}')
         return redirect('member_list')
 
     pricing = build_member_pricing_context(profile)

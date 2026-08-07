@@ -57,7 +57,7 @@ class MerchantPriceReferencePrivacyTest(TestCase):
 
     def test_customer_quote_still_takes_priority(self):
         self.profile.custom_prices = json.dumps({
-            'etching_concave_magnesium_2.0': '8.88',
+            'etching_concave_magnesium_2.0': '8.8',
         })
         self.profile.save(update_fields=['custom_prices'])
 
@@ -68,7 +68,7 @@ class MerchantPriceReferencePrivacyTest(TestCase):
             '2.0',
         )
 
-        self.assertEqual(price, Decimal('8.88'))
+        self.assertEqual(price, Decimal('8.8'))
 
     def test_allowed_merchant_can_still_use_platform_reference(self):
         self.merchant.allow_platform_price_reference = True
@@ -140,7 +140,7 @@ class MerchantPriceReferencePrivacyTest(TestCase):
         self.assertEqual(order.status, 'pending_confirm')
 
         self.profile.custom_prices = json.dumps({
-            'etching_concave_magnesium_2.0': '8.88',
+            'etching_concave_magnesium_2.0': '8.8',
         })
         self.profile.save(update_fields=['custom_prices'])
 
@@ -150,5 +150,5 @@ class MerchantPriceReferencePrivacyTest(TestCase):
         order.refresh_from_db()
         item.refresh_from_db()
         self.assertEqual(order.status, 'design_confirmed')
-        self.assertEqual(item.unit_price, Decimal('8.88'))
+        self.assertEqual(item.unit_price, Decimal('8.8'))
         self.assertGreater(order.total_amount, Decimal('0'))

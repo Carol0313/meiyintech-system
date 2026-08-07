@@ -44,7 +44,7 @@ CARVING_BLOCKS = [
     {
         'id': 'carving_relief_bump_gold',
         'title': '凹凸版（烫金击凸一体）',
-        'hint': '下单暂不自动报价，需客服确认',
+        'hint': '若已在本表报价，下单将按报价计价；未报价则需客服确认',
         'products': ['carving_relief_bump_gold'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0']},
@@ -54,7 +54,7 @@ CARVING_BLOCKS = [
     {
         'id': 'carving_relief_multi_bump_gold',
         'title': '凹凸版（浮雕击凸）',
-        'hint': '下单暂不自动报价，需客服确认',
+        'hint': '若已在本表报价，下单将按报价计价；未报价则需客服确认',
         'products': ['carving_relief_multi_bump_gold'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0']},
@@ -64,7 +64,7 @@ CARVING_BLOCKS = [
     {
         'id': 'carving_relief_complex',
         'title': '凹凸版（浮雕击凹）',
-        'hint': '下单暂不自动报价，需客服确认',
+        'hint': '若已在本表报价，下单将按报价计价；未报价则需客服确认',
         'products': ['carving_relief_complex'],
         'rows': [
             {'material': 'magnesium', 'thicknesses': ['3.0', '4.0', '6.35']},
@@ -253,3 +253,50 @@ def parse_member_pricing_post(post_data):
             custom_prices[_spec_keys(product, 'film', '-')] = film_val
 
     return custom_prices
+
+
+def apply_platform_reference_prices(profile, existing=None):
+    """用平台参考价补全未填写的报价键（不覆盖已有手工价）。"""
+    result = dict(existing or {})
+    tier = profile.pricing_tier or 3
+
+    for thickness in ETCHING_THICKNESSES:
+        ref = get_etching_price(tier, thickness)
+        if ref is None or ref <= 0:
+            continue
+        val = str(q1(ref))
+        for product in ETCHING_PRODUCTS:
+            key = _spec_keys(product, ETCHING_MATERIAL, thickness)
+            if key not in result:
+                result[key] = val
+
+    for block in CARVING_BLOCKS:
+        for row_def in block['rows']:
+            material = row_def['material']
+            for thickness in row_def['thicknesses']:
+                for product in block['products']:
+                    key = _spec_keys(product, material, thickness)
+                    if key in result:
+                        continue
+                    ref = get_carving_price(product, material, thickness)
+                    if ref is None or ref <= 0:
+                        continue
+                    result[key] = str(q1(ref))
+
+    resin_ref = get_carving_price('resin_mold', 'resin', '-')
+    if resin_ref and resin_ref > 0:
+        val = str(q1(resin_ref))
+        for product in RESIN_PRODUCTS:
+            key = _spec_keys(product, 'resin', '-')
+            if key not in result:
+                result[key] = val
+
+    film_ref = get_carving_price('film_alignment', 'film', '-')
+    if film_ref and film_ref > 0:
+        val = str(q1(film_ref))
+        for product in FILM_PRODUCTS:
+            key = _spec_keys(product, 'film', '-')
+            if key not in result:
+                result[key] = val
+
+    return result

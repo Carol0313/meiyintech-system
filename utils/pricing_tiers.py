@@ -289,8 +289,6 @@ def get_customer_price(profile, product_name, material, thickness):
     """获取客户实际单价：优先使用客户报价，必要时才回退平台价格。"""
     import json
     product_name = resolve_product_code(product_name)
-    if product_name in UNPRICED_ORDER_PRODUCTS:
-        return Decimal('0')
     try:
         custom_prices = json.loads(profile.custom_prices or '{}')
     except Exception:
@@ -298,7 +296,13 @@ def get_customer_price(profile, product_name, material, thickness):
     key = f"{product_name}_{material}_{thickness}"
     custom = custom_prices.get(key)
     if custom is not None:
-        return Decimal(str(custom))
+        try:
+            return Decimal(str(custom))
+        except Exception:
+            pass
+    # 浮雕等复杂工艺：无客户报价时不下单自动计价（需客服确认）
+    if product_name in UNPRICED_ORDER_PRODUCTS:
+        return Decimal('0')
     if not merchant_allows_platform_price_reference(profile):
         return Decimal('0')
     if is_etching_product(product_name):
