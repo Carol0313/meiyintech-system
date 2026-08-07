@@ -391,32 +391,7 @@
         </div>
         {% endif %}
 
-        <!-- 拍照对比 -->
-        <div class="card mb-3">
-            <div class="card-header"><i class="fa-solid fa-camera"></i> 拍照对比（成品 vs 源文件）</div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-6 text-center border-end">
-                        <div class="text-muted small mb-2">源文件预览</div>
-                        {% with item=order.first_item_with_file %}
-                        {% if item %}
-                            {% if item.preview_image %}
-                            <img src="{{ item.preview_image.url }}" style="max-height:150px;" class="img-fluid rounded border">
-                            {% else %}
-                            <p class="small"><a href="{% url 'download_order_file' order.id item.id %}">查看PDF</a></p>
-                            {% endif %}
-                        {% else %}<span class="text-muted">无源文件</span>{% endif %}
-                        {% endwith %}
-                    </div>
-                    <div class="col-6 text-center">
-                        <div class="text-muted small mb-2">成品照片</div>
-                        {% with photo=order.production_photos.first %}
-                        {% if photo %}<img src="{{ photo.image.url }}" style="max-height:150px;" class="img-fluid rounded border">{% else %}<span class="text-muted">尚未上传</span>{% endif %}
-                        {% endwith %}
-                    </div>
-                </div>
-            </div>
-        </div>
+        <!-- 拍照对比版块已于 2026-08-07 按需求移除 -->
     </div>
     <div class="col-md-3">
         <!-- 拼版信息 -->

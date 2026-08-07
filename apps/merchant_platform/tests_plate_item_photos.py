@@ -242,3 +242,156 @@ class PlatePageStatsTest(PlateItemPhotoBase):
         resp = self._get()
         self.assertIsNone(resp.context['most_urgent_order'])
         self.assertEqual(resp.context['urgent_open_count'], 0)
+
+
+# ============ 2026-08-07 第二批：未处理新口径 / 解除关联 / 手动分切截图 / 待上传行 ============
+
+class UnprocessedRuleTest(PlateItemPhotoBase):
+    """订单管理列表"未处理"徽章新口径：有源文件但未关联制版文件 = 未处理。"""
+
+    def _item_without_plate(self):
+        return OrderItem.objects.create(
+            order=self.order, product_name='etching_convex', material='magnesium',
+            thickness='2.0', length_mm=Decimal('60'), width_mm=Decimal('40'),
+            quantity=1,
+            file=SimpleUploadedFile('c2.pdf', b'%PDF-1.4 c2', content_type='application/pdf'),
+        )
+
+    def test_item_without_plate_marks_unprocessed(self):
+        from apps.merchant_platform.views import _order_is_unprocessed, _unprocessed_order_ids
+        # setUp 明细已有关联制版文件 -> 已处理
+        order = Order.objects.get(pk=self.order.pk)
+        self.assertFalse(_order_is_unprocessed(order))
+        # 新增一条有源文件但没制版文件的明细 -> 未处理
+        self._item_without_plate()
+        order = Order.objects.get(pk=self.order.pk)
+        self.assertTrue(_order_is_unprocessed(order))
+        self.assertIn(self.order.id, list(_unprocessed_order_ids(self.merchant)))
+
+    def test_all_items_linked_marks_processed(self):
+        from apps.merchant_platform.views import _unprocessed_order_ids
+        self.assertNotIn(self.order.id, list(_unprocessed_order_ids(self.merchant)))
+
+    def test_status_out_of_cs_range_not_unprocessed(self):
+        from apps.merchant_platform.views import _order_is_unprocessed, _unprocessed_order_ids
+        self._item_without_plate()
+        self.order.status = 'shipped'
+        self.order.save(update_fields=['status'])
+        order = Order.objects.get(pk=self.order.pk)
+        self.assertFalse(_order_is_unprocessed(order))
+        self.assertNotIn(self.order.id, list(_unprocessed_order_ids(self.merchant)))
+
+
+class UnlinkPlateFileTest(PlateItemPhotoBase):
+    """总管理员解除制版文件关联（需完整订单号二次确认）。"""
+
+    def setUp(self):
+        super().setUp()
+        # 该行先传 1 张成品照片 + 1 张手动分切截图
+        self._login_admin()
+        self._upload_photo(self.item.id)
+        self.item.cut_screenshot = SimpleUploadedFile(
+            'shot.png', _png_bytes(), content_type='image/png',
+        )
+        self.item.save(update_fields=['cut_screenshot'])
+        self.client.logout()
+
+    def _url(self):
+        return reverse('unlink_plate_file', args=[self.order.id, self.item.id])
+
+    def test_admin_unlink_with_correct_sn(self):
+        self._login_admin()
+        resp = self.client.post(self._url(), {'confirm_sn': self.order.sn})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'], resp.json())
+        self.item.refresh_from_db()
+        self.assertFalse(bool(self.item.plate_file))
+        self.assertIsNone(self.item.plate_file_uploaded_at)
+        self.assertFalse(bool(self.item.cut_screenshot))
+        self.assertEqual(ProductionPhoto.objects.filter(order_item=self.item).count(), 0)
+        # 订单本身保留
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+
+    def test_wrong_sn_rejected(self):
+        self._login_admin()
+        resp = self.client.post(self._url(), {'confirm_sn': 'WRONG-SN'})
+        self.assertFalse(resp.json()['success'])
+        self.item.refresh_from_db()
+        self.assertTrue(bool(self.item.plate_file))
+        self.assertEqual(ProductionPhoto.objects.filter(order_item=self.item).count(), 1)
+
+    def test_staff_forbidden(self):
+        self.client.login(phone=self.staff.phone, password='testpass123')
+        resp = self.client.post(self._url(), {'confirm_sn': self.order.sn})
+        self.assertEqual(resp.status_code, 403)
+        self.item.refresh_from_db()
+        self.assertTrue(bool(self.item.plate_file))
+
+
+class CutScreenshotUploadTest(PlateItemPhotoBase):
+    """分切截图手动上传/替换。"""
+
+    def _upload(self, name='s.png'):
+        return self.client.post(reverse('upload_cut_screenshot'), {
+            'item_id': str(self.item.id),
+            'photo': SimpleUploadedFile(name, _png_bytes(), content_type='image/png'),
+        })
+
+    def test_upload_success(self):
+        self._login_admin()
+        resp = self._upload()
+        data = resp.json()
+        self.assertTrue(data['success'], data)
+        self.assertIn('url', data)
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.cut_screenshot.name.endswith('.jpg'))
+
+    def test_upload_replaces_old(self):
+        self._login_admin()
+        self._upload('a.png')
+        self.item.refresh_from_db()
+        first_name = self.item.cut_screenshot.name
+        self._upload('b.png')
+        self.item.refresh_from_db()
+        self.assertNotEqual(first_name, self.item.cut_screenshot.name)
+
+    def test_non_image_rejected(self):
+        self._login_admin()
+        resp = self.client.post(reverse('upload_cut_screenshot'), {
+            'item_id': str(self.item.id),
+            'photo': SimpleUploadedFile('x.pdf', b'%PDF-1.4 x', content_type='application/pdf'),
+        })
+        self.assertFalse(resp.json()['success'])
+        self.item.refresh_from_db()
+        self.assertFalse(bool(self.item.cut_screenshot))
+
+
+class PendingRowsTest(PlateItemPhotoBase):
+    """制版文件页：待上传行排在前面，每行手动上传即关联。"""
+
+    def test_pending_row_listed_and_manually_linked(self):
+        # 新增一条有源文件、无制版文件的明细
+        item2 = OrderItem.objects.create(
+            order=self.order, product_name='etching_convex', material='magnesium',
+            thickness='2.0', length_mm=Decimal('60'), width_mm=Decimal('40'),
+            quantity=1,
+            file=SimpleUploadedFile('c2.pdf', b'%PDF-1.4 c2', content_type='application/pdf'),
+        )
+        self._login_admin()
+        resp = self.client.get(reverse('pending_plate_orders'))
+        self.assertEqual(resp.status_code, 200)
+        rows = resp.context['order_items_data']
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]['state'], 'pending')          # 待上传排前
+        self.assertEqual(rows[0]['item'].id, item2.id)
+        self.assertEqual(rows[1]['state'], 'uploaded')
+        self.assertEqual(resp.context['pending_count'], 1)
+
+        # 通过每行上传接口手动关联
+        resp = self.client.post(reverse('upload_plate_file'), {
+            'item_id': str(item2.id),
+            'plate_file': SimpleUploadedFile('plate2.pdf', b'%PDF-1.4 p2', content_type='application/pdf'),
+        })
+        self.assertTrue(resp.json()['success'], resp.json())
+        item2.refresh_from_db()
+        self.assertTrue(bool(item2.plate_file))

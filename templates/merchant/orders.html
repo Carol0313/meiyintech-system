@@ -392,7 +392,7 @@
                                 <span class="pi-badge">{{ item.get_product_name_display|truncatechars:10 }}</span>
                                 <span class="pi-badge">{{ item.get_material_display }}</span>
                                 <span class="pi-badge">{{ item.thickness }}mm</span>
-                                <span class="pi-badge">{{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }}mm</span>
+                                <span class="pi-badge">{{ item.area|floatformat:1 }}cm²</span>
                                 <span class="pi-badge">×{{ item.quantity }}</span>
                             </div>
                             {% endfor %}

@@ -7,27 +7,7 @@
 {% block content %}
 {% csrf_token %}
 <style>
-    .batch-upload-bar {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        padding: 12px 16px;
-        margin-bottom: 16px;
-    }
-    .batch-result {
-        display: none;
-        margin-bottom: 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        border: 1px solid #e2e8f0;
-        background: #fff;
-        font-size: 0.875rem;
-    }
-    .batch-result.show { display: block; }
-    .batch-result .fail-list { margin: 8px 0 0; padding-left: 1.1rem; color: #b91c1c; }
-    .batch-result .fail-list li { margin-bottom: 2px; }
-
-    /* 顶部统计卡片（2026-08-07 新增） */
+    /* 顶部统计卡片 */
     .plate-stats .stat-card {
         background: #fff;
         border: 1px solid #e2e8f0;
@@ -51,6 +31,7 @@
     .urgent-sn:hover { text-decoration: underline; }
     .order-sn-urgent { color: #dc2626 !important; }
     tr.row-urgent td { background: #fff8f8; }
+    tr.row-pending td { background: #fffdf2; }
     .urgent-flag { margin-right: 2px; }
 
     .plate-table {
@@ -72,6 +53,16 @@
         text-decoration: none;
     }
     .plate-table a.order-sn:hover { text-decoration: underline; }
+    .full-sn {
+        font-size: 0.75rem;
+        color: #475569;
+        cursor: pointer;
+        word-break: break-all;
+        white-space: normal;
+        display: inline-block;
+        max-width: 150px;
+    }
+    .full-sn:hover { color: var(--primary); }
     .plate-thumb {
         width: 48px;
         height: 48px;
@@ -92,6 +83,15 @@
         color: #94a3b8;
         font-size: 12px;
     }
+    .shot-upload-link {
+        font-size: 0.72rem;
+        color: var(--primary);
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+        margin-top: 4px;
+    }
+    .shot-upload-link:hover { text-decoration: underline; }
     #platePreviewModal .modal-body {
         text-align: center;
         background: #0f172a;
@@ -103,7 +103,7 @@
         object-fit: contain;
     }
 
-    /* 成品照片区（2026-08-07 新增） */
+    /* 成品照片区 */
     .fp-item { position: relative; display: inline-block; margin: 2px 8px 2px 0; }
     .fp-thumb {
         width: 44px; height: 44px; object-fit: cover;
@@ -117,18 +117,18 @@
         font-size: 11px; line-height: 1; cursor: pointer; padding: 0;
     }
     .fp-done { color: #15803d; font-size: 0.75rem; font-weight: 600; }
+    .pending-badge {
+        display: inline-block;
+        background: #fef3c7;
+        color: #92400e;
+        border-radius: 4px;
+        padding: 2px 8px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
 </style>
 
-<!-- 上传制版文件 -->
-<div class="batch-upload-bar">
-    <button type="button" class="btn btn-primary" id="batchUploadBtn" onclick="document.getElementById('batchFileInput').click()">
-        <i class="fa-solid fa-cloud-arrow-up me-1"></i>上传制版文件
-    </button>
-    <input type="file" id="batchFileInput" multiple accept=".pdf,application/pdf" style="display:none;" onchange="handleBatchSelect(event)">
-</div>
-<div class="batch-result" id="batchResult"></div>
-
-<!-- 统计卡片（2026-08-07 新增） -->
+<!-- 统计卡片 -->
 <div class="row g-3 mb-3 plate-stats">
     <div class="col-6 col-lg-3">
         <div class="stat-card">
@@ -183,7 +183,7 @@
     </div>
 </div>
 
-<!-- 已上传制版列表：上传匹配成功后才有数据 -->
+<!-- 制版文件列表：待上传行在前，已上传行在后 -->
 <div class="card">
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -198,15 +198,16 @@
                         <th>菲林</th>
                         <th>特殊要求</th>
                         <th>出货时间</th>
+                        <th>生产工厂</th>
                         <th>分切截图</th>
-                        <th>客户名</th>
+                        <th>关联订单号</th>
                         <th class="pe-3">制版文件 / 成品照片</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for data in order_items_data %}
                     {% with item=data.item order=data.order %}
-                    <tr id="order-row-{{ order.id }}" data-item-id="{{ item.id }}" data-order-id="{{ order.id }}" {% if order.urgent %}class="row-urgent"{% endif %}>
+                    <tr id="order-row-{{ order.id }}" data-item-id="{{ item.id }}" data-order-id="{{ order.id }}" class="{% if order.urgent %}row-urgent{% endif %}{% if data.state == 'pending' %} row-pending{% endif %}">
                         <td class="ps-3">
                             {% if order.urgent %}<span class="urgent-flag" title="加急订单">🚨</span>{% endif %}
                             <a class="order-sn {% if order.urgent %}order-sn-urgent{% endif %}" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
@@ -231,30 +232,46 @@
                             {% else %}-{% endif %}
                         </td>
                         <td>{% if order.get_ship_deadline_display %}{{ order.get_ship_deadline_display }}{% else %}-{% endif %}</td>
+                        <td>{% if order.factory %}{{ order.factory.name }}{% else %}<span class="text-muted">未分配</span>{% endif %}</td>
                         <td>
-                            {% if data.plate_preview_url %}
+                            {% if data.cut_screenshot_url %}
                             <button type="button" class="plate-thumb-btn" title="查看大图"
+                                    onclick="openPlatePreview('{{ data.cut_screenshot_url|escapejs }}')">
+                                <img src="{{ data.cut_screenshot_url }}" class="plate-thumb" alt="分切截图">
+                            </button>
+                            {% elif data.plate_preview_url %}
+                            <button type="button" class="plate-thumb-btn" title="查看大图（旧自动预览）"
                                     onclick="openPlatePreview('{{ data.plate_preview_url|escapejs }}')">
                                 <img src="{{ data.plate_preview_url }}" class="plate-thumb" alt="制版预览">
                             </button>
                             {% else %}
                             <span class="plate-thumb-empty">暂无</span>
                             {% endif %}
+                            <br>
+                            <a class="shot-upload-link"
+                               onclick="document.getElementById('shotInput_{{ item.id }}').click()">
+                                {% if data.cut_screenshot_url %}替换截图{% else %}上传截图{% endif %}
+                            </a>
+                            <input type="file" id="shotInput_{{ item.id }}" accept="image/*" style="display:none;"
+                                   onchange="uploadCutScreenshot(event, '{{ item.id }}')">
                         </td>
                         <td>
-                            {% if order.customer.customer_profile.company_name %}
-                                {{ order.customer.customer_profile.company_name }}
-                            {% elif order.customer.customer_profile.real_name %}
-                                {{ order.customer.customer_profile.real_name }}
-                            {% else %}
-                                {{ order.customer.phone }}
-                            {% endif %}
+                            <span class="full-sn" title="点击复制：{{ order.sn }}"
+                                  onclick="navigator.clipboard.writeText('{{ order.sn }}');this.style.color='#15803d';setTimeout(()=>{this.style.color='';},600);">{{ order.sn }}</span>
                         </td>
                         <td class="pe-3">
+                            {% if data.state == 'pending' %}
+                            <span class="pending-badge">待上传</span>
+                            <button type="button" class="btn btn-sm btn-primary ms-1"
+                                    onclick="document.getElementById('plateInput_{{ item.id }}').click()">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> 上传制版文件
+                            </button>
+                            <input type="file" id="plateInput_{{ item.id }}" accept=".pdf,application/pdf" style="display:none;"
+                                   onchange="uploadPlateForItem(event, '{{ item.id }}')">
+                            {% else %}
                             <a href="{% url 'download_plate_file' order.id item.id %}"
-                               class="btn btn-sm btn-outline-primary"
-                               data-dl-status="plateDlStatus_{{ item.id }}"
-                               onclick="markPlateDownloaded(this)">
+                               class="btn btn-sm btn-outline-primary plate-dl-btn"
+                               data-dl-status="plateDlStatus_{{ item.id }}">
                                 <i class="fa-solid fa-download"></i> 下载制版文件
                             </a>
                             <div class="mt-1" id="plateDlStatus_{{ item.id }}">
@@ -265,7 +282,7 @@
                                 <span class="dl-pending">未下载</span>
                                 {% endif %}
                             </div>
-                            <!-- 成品照片区（2026-08-07 新增） -->
+                            <!-- 成品照片区 -->
                             <div class="mt-2" id="photoBox_{{ item.id }}">
                                 {% for p in data.photos %}
                                 <span class="fp-item">
@@ -289,13 +306,20 @@
                                        onchange="uploadFinishedPhoto(event, '{{ item.id }}')">
                                 {% endif %}
                             </div>
+                            {% if is_merchant_admin %}
+                            <button type="button" class="btn btn-sm btn-outline-danger mt-2"
+                                    onclick="unlinkPlate('{{ order.id }}', '{{ item.id }}', '{{ order.sn|escapejs }}')">
+                                <i class="fa-solid fa-trash-can"></i> 删除
+                            </button>
+                            {% endif %}
+                            {% endif %}
                         </td>
                     </tr>
                     {% endwith %}
                     {% empty %}
-                    <tr><td colspan="11" class="text-center text-muted py-5">
-                        <i class="fa-solid fa-cloud-arrow-up fs-1 d-block mb-2" style="color:#94a3b8;"></i>
-                        暂无已上传的制版文件，请先在上方上传
+                    <tr><td colspan="12" class="text-center text-muted py-5">
+                        <i class="fa-solid fa-inbox fs-1 d-block mb-2" style="color:#94a3b8;"></i>
+                        暂无制版相关订单明细
                     </td></tr>
                     {% endfor %}
                 </tbody>
@@ -324,6 +348,52 @@ function markPlateDownloaded(el) {
     const stamp = pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
     box.innerHTML = '<span class="dl-done">已下载</span> <span class="text-muted small">' + stamp + '</span>';
 }
+
+/* 下载制版文件：优先弹出"另存为"位置选择框（Chrome/Edge），不支持则回退普通下载 */
+function filenameFromDisposition(disposition) {
+    if (!disposition) return '';
+    let m = disposition.match(/filename\*=(?:UTF-8|utf-8)''([^;]+)/);
+    if (m) {
+        try { return decodeURIComponent(m[1].trim().replace(/^"|"$/g, '')); } catch (e) { return m[1]; }
+    }
+    m = disposition.match(/filename="?([^";]+)"?/);
+    return m ? m[1].trim() : '';
+}
+
+async function downloadWithSavePicker(el) {
+    const url = el.href;
+    const resp = await fetch(url, { credentials: 'same-origin' });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const suggested = filenameFromDisposition(resp.headers.get('Content-Disposition')) || 'plate.pdf';
+    const handle = await window.showSaveFilePicker({
+        suggestedName: suggested,
+        types: [{ description: 'PDF 文件', accept: { 'application/pdf': ['.pdf'] } }],
+    });
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+}
+
+document.querySelectorAll('.plate-dl-btn').forEach(el => {
+    el.addEventListener('click', async function (event) {
+        // 不支持另存为弹窗的浏览器：走普通下载
+        if (!('showSaveFilePicker' in window)) {
+            markPlateDownloaded(el);
+            return; // 不阻止默认行为
+        }
+        event.preventDefault();
+        try {
+            await downloadWithSavePicker(el);
+            markPlateDownloaded(el);
+        } catch (e) {
+            if (e && e.name === 'AbortError') return; // 用户取消选择位置，不算下载
+            // 失败兜底：回退普通下载
+            markPlateDownloaded(el);
+            window.location.href = el.href;
+        }
+    });
+});
 
 function getCsrfToken() {
     const el = document.querySelector('[name=csrfmiddlewaretoken]');
@@ -354,144 +424,121 @@ async function parseJsonResponse(response) {
     }
 }
 
-/* 成品照片上传/删除（2026-08-07 新增） */
+function postForm(url, formData) {
+    const csrf = appendCsrf(formData);
+    return fetch(url, {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrf
+        }
+    }).then(parseJsonResponse);
+}
+
+/* 待上传行：手动上传制版文件并关联到该行 */
+function uploadPlateForItem(event, itemId) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name)) {
+        alert('仅支持 PDF 格式的制版文件');
+        return;
+    }
+    const formData = new FormData();
+    formData.append('item_id', itemId);
+    formData.append('plate_file', file);
+    postForm('{% url "upload_plate_file" %}', formData)
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || '上传失败，请重试');
+                return;
+            }
+            window.location.reload();
+        })
+        .catch(err => alert('上传失败：' + (err.message || err)));
+}
+
+/* 分切截图：手动上传/替换 */
+function uploadCutScreenshot(event, itemId) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('item_id', itemId);
+    formData.append('photo', file);
+    postForm('{% url "upload_cut_screenshot" %}', formData)
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || '上传失败，请重试');
+                return;
+            }
+            window.location.reload();
+        })
+        .catch(err => alert('上传失败：' + (err.message || err)));
+}
+
+/* 成品照片上传/删除 */
 const DELETE_PHOTO_URL_TPL = '{% url "delete_plate_item_photo" "00000000-0000-0000-0000-000000000000" %}';
 
 function uploadFinishedPhoto(event, itemId) {
     const file = event.target.files && event.target.files[0];
     event.target.value = '';
     if (!file) return;
-
     const formData = new FormData();
     formData.append('item_id', itemId);
     formData.append('photo', file);
-    const csrf = appendCsrf(formData);
-
-    fetch('{% url "upload_plate_item_photo" %}', {
-        method: 'POST',
-        body: formData,
-        credentials: 'same-origin',
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': csrf
-        }
-    })
-    .then(parseJsonResponse)
-    .then(data => {
-        if (!data.success) {
-            alert(data.error || '上传失败，请重试');
-            return;
-        }
-        window.location.reload();
-    })
-    .catch(err => {
-        alert('上传失败：' + (err.message || err));
-    });
+    postForm('{% url "upload_plate_item_photo" %}', formData)
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || '上传失败，请重试');
+                return;
+            }
+            window.location.reload();
+        })
+        .catch(err => alert('上传失败：' + (err.message || err)));
 }
 
 function deleteFinishedPhoto(photoId) {
     if (!photoId) return;
     if (!confirm('确定删除这张成品照片吗？')) return;
-
-    const formData = new FormData();
-    const csrf = appendCsrf(formData);
-
-    fetch(DELETE_PHOTO_URL_TPL.replace('00000000-0000-0000-0000-000000000000', photoId), {
-        method: 'POST',
-        body: formData,
-        credentials: 'same-origin',
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': csrf
-        }
-    })
-    .then(parseJsonResponse)
-    .then(data => {
-        if (!data.success) {
-            alert(data.error || '删除失败，请重试');
-            return;
-        }
-        window.location.reload();
-    })
-    .catch(err => {
-        alert('删除失败：' + (err.message || err));
-    });
+    postForm(DELETE_PHOTO_URL_TPL.replace('00000000-0000-0000-0000-000000000000', photoId), new FormData())
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || '删除失败，请重试');
+                return;
+            }
+            window.location.reload();
+        })
+        .catch(err => alert('删除失败：' + (err.message || err)));
 }
 
-function handleBatchSelect(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (!files.length) return;
+/* 总管理员：解除制版文件关联（需输入完整订单号二次确认） */
+const UNLINK_URL_TPL = '{% url "unlink_plate_file" "00000000-0000-0000-0000-000000000000" "00000000-0000-0000-0000-000000000000" %}';
 
-    const nonPdf = files.filter(f => !/\.pdf$/i.test(f.name));
-    if (nonPdf.length) {
-        alert('仅支持 PDF，已忽略非 PDF 文件');
+function unlinkPlate(orderId, itemId, fullSn) {
+    const tip = '此操作将解除该行的制版文件关联（订单本身保留），并连带清除该行的成品照片与分切截图。\n\n请输入完整关联订单号确认：\n' + fullSn;
+    const input = prompt(tip);
+    if (input === null) return;
+    if (input.trim() !== fullSn) {
+        alert('订单号输入不一致，已取消操作');
+        return;
     }
-    const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
-    if (!pdfs.length) return;
-
-    const btn = document.getElementById('batchUploadBtn');
-    const resultEl = document.getElementById('batchResult');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>上传中…';
-    resultEl.classList.remove('show');
-    resultEl.innerHTML = '';
-
+    const url = UNLINK_URL_TPL
+        .replace('00000000-0000-0000-0000-000000000000', orderId)
+        .replace('00000000-0000-0000-0000-000000000000', itemId);
     const formData = new FormData();
-    pdfs.forEach(f => formData.append('files', f));
-    const csrf = appendCsrf(formData);
-
-    fetch('{% url "batch_upload_plate_files" %}', {
-        method: 'POST',
-        body: formData,
-        credentials: 'same-origin',
-        headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': csrf
-        }
-    })
-    .then(parseJsonResponse)
-    .then(data => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up me-1"></i>上传制版文件';
-        if (!data.success && data.error) {
-            resultEl.innerHTML = '<div class="text-danger">' + (data.error || '上传失败') + '</div>';
-            resultEl.classList.add('show');
-            return;
-        }
-
-        const matched = data.matched || [];
-        const failed = data.failed || [];
-        let html = '<div><strong>成功 ' + matched.length + '</strong>';
-        if (failed.length) html += '，<span class="text-danger">失败 ' + failed.length + '</span>';
-        html += '</div>';
-        if (matched.length) {
-            html += '<ul class="mb-0 mt-2" style="padding-left:1.1rem;color:#15803d;">';
-            matched.forEach(item => {
-                html += '<li><code>' + (item.filename || '') + '</code> → ' + (item.order_sn_short || item.order_sn || '') + '</li>';
-            });
-            html += '</ul>';
-        }
-        if (failed.length) {
-            html += '<ul class="fail-list">';
-            failed.forEach(item => {
-                html += '<li><code>' + (item.filename || '') + '</code> — ' + (item.reason || '') + '</li>';
-            });
-            html += '</ul>';
-        }
-        resultEl.innerHTML = html;
-        resultEl.classList.add('show');
-
-        if (matched.length) {
-            setTimeout(() => { window.location.reload(); }, 800);
-        }
-    })
-    .catch(err => {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up me-1"></i>上传制版文件';
-        resultEl.innerHTML = '<div class="text-danger">上传失败：' + (err.message || err) + '</div>';
-        resultEl.classList.add('show');
-    });
+    formData.append('confirm_sn', input.trim());
+    postForm(url, formData)
+        .then(data => {
+            if (!data.success) {
+                alert(data.error || '操作失败，请重试');
+                return;
+            }
+            window.location.reload();
+        })
+        .catch(err => alert('操作失败：' + (err.message || err)));
 }
 </script>
 {% endblock %}

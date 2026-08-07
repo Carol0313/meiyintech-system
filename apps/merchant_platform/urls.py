@@ -47,6 +47,9 @@ urlpatterns = [
     # 成品照片（制版文件页按行上传，2026-08-07 新增）
     path('plate-item-photos/upload/', views.upload_plate_item_photo, name='upload_plate_item_photo'),
     path('plate-item-photos/<uuid:photo_id>/delete/', views.delete_plate_item_photo, name='delete_plate_item_photo'),
+    # 制版文件解除关联 + 手动分切截图（2026-08-07 第二批）
+    path('orders/<uuid:order_id>/items/<uuid:item_id>/unlink-plate/', views.unlink_plate_file, name='unlink_plate_file'),
+    path('cut-screenshot/upload/', views.upload_cut_screenshot, name='upload_cut_screenshot'),
     # 拼版选择（阶段2新增）
     path('pending-layout-orders/', views.pending_layout_orders, name='pending_layout_orders'),
     path('create-plate-batch/', views.create_plate_batch, name='create_plate_batch'),

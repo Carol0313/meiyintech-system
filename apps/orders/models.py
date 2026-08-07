@@ -474,6 +474,12 @@ class OrderItem(models.Model):
         related_name='plate_uploads', verbose_name='制版文件上传人',
         limit_choices_to={'user_type__in': ['merchant_admin', 'merchant_staff']}
     )
+    # 【2026-08-07 新增】分切截图：商户手动上传，不再从制版 PDF 自动生成
+    cut_screenshot = models.ImageField(
+        '分切截图', upload_to='cut_screenshots/%Y%m/',
+        blank=True, null=True,
+        help_text='商户在制版文件页手动上传的分切截图'
+    )
     # 规格组特殊要求备注（每个规格组独立）
     special_requests = models.TextField('特殊要求备注', blank=True, help_text='该规格组的特殊要求')
     # 缩放比例（金属材料上机加热会膨胀，提前缩放补偿）

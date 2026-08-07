@@ -1537,6 +1537,32 @@ def _merchant_order_date_range_from_request(request):
     return date_from, date_to, preset
 
 
+def _unprocessed_order_ids(merchant):
+    """
+    【2026-08-07 新口径】"未处理"订单 id 子查询：
+    状态处于客服待处理区间（CS_UNPROCESSED_STATUSES），
+    且存在"有源文件但尚未关联制版文件"的订单明细。
+    已下载制版文件不再算已处理；全部明细关联制版文件才算已处理。
+    """
+    from django.db.models import Q
+    return Order.objects.filter(
+        merchant=merchant, is_submitted=True,
+        status__in=CS_UNPROCESSED_STATUSES,
+    ).filter(
+        Q(items__file__isnull=False) & ~Q(items__file=''),
+    ).filter(
+        Q(items__plate_file__isnull=True) | Q(items__plate_file=''),
+    ).values_list('id', flat=True)
+
+
+def _order_is_unprocessed(order):
+    """单订单"未处理"判定（与 _unprocessed_order_ids 同口径，内存版）。"""
+    return (
+        order.status in CS_UNPROCESSED_STATUSES
+        and any(bool(it.file) and not bool(it.plate_file) for it in order.items.all())
+    )
+
+
 def _filter_merchant_orders(request, merchant):
     """
     按 GET 参数过滤商家已提交订单，供列表与导出共用。
@@ -1581,10 +1607,7 @@ def _filter_merchant_orders(request, merchant):
             | Q(customer__customer_profile__isnull=True)
         )
     if unprocessed_only == '1':
-        orders = orders.filter(
-            status__in=CS_UNPROCESSED_STATUSES,
-            customer_service_processed_at__isnull=True,
-        )
+        orders = orders.filter(id__in=_unprocessed_order_ids(merchant))
 
     if statement_status == 'unsettled':
         orders = orders.filter(status='received', is_settled=False, statement__isnull=True)
@@ -1663,8 +1686,7 @@ def merchant_orders(request):
     orders = orders.annotate(
         unprocessed_rank=Case(
             When(
-                status__in=CS_UNPROCESSED_STATUSES,
-                customer_service_processed_at__isnull=True,
+                id__in=_unprocessed_order_ids(merchant),
                 then=Value(0),
             ),
             default=Value(1),
@@ -1675,10 +1697,7 @@ def merchant_orders(request):
     from utils.kuaidi100 import query_order_tracking, format_tracking_data
     now = timezone.now()
     for order in orders:
-        order.is_unprocessed = (
-            order.status in CS_UNPROCESSED_STATUSES
-            and not order.customer_service_processed_at
-        )
+        order.is_unprocessed = _order_is_unprocessed(order)
         order.sla_status = None
         order.sla_label = '-'
         order.sla_class = ''
@@ -4727,7 +4746,7 @@ def _iter_order_items_with_source(merchant, status_filter='', only_without_plate
     ).exclude(
         status__in=['draft', 'cancelled'],
     ).select_related(
-        'customer__customer_profile', 'original_order',
+        'customer__customer_profile', 'original_order', 'factory',
     ).prefetch_related('items').order_by('-created_at')
     if status_filter:
         orders = orders.filter(status=status_filter)
@@ -4784,8 +4803,7 @@ def _save_plate_file_to_item(item, uploaded_file, user):
         item.plate_file_uploaded_at = timezone.now()
         item.plate_file_uploaded_by = user
         item.save(update_fields=['plate_file', 'plate_file_uploaded_at', 'plate_file_uploaded_by'])
-        # 同步生成缩略预览（分切截图列）
-        _ensure_plate_preview_url(path, generate_if_missing=True)
+        # 【2026-08-07 起】分切截图改为商户手动上传，不再从制版 PDF 自动生成
         return True, uploaded_file.name
     except Exception:
         logger.exception('制版文件上传失败 item=%s', item.id)
@@ -4896,12 +4914,16 @@ def _match_plate_upload_to_item(upload_name, candidates, used_item_ids):
 @ensure_csrf_cookie
 def pending_plate_orders(request):
     """
-    制版文件页：列表仅展示已上传制版的明细；
-    顶部上传按文件名匹配订单后写入制版文件。
-    【2026-08-07 新增】
+    制版文件页：
     - 顶部统计卡片：今日订单数 / 累计完成（传成品照片即完成）/ 累计做版面积（周/月/年/所有可切换）/ 最紧急加急单；
     - 每行支持按明细上传成品照片（最多 MAX_FINISHED_PHOTOS_PER_ITEM 张，服务端压缩）；
     - 加急订单行单号红色高亮。
+    【2026-08-07 第二批调整】
+    - 列表含"待上传"行（有源文件、未关联制版文件的明细，排在前面），每行手动上传制版文件即关联，
+      不再使用顶部批量文件名自动匹配；
+    - 分切截图改为每行手动上传（不再从制版 PDF 自动生成）；
+    - 新增"生产工厂"列，"客户名"列改为"关联订单号"（完整单号）；
+    - 总管理员可解除制版文件关联（需输入完整订单号二次确认）。
     """
     try:
         merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
@@ -4909,10 +4931,14 @@ def pending_plate_orders(request):
         messages.error(request, '无权访问')
         return redirect('merchant_dashboard')
 
-    pairs = _collect_uploaded_plate_items(merchant)
+    # 待上传行在前（需要操作），已上传行在后
+    all_pairs = (
+        [('pending', o, it) for o, it in _collect_pending_plate_items(merchant)]
+        + [('uploaded', o, it) for o, it in _collect_uploaded_plate_items(merchant)]
+    )
 
     # 每行的成品照片（按明细分组，一次查询避免 N+1）
-    item_ids = [it.id for _o, it in pairs]
+    item_ids = [it.id for _s, _o, it in all_pairs]
     photos_by_item = {}
     if item_ids:
         for p in ProductionPhoto.objects.filter(order_item_id__in=item_ids).order_by('uploaded_at'):
@@ -4920,36 +4946,47 @@ def pending_plate_orders(request):
 
     is_merchant_admin = request.user.user_type == 'merchant_admin'
     order_items_data = []
-    for o, it in pairs:
+    for state, o, it in all_pairs:
+        # 旧的自动分切预览仅作历史展示（不再新生成）
         preview_url = None
         if it.plate_file:
-            preview_url = _ensure_plate_preview_url(it.plate_file.name, generate_if_missing=True)
-        photos = []
-        for p in photos_by_item.get(it.id, []):
+            preview_url = _ensure_plate_preview_url(it.plate_file.name, generate_if_missing=False)
+        cut_screenshot_url = None
+        if it.cut_screenshot:
             try:
-                url = default_storage.url(p.image.name)
+                cut_screenshot_url = default_storage.url(it.cut_screenshot.name)
             except Exception:
-                url = ''
-            photos.append({
-                'id': p.id,
-                'url': url,
-                'can_delete': is_merchant_admin or (p.uploaded_by_id == request.user.id),
-            })
+                cut_screenshot_url = None
+        photos = []
+        if state == 'uploaded':
+            for p in photos_by_item.get(it.id, []):
+                try:
+                    url = default_storage.url(p.image.name)
+                except Exception:
+                    url = ''
+                photos.append({
+                    'id': p.id,
+                    'url': url,
+                    'can_delete': is_merchant_admin or (p.uploaded_by_id == request.user.id),
+                })
         order_items_data.append({
+            'state': state,
             'order': o,
             'item': it,
             'plate_preview_url': preview_url,
+            'cut_screenshot_url': cut_screenshot_url,
             'photos': photos,
             'photo_count': len(photos),
             'max_photos': MAX_FINISHED_PHOTOS_PER_ITEM,
-            'completed': len(photos) > 0,
+            'completed': state == 'uploaded' and len(photos) > 0,
         })
 
     stats = _plate_page_stats(merchant, request.GET.get('area_range', 'month'))
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
-        'pending_count': len(order_items_data),
+        'pending_count': sum(1 for d in order_items_data if d['state'] == 'pending'),
+        'is_merchant_admin': is_merchant_admin,
         **stats,
     })
 
@@ -5142,6 +5179,109 @@ def delete_plate_item_photo(request, photo_id):
     if item_id:
         remaining = ProductionPhoto.objects.filter(order_item_id=item_id).count()
     return JsonResponse({'success': True, 'message': '照片已删除', 'count': remaining})
+
+
+@login_required
+@merchant_required
+def unlink_plate_file(request, order_id, item_id):
+    """
+    AJAX接口：解除制版文件关联（仅商户总管理员）。
+    需在 POST 中传入 confirm_sn（完整订单号）二次确认，防误操作。
+    动作：清空该行制版文件（订单本身保留），行回到"待上传"；
+    连带清除该行的成品照片与手动分切截图（关联作废，防脏数据）。
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+    if request.user.user_type != 'merchant_admin':
+        return JsonResponse({'success': False, 'error': '仅总管理员可执行删除操作'}, status=403)
+    try:
+        merchant = request.user.managed_merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    order = get_object_or_404(Order, id=order_id, merchant=merchant)
+    item = get_object_or_404(OrderItem, id=item_id, order=order)
+
+    confirm_sn = (request.POST.get('confirm_sn') or '').strip()
+    if not confirm_sn or confirm_sn != (order.sn or ''):
+        return JsonResponse({'success': False, 'error': '订单号输入不一致，已取消操作'})
+
+    if not item.plate_file:
+        return JsonResponse({'success': False, 'error': '该行没有已关联的制版文件'})
+
+    # 1) 清除制版文件（存储文件一并删除）
+    try:
+        item.plate_file.delete(save=False)
+    except Exception:
+        pass
+    item.plate_file = None
+    item.plate_file_uploaded_at = None
+    item.plate_file_uploaded_by = None
+    item.save(update_fields=['plate_file', 'plate_file_uploaded_at', 'plate_file_uploaded_by'])
+
+    # 2) 连带清除该行成品照片
+    for p in ProductionPhoto.objects.filter(order_item=item):
+        try:
+            p.image.delete(save=False)
+        except Exception:
+            pass
+        p.delete()
+
+    # 3) 连带清除手动分切截图
+    if item.cut_screenshot:
+        try:
+            item.cut_screenshot.delete(save=False)
+        except Exception:
+            pass
+        item.save(update_fields=['cut_screenshot'])
+
+    logger.info(f"[制版文件] {request.user} 解除了 {order.sn} 明细 {item_id} 的制版文件关联")
+    return JsonResponse({'success': True, 'message': '已解除制版文件关联，该行回到待上传'})
+
+
+@login_required
+@merchant_required
+def upload_cut_screenshot(request):
+    """
+    AJAX接口：手动上传/替换某订单明细的分切截图（服务端压缩，重复上传即替换）。
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+
+    try:
+        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    item_id = request.POST.get('item_id')
+    if not item_id:
+        return JsonResponse({'success': False, 'error': '缺少订单项ID'})
+    item = get_object_or_404(OrderItem, id=item_id, order__merchant=merchant)
+
+    uploaded_file = request.FILES.get('photo') or request.FILES.get('image')
+    if not uploaded_file:
+        return JsonResponse({'success': False, 'error': '请选择要上传的截图'})
+    if uploaded_file.size > 20 * 1024 * 1024:
+        return JsonResponse({'success': False, 'error': '图片文件不能超过 20MB'})
+
+    compressed = _compress_finished_photo(uploaded_file)
+    if compressed is None:
+        return JsonResponse({'success': False, 'error': '无法识别该图片，请上传 JPG/PNG 格式的截图'})
+
+    # 替换旧截图文件
+    if item.cut_screenshot:
+        try:
+            item.cut_screenshot.delete(save=False)
+        except Exception:
+            pass
+    item.cut_screenshot.save(f'{uuid.uuid4().hex}.jpg', compressed, save=False)
+    item.save(update_fields=['cut_screenshot'])
+
+    return JsonResponse({
+        'success': True,
+        'message': '分切截图已上传',
+        'url': default_storage.url(item.cut_screenshot.name),
+    })
 
 
 @login_required
