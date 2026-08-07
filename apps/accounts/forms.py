@@ -126,9 +126,9 @@ class CustomerRegisterForm(forms.ModelForm):
     )
     province = forms.ChoiceField(
         label='所在省份',
-        choices=[('', '请选择省份（用于定价）')] + [(p, p) for p in PROVINCE_CHOICES],
+        choices=[('', '请选择省份')] + [(p, p) for p in PROVINCE_CHOICES],
         widget=forms.Select(attrs={'class': 'form-select'}),
-        error_messages={'required': '请选择所在省份（用于定价）'},
+        error_messages={'required': '请选择所在省份'},
     )
     agree_terms = forms.BooleanField(
         label=_terms_label(),
