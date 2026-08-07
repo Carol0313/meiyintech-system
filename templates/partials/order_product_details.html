@@ -46,7 +46,7 @@
             <th>材料</th>
             {% if show_filename_column %}<th>文件名</th>{% endif %}
             <th>厚度</th>
-            {% if not show_filename_column %}<th>尺寸与数量</th>{% endif %}
+            <th>尺寸</th>
             <th>数量</th>
             <th>面积</th>
             <th>小计</th>
@@ -92,20 +92,15 @@
             </td>
             {% endif %}
             <td>{{ item.thickness }}mm</td>
-            {% if not show_filename_column %}
             <td class="order-item-spec-cell">
-                {% if item.original_file_name %}
-                <div class="text-muted small mb-1 order-spec-file-name" title="{{ item.original_file_name }}">{{ item.original_file_name }}</div>
-                {% endif %}
                 {% if boxes %}
                 {% for box in boxes %}
-                <div class="small order-spec-line">框{{ forloop.counter }}：{{ box.length_mm|floatformat:1 }}×{{ box.width_mm|floatformat:1 }} mm × {{ box.quantity }}块</div>
+                <div class="small order-spec-line">框{{ forloop.counter }}：{{ box.length_mm|floatformat:1 }}×{{ box.width_mm|floatformat:1 }} mm</div>
                 {% endfor %}
                 {% else %}
-                <div class="small order-spec-line">{{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }} mm × {{ item.quantity }}块</div>
+                <div class="small order-spec-line">{{ item.length_mm|floatformat:1 }}×{{ item.width_mm|floatformat:1 }} mm</div>
                 {% endif %}
             </td>
-            {% endif %}
             <td>{% if boxes %}{{ item.total_box_quantity }} <span class="text-muted small">(合计)</span>{% else %}{{ item.quantity }}{% endif %}</td>
             <td>{{ item.area|floatformat:1 }}cm²</td>
             <td>¥{{ item.subtotal|floatformat:1 }}</td>
