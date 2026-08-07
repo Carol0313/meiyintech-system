@@ -891,40 +891,63 @@ def smart_extract_boxes_for_order(file_path):
     return result
 
 
+def _safe_render_dpi(page_rect, base_dpi=150, max_pixels=4000 * 4000):
+    """
+    大页面自动降低渲染 DPI，防止位图及 HSV 中间数组占用内存过大。
+    【背景】2026-08-07 生产事故：超大画板 PDF（浮雕版）按固定 150dpi 渲染，
+    单 worker 内存飙至 6.7GB 被 OOM Kill，nginx 502。
+    pdf_processor._get_safe_dpi 有同款保护，本函数此前遗漏。
+    """
+    page_w_in = page_rect.width / 72.0
+    page_h_in = page_rect.height / 72.0
+    estimated_pixels = (page_w_in * base_dpi) * (page_h_in * base_dpi)
+    if estimated_pixels > max_pixels:
+        return max(36, int(base_dpi * (max_pixels / estimated_pixels) ** 0.5))
+    return base_dpi
+
+
 def find_red_boxes_by_image(file_path_or_doc, dpi=150):
     """
     使用基于图像的OpenCV HSV检测方法识别红框
     参考 generate_pdf_preview2 / generate_red_box_previews 的实现方式
     返回 [{x, y, width, height, area, page, is_red, length_mm, width_mm}, ...] 列表
-    
+
     该方法通过渲染PDF页面为图像，检测红色像素区域，能够正确识别完整的红框
-    不受PDF内部矢量结构影响，适合处理复杂PDF文件
+    不受PDF内部矢量结构影响，适合处理复杂PDF文件。
+    超大页面自动降低渲染 DPI（_safe_render_dpi），防止内存溢出。
     """
     import numpy as np
     import cv2
-    
+
     start_time = time.time()
-    
+
     if isinstance(file_path_or_doc, str):
         doc = fitz.open(file_path_or_doc)
         should_close = True
     else:
         doc = file_path_or_doc
         should_close = False
-    
+
     try:
-        mat = fitz.Matrix(dpi / 72, dpi / 72)
         pt_to_mm = 25.4 / 72.0
-        
+
         boxes = []
         pages_to_process = min(len(doc), MAX_PAGES)
-        
+
         for page_num in range(pages_to_process):
             page = doc[page_num]
             page_rect = page.rect
             page_pt_width = page_rect.width
             page_pt_height = page_rect.height
-            
+
+            # 【修复】按页面尺寸动态降 DPI，单页渲染不超过 ~1600 万像素
+            page_dpi = _safe_render_dpi(page_rect, base_dpi=dpi)
+            if page_dpi != dpi:
+                logger.info(
+                    f"[红框识别-图像法] 第{page_num+1}页过大，渲染DPI {dpi} -> {page_dpi}"
+                )
+            mat = fitz.Matrix(page_dpi / 72, page_dpi / 72)
+
             pix = page.get_pixmap(matrix=mat, alpha=False)
             img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
             
