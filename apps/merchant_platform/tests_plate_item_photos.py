@@ -395,3 +395,70 @@ class PendingRowsTest(PlateItemPhotoBase):
         self.assertTrue(resp.json()['success'], resp.json())
         item2.refresh_from_db()
         self.assertTrue(bool(item2.plate_file))
+
+
+class DeletePlateOrderTest(PlateItemPhotoBase):
+    """总管理员真删除订单（需完整订单号二次确认；已支付及以后状态禁删）。"""
+
+    def _url(self):
+        return reverse('delete_plate_order', args=[self.order.id])
+
+    def _make_deletable(self):
+        self.order.status = 'pending_confirm'
+        self.order.save(update_fields=['status'])
+
+    def test_admin_delete_with_correct_sn(self):
+        self._login_admin()
+        self._make_deletable()
+        resp = self.client.post(self._url(), {'confirm_sn': self.order.sn})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'], resp.json())
+        self.assertFalse(Order.objects.filter(pk=self.order.pk).exists())
+        self.assertEqual(OrderItem.objects.filter(order_id=self.order.pk).count(), 0)
+
+    def test_paid_order_blocked(self):
+        self._login_admin()
+        # setUp 订单状态为 paid -> 禁删
+        resp = self.client.post(self._url(), {'confirm_sn': self.order.sn})
+        self.assertFalse(resp.json()['success'])
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+
+    def test_wrong_sn_rejected(self):
+        self._login_admin()
+        self._make_deletable()
+        resp = self.client.post(self._url(), {'confirm_sn': 'WRONG-SN'})
+        self.assertFalse(resp.json()['success'])
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+
+    def test_staff_forbidden(self):
+        self.client.login(phone=self.staff.phone, password='testpass123')
+        self._make_deletable()
+        resp = self.client.post(self._url(), {'confirm_sn': self.order.sn})
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+
+
+class PendingPlateOrdersPaginationTest(PlateItemPhotoBase):
+    """制版文件页分页（每页 20 行）。"""
+
+    def test_page_one_shows_at_most_20_rows(self):
+        self._login_admin()
+        for i in range(25):
+            o = Order.objects.create(
+                customer=self.customer, merchant=self.merchant,
+                status='pending_confirm', total_amount=10, is_submitted=True,
+            )
+            OrderItem.objects.create(
+                order=o, product_name='etching_convex', material='magnesium',
+                thickness='2.0', length_mm=Decimal('50'), width_mm=Decimal('40'),
+                quantity=1, area=Decimal('20.0'),
+                file=SimpleUploadedFile(f'c{i}.pdf', b'%PDF-1.4 c', content_type='application/pdf'),
+            )
+        resp = self.client.get(reverse('pending_plate_orders'))
+        self.assertEqual(resp.status_code, 200)
+        page_obj = resp.context['page_obj']
+        self.assertEqual(len(page_obj.object_list), 20)
+        self.assertEqual(page_obj.paginator.num_pages, 2)
+        resp2 = self.client.get(reverse('pending_plate_orders') + '?page=2')
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(len(resp2.context['page_obj'].object_list), 6)

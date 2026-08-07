@@ -13,17 +13,10 @@ class CustomerRegisterNoInviteTest(TestCase):
     def test_register_without_invite_creates_unassigned_pending(self):
         response = self.client.post(reverse('customer_register'), {
             'phone': '13912345001',
-            'username': 'cust_unassigned',
             'password': 'pass1234',
             'password_confirm': 'pass1234',
             'company_name': 'Unassigned Co',
-            'real_name': 'Test',
-            'ship_contact_name': 'Test',
-            'ship_phone': '13912345001',
-            'ship_province': '\u4e0a\u6d77',
-            'ship_city': '\u4e0a\u6d77',
-            'ship_district': '\u6d66\u4e1c\u65b0\u533a',
-            'ship_detail': 'Road 1 No.1',
+            'province': '上海',
             'agree_terms': True,
         })
         self.assertEqual(response.status_code, 302)
@@ -32,10 +25,10 @@ class CustomerRegisterNoInviteTest(TestCase):
         self.assertIsNone(profile.merchant_id)
         self.assertEqual(profile.registration_status, 'pending')
         self.assertFalse(user.is_approved)
-        self.assertEqual(profile.province, '\u4e0a\u6d77')
-        addr = Address.objects.get(user=user, is_default=True)
-        self.assertEqual(addr.detail, 'Road 1 No.1')
-        self.assertEqual(addr.district, '\u6d66\u4e1c\u65b0\u533a')
+        self.assertEqual(profile.province, '上海')
+        self.assertEqual(profile.pricing_tier, 1)
+        # 精简注册不再创建默认收货地址（首次下单时在「我的地址」补充）
+        self.assertFalse(Address.objects.filter(user=user).exists())
 
 
 class PlatformAssignCustomerTest(TestCase):
@@ -65,7 +58,7 @@ class PlatformAssignCustomerTest(TestCase):
             merchant=None,
             company_name='Need Assign',
             registration_status='pending',
-            province='\u4e0a\u6d77',
+            province='上海',
         )
         self.client = Client()
         self.client.force_login(self.admin)

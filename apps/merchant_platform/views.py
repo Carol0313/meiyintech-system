@@ -4937,8 +4937,13 @@ def pending_plate_orders(request):
         + [('uploaded', o, it) for o, it in _collect_uploaded_plate_items(merchant)]
     )
 
+    # 分页（每页 20 行；待上传行整体排在前面）
+    paginator = Paginator(all_pairs, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_pairs = list(page_obj.object_list)
+
     # 每行的成品照片（按明细分组，一次查询避免 N+1）
-    item_ids = [it.id for _s, _o, it in all_pairs]
+    item_ids = [it.id for _s, _o, it in page_pairs]
     photos_by_item = {}
     if item_ids:
         for p in ProductionPhoto.objects.filter(order_item_id__in=item_ids).order_by('uploaded_at'):
@@ -4946,7 +4951,7 @@ def pending_plate_orders(request):
 
     is_merchant_admin = request.user.user_type == 'merchant_admin'
     order_items_data = []
-    for state, o, it in all_pairs:
+    for state, o, it in page_pairs:
         # 旧的自动分切预览仅作历史展示（不再新生成）
         preview_url = None
         if it.plate_file:
@@ -4985,7 +4990,8 @@ def pending_plate_orders(request):
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
-        'pending_count': sum(1 for d in order_items_data if d['state'] == 'pending'),
+        'page_obj': page_obj,
+        'pending_count': sum(1 for s, _o, _it in all_pairs if s == 'pending'),
         'is_merchant_admin': is_merchant_admin,
         **stats,
     })
@@ -5237,6 +5243,66 @@ def unlink_plate_file(request, order_id, item_id):
 
     logger.info(f"[制版文件] {request.user} 解除了 {order.sn} 明细 {item_id} 的制版文件关联")
     return JsonResponse({'success': True, 'message': '已解除制版文件关联，该行回到待上传'})
+
+
+# 禁止删除的订单状态（已支付及以后的环节，避免财务/生产记录灭失）
+ORDER_DELETE_BLOCKED_STATUSES = {'paid', 'in_production', 'shipped', 'received'}
+
+
+@login_required
+@merchant_required
+def delete_plate_order(request, order_id):
+    """
+    AJAX接口：真删除制版文件页中的订单（仅商户总管理员）。
+    需在 POST 中传入 confirm_sn（完整订单号）二次确认，防误操作。
+    动作：删除整个订单（连带全部明细、上传文件、制版文件、分切截图、成品照片）。
+    安全边界：已支付 / 生产中 / 已发货 / 已收货 的订单禁止删除。
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+    if request.user.user_type != 'merchant_admin':
+        return JsonResponse({'success': False, 'error': '仅总管理员可执行删除操作'}, status=403)
+    try:
+        merchant = request.user.managed_merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    order = get_object_or_404(Order, id=order_id, merchant=merchant)
+
+    confirm_sn = (request.POST.get('confirm_sn') or '').strip()
+    if not confirm_sn or confirm_sn != (order.sn or ''):
+        return JsonResponse({'success': False, 'error': '订单号输入不一致，已取消操作'})
+
+    if order.status in ORDER_DELETE_BLOCKED_STATUSES:
+        return JsonResponse({
+            'success': False,
+            'error': f'订单已支付/已进入生产发货环节（{order.get_status_display()}），不允许删除；如需处理请先退款或联系平台',
+        })
+
+    # 先尽力清理存储文件，再删记录（级联删除明细与照片记录）
+    for item in order.items.all():
+        for field in ('file', 'preview_image', 'plate_file', 'cut_screenshot'):
+            f = getattr(item, field, None)
+            if f:
+                try:
+                    f.delete(save=False)
+                except Exception:
+                    pass
+        for p in ProductionPhoto.objects.filter(order_item=item):
+            try:
+                p.image.delete(save=False)
+            except Exception:
+                pass
+    if order.express_label_image:
+        try:
+            order.express_label_image.delete(save=False)
+        except Exception:
+            pass
+
+    sn = order.sn
+    order.delete()
+    logger.info(f"[制版文件] {request.user} 真删除了订单 {sn}（含全部明细与关联文件）")
+    return JsonResponse({'success': True, 'message': f'订单 {sn} 已删除'})
 
 
 @login_required

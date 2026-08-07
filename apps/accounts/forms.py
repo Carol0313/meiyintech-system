@@ -13,6 +13,7 @@ from .user_utils import (
     safe_get_related,
 )
 from utils.merchant_context import resolve_merchant_for_user
+from utils.pricing_tiers import PROVINCE_CHOICES
 
 
 def _terms_label():
@@ -109,7 +110,8 @@ class PhoneLoginForm(AuthenticationForm):
 
 
 class CustomerRegisterForm(forms.ModelForm):
-    """终端用户注册表单（无需商家邀请码；须填写收货地址，便于首次下单）"""
+    """终端用户注册表单（精简版：手机号+密码+公司名称+省份；省份用于定价档位。
+    用户名自动生成（手机号），收货地址在首次下单/「我的地址」中补充。"""
     password = forms.CharField(
         label='密码', min_length=6,
         widget=forms.PasswordInput(attrs={'class': 'form-control'})
@@ -122,37 +124,11 @@ class CustomerRegisterForm(forms.ModelForm):
         label='公司名称', max_length=200,
         widget=forms.TextInput(attrs={'class': 'form-control'})
     )
-    real_name = forms.CharField(
-        label='真实姓名', max_length=50,
-        widget=forms.TextInput(attrs={'class': 'form-control'})
-    )
-    # 收货地址（必填）→ 注册后写入 Address，并同步到客户资料省市
-    ship_contact_name = forms.CharField(
-        label='收货联系人', max_length=50,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '收货人姓名'}),
-    )
-    ship_phone = forms.CharField(
-        label='收货电话', max_length=20,
-        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': '收货联系电话'}),
-    )
-    ship_province = forms.CharField(
-        label='收货省份', max_length=50,
-        widget=forms.HiddenInput(attrs={'id': 'id_ship_province'}),
-    )
-    ship_city = forms.CharField(
-        label='收货城市', max_length=50,
-        widget=forms.HiddenInput(attrs={'id': 'id_ship_city'}),
-    )
-    ship_district = forms.CharField(
-        label='收货区县', max_length=50,
-        widget=forms.HiddenInput(attrs={'id': 'id_ship_district'}),
-    )
-    ship_detail = forms.CharField(
-        label='详细地址',
-        widget=forms.Textarea(attrs={
-            'class': 'form-control', 'rows': 2,
-            'placeholder': '街道、门牌号、楼栋楼层等',
-        }),
+    province = forms.ChoiceField(
+        label='所在省份',
+        choices=[('', '请选择省份（用于定价）')] + [(p, p) for p in PROVINCE_CHOICES],
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={'required': '请选择所在省份（用于定价）'},
     )
     agree_terms = forms.BooleanField(
         label=_terms_label(),
@@ -163,10 +139,9 @@ class CustomerRegisterForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ['phone', 'username']
+        fields = ['phone']
         widgets = {
             'phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '请输入手机号'}),
-            'username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '登录用户名'}),
         }
 
     def clean_password_confirm(self):
@@ -183,26 +158,6 @@ class CustomerRegisterForm(forms.ModelForm):
         if phone_taken_for_type(phone, 'customer'):
             raise forms.ValidationError('该手机号已注册终端客户账号，请直接登录或使用其他手机号')
         return phone
-
-    def clean_ship_phone(self):
-        phone = (self.cleaned_data.get('ship_phone') or '').strip()
-        if not phone:
-            raise forms.ValidationError('请填写收货电话')
-        return phone
-
-    def clean(self):
-        cleaned = super().clean()
-        for key, label in (
-            ('ship_province', '省份'),
-            ('ship_city', '城市'),
-            ('ship_district', '区县'),
-            ('ship_detail', '详细地址'),
-        ):
-            val = (cleaned.get(key) or '').strip()
-            cleaned[key] = val
-            if not val:
-                self.add_error(key, f'请填写收货{label}')
-        return cleaned
 
 
 class UserAvatarForm(forms.Form):
@@ -241,7 +196,11 @@ class CustomerProfileForm(forms.ModelForm):
 
 
 class MerchantRegisterForm(forms.ModelForm):
-    """商家入驻申请表单"""
+    """商家入驻申请表单（精简版：商家名称/地址 + 管理员姓名/手机号/密码）"""
+    admin_name = forms.CharField(
+        label='管理员姓名', max_length=50, required=False,
+        widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
     admin_phone = forms.CharField(
         label='管理员手机号', max_length=20,
         widget=forms.TextInput(attrs={'class': 'form-control'})
@@ -259,13 +218,10 @@ class MerchantRegisterForm(forms.ModelForm):
 
     class Meta:
         model = Merchant
-        fields = ['name', 'address', 'service_regions', 'contact_phone', 'customer_service_wechat']
+        fields = ['name', 'address']
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-            'service_regions': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '如：上海,江苏,浙江'}),
-            'contact_phone': forms.TextInput(attrs={'class': 'form-control'}),
-            'customer_service_wechat': forms.TextInput(attrs={'class': 'form-control'}),
         }
 
     def clean_admin_phone(self):

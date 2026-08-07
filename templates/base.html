@@ -795,7 +795,7 @@
             <div class="sidebar-brand-logo">
                 <i class="fa-solid fa-bolt"></i>
             </div>
-            <div class="sidebar-brand-text">闪电制版</div>
+            <div class="sidebar-brand-text">{{ brand_name|default:"制版之家" }}</div>
         </div>
         <div class="flex-grow-1" style="overflow-y:auto;">
             {% if user.is_authenticated %}
@@ -857,7 +857,7 @@
                     <a href="{% url 'disclaimer' %}" target="_blank">免责声明</a>
                 </div>
                 <div class="footer-copyright">
-                    © 2026 闪电制版 / 制版家 版权所有
+                    © 2026 制版之家 版权所有
                 </div>
                 <div class="footer-beian">
                     {% include 'partials/beian_links.html' %}
@@ -871,7 +871,7 @@
     <div class="customer-service-wrap" id="customerServiceWrap">
         <div class="customer-service-panel" id="customerServicePanel" role="dialog" aria-label="联系客服">
             <img src="{% static 'images/customer-service-wechat.png' %}" alt="客服微信二维码">
-            <div class="cs-title">闪电接单 · 微信客服</div>
+            <div class="cs-title">制版之家 · 微信客服</div>
             <div class="cs-hint">扫码添加微信，或拨打电话</div>
             <a class="cs-phone" href="tel:19921237774">
                 <i class="fa-solid fa-phone"></i> 19921237774

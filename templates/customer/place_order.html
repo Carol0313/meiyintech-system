@@ -796,8 +796,17 @@ function fileTotalAreaCm2(f) {
 function buildDimensionsHtml(groupId, idx, f) {
     const hasBoxes = !!(f.boxes && f.boxes.length > 0);
     const total = fileTotalAreaCm2(f);
-    const areaLabel = hasBoxes ? '总面积(cm²)' : '面积(cm²)';
-    // 客户侧只展示文件总览（长/宽/数量 + 总面积）；多框明细仍保存在 f.boxes 供计价/提交
+    // 有红框时：尺寸以识别结果为准，不再显示长/宽/数量输入行，只展示总面积（只读）
+    if (hasBoxes) {
+        return `
+            <div class="row g-2 mt-1 file-dimension-row align-items-end">
+                <div class="col-12">
+                    <span class="small text-muted">总面积(cm²)：</span>
+                    <span class="badge bg-light text-dark border file-area">${total.toFixed(1)}</span>
+                </div>
+            </div>`;
+    }
+    // 无红框时：保留手动填写长/宽/数量（计价的唯一尺寸来源）
     return `
             <div class="row g-2 mt-1 file-dimension-row align-items-end">
                 <div class="col-3">
@@ -1361,8 +1370,10 @@ function renderRecognizedFiles(groupId) {
     resultArea.style.display = 'block';
 
     resultArea.innerHTML = group.recognizedFiles.map((f, idx) => {
-        // 版类效果按钮（根据产品类型显示相关效果）
-        const effectButtons = getEffectButtons(group.product_name, groupId, idx);
+        // 版类效果预览：仅雕刻版（carving_）展示；腐蚀版/树脂/菲林不展示
+        const productName = group.product_name || '';
+        const showEffectPanel = productName.startsWith('carving_');
+        const effectButtons = showEffectPanel ? getEffectButtons(productName, groupId, idx) : '';
 
         return `
         <div class="card mb-3 file-result-card" data-group="${groupId}" data-index="${idx}">
@@ -1413,7 +1424,8 @@ function renderRecognizedFiles(groupId) {
                     </div>
                 </div>
 
-                <!-- 版类效果预览 -->
+                <!-- 版类效果预览（仅雕刻版展示） -->
+                ${showEffectPanel ? `
                 <div class="effect-preview-panel" id="effectPanel-${groupId}-${idx}">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="small fw-medium"><i class="fa-solid fa-eye text-primary me-1"></i>版类效果预览</span>
@@ -1449,8 +1461,9 @@ function renderRecognizedFiles(groupId) {
                         </div>
                     </div>
                 </div>
+                ` : ''}
 
-                <!-- 尺寸和数量：多框时显示每个框的尺寸与面积 -->
+                <!-- 尺寸和数量：有红框时只读总面积；无红框时手动填写长/宽/数量 -->
                 <div class="mt-2 pt-2 border-top" id="dimensionsArea-${groupId}-${idx}">
                     ${buildDimensionsHtml(groupId, idx, f)}
                 </div>

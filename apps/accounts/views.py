@@ -189,9 +189,7 @@ def customer_register(request):
         if form.is_valid():
             with transaction.atomic():
                 phone = form.cleaned_data['phone'].strip()
-                username = suggest_username(
-                    phone, 'customer', (form.cleaned_data.get('username') or phone).strip(),
-                )
+                username = suggest_username(phone, 'customer', phone)
                 user = User.objects.create_user(
                     phone=phone,
                     username=username,
@@ -200,11 +198,9 @@ def customer_register(request):
                 user.user_type = 'customer'
                 user.is_approved = False
                 user.save(update_fields=['user_type', 'is_approved'])
-                # 创建客户资料（省市取自收货地址，便于定价档位）
+                # 创建客户资料（省份用于定价档位；收货地址首次下单时再补）
                 from utils.pricing_tiers import get_tier_by_province
-                province = form.cleaned_data.get('ship_province', '')
-                city = form.cleaned_data.get('ship_city', '')
-                real_name = form.cleaned_data.get('real_name', '')
+                province = form.cleaned_data.get('province', '')
                 CustomerProfile.objects.create(
                     user=user,
                     merchant=None,
@@ -212,20 +208,9 @@ def customer_register(request):
                     registration_status='pending',
                     company_name=form.cleaned_data.get('company_name', ''),
                     province=province,
-                    city=city,
-                    real_name=real_name,
+                    city='',
+                    real_name='',
                     pricing_tier=get_tier_by_province(province),
-                )
-                # 注册时必填收货地址 → 设为默认，方便首次下单
-                Address.objects.create(
-                    user=user,
-                    contact_name=form.cleaned_data['ship_contact_name'].strip() or real_name,
-                    phone=form.cleaned_data['ship_phone'].strip() or phone,
-                    province=province,
-                    city=city,
-                    district=form.cleaned_data.get('ship_district', ''),
-                    detail=form.cleaned_data.get('ship_detail', ''),
-                    is_default=True,
                 )
             messages.success(
                 request,
@@ -253,17 +238,6 @@ def merchant_register(request):
             with transaction.atomic():
                 merchant = form.save(commit=False)
                 merchant.status = 'pending'
-                # 处理服务区域JSON数据
-                regions = request.POST.get('service_regions', '')
-                try:
-                    if regions and regions.startswith('['):
-                        import json
-                        json.loads(regions)  # 验证JSON有效
-                        merchant.service_regions = regions
-                    else:
-                        merchant.service_regions = regions
-                except:
-                    merchant.service_regions = regions
                 merchant.save()
                 # 创建商家管理员账号
                 user = User.objects.create_user(
@@ -273,6 +247,10 @@ def merchant_register(request):
                     user_type='merchant_admin',
                     is_approved=False
                 )
+                admin_name = (form.cleaned_data.get('admin_name') or '').strip()
+                if admin_name:
+                    user.first_name = admin_name
+                    user.save(update_fields=['first_name'])
                 merchant.admin_user = user
                 merchant.save()
                 # 创建默认角色

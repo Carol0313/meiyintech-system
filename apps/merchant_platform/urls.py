@@ -50,6 +50,8 @@ urlpatterns = [
     # 制版文件解除关联 + 手动分切截图（2026-08-07 第二批）
     path('orders/<uuid:order_id>/items/<uuid:item_id>/unlink-plate/', views.unlink_plate_file, name='unlink_plate_file'),
     path('cut-screenshot/upload/', views.upload_cut_screenshot, name='upload_cut_screenshot'),
+    # 制版文件页真删订单（仅总管理员，2026-08-07 第三批）
+    path('orders/<uuid:order_id>/delete-from-plates/', views.delete_plate_order, name='delete_plate_order'),
     # 拼版选择（阶段2新增）
     path('pending-layout-orders/', views.pending_layout_orders, name='pending_layout_orders'),
     path('create-plate-batch/', views.create_plate_batch, name='create_plate_batch'),

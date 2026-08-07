@@ -15,7 +15,8 @@ def global_context(request):
     use_https = getattr(settings, 'USE_HTTPS', False)
     scheme = 'https' if use_https or request.is_secure() else request.scheme
     ctx = {
-        'app_name': '闪电制版下单系统',
+        'app_name': '制版之家',
+        'brand_name': '制版之家',
         'user_type_display': '',
         'user_display_name': '',
         'user_avatar_letter': '?',
@@ -49,6 +50,8 @@ def global_context(request):
         elif user.user_type in ('merchant_admin', 'merchant_staff'):
             ctx['user_merchant'] = resolve_merchant_for_user(user)
             if ctx['user_merchant']:
+                # 商家端侧边品牌显示商家名（如"闪电制版"商家即显示闪电制版），其余端一律显示平台名"制版之家"
+                ctx['brand_name'] = ctx['user_merchant'].name
                 ctx['merchant_unprocessed_order_count'] = ctx['user_merchant'].orders.filter(
                     is_submitted=True,
                     status__in=['pending_confirm', 'design_confirmed', 'pending_payment', 'paid'],
