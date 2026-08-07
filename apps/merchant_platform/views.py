@@ -10,6 +10,7 @@ import re
 import tempfile
 import uuid
 import zipfile
+from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
@@ -4897,6 +4898,10 @@ def pending_plate_orders(request):
     """
     制版文件页：列表仅展示已上传制版的明细；
     顶部上传按文件名匹配订单后写入制版文件。
+    【2026-08-07 新增】
+    - 顶部统计卡片：今日订单数 / 累计完成（传成品照片即完成）/ 累计做版面积（周/月/年/所有可切换）/ 最紧急加急单；
+    - 每行支持按明细上传成品照片（最多 MAX_FINISHED_PHOTOS_PER_ITEM 张，服务端压缩）；
+    - 加急订单行单号红色高亮。
     """
     try:
         merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
@@ -4905,21 +4910,238 @@ def pending_plate_orders(request):
         return redirect('merchant_dashboard')
 
     pairs = _collect_uploaded_plate_items(merchant)
+
+    # 每行的成品照片（按明细分组，一次查询避免 N+1）
+    item_ids = [it.id for _o, it in pairs]
+    photos_by_item = {}
+    if item_ids:
+        for p in ProductionPhoto.objects.filter(order_item_id__in=item_ids).order_by('uploaded_at'):
+            photos_by_item.setdefault(p.order_item_id, []).append(p)
+
+    is_merchant_admin = request.user.user_type == 'merchant_admin'
     order_items_data = []
     for o, it in pairs:
         preview_url = None
         if it.plate_file:
             preview_url = _ensure_plate_preview_url(it.plate_file.name, generate_if_missing=True)
+        photos = []
+        for p in photos_by_item.get(it.id, []):
+            try:
+                url = default_storage.url(p.image.name)
+            except Exception:
+                url = ''
+            photos.append({
+                'id': p.id,
+                'url': url,
+                'can_delete': is_merchant_admin or (p.uploaded_by_id == request.user.id),
+            })
         order_items_data.append({
             'order': o,
             'item': it,
             'plate_preview_url': preview_url,
+            'photos': photos,
+            'photo_count': len(photos),
+            'max_photos': MAX_FINISHED_PHOTOS_PER_ITEM,
+            'completed': len(photos) > 0,
         })
+
+    stats = _plate_page_stats(merchant, request.GET.get('area_range', 'month'))
 
     return render(request, 'merchant/pending_plate_orders.html', {
         'order_items_data': order_items_data,
         'pending_count': len(order_items_data),
+        **stats,
     })
+
+
+# 每块版（订单明细）最多上传的成品照片数
+MAX_FINISHED_PHOTOS_PER_ITEM = 3
+
+
+def _plate_page_stats(merchant, area_range='month'):
+    """
+    制版文件页顶部统计卡片数据：
+    - 今日订单数（今天创建，排除草稿/已取消）；
+    - 累计完成（有 >=1 张成品照片的版数及其涉及订单数）；
+    - 累计做版面积 cm²（按订单创建时间归集，周/月/年/所有）；
+    - 最紧急单号（加急 + 有已上传制版但未全部传成品照片 + 下单最早）。
+    """
+    today = timezone.localdate()
+    base_orders = merchant.orders.filter(is_submitted=True).exclude(status__in=['draft', 'cancelled'])
+
+    today_order_count = base_orders.filter(created_at__date=today).count()
+
+    # 累计做版面积
+    range_start = None
+    if area_range == 'week':
+        range_start = today - timedelta(days=today.weekday())
+    elif area_range == 'month':
+        range_start = today.replace(day=1)
+    elif area_range == 'year':
+        range_start = today.replace(month=1, day=1)
+    else:
+        area_range = 'all'
+    area_qs = OrderItem.objects.filter(order__in=base_orders)
+    if range_start:
+        area_qs = area_qs.filter(order__created_at__date__gte=range_start)
+    total_area_cm2 = area_qs.aggregate(s=models.Sum('area'))['s'] or Decimal('0')
+
+    # 累计完成
+    finished_items = OrderItem.objects.filter(
+        order__in=base_orders, finished_photos__isnull=False,
+    ).distinct()
+    finished_item_count = finished_items.count()
+    finished_order_count = finished_items.values('order_id').distinct().count()
+
+    # 最紧急加急单
+    most_urgent = None
+    most_urgent_waiting = ''
+    urgent_open_count = 0
+    now = timezone.now()
+    urgent_orders = base_orders.filter(urgent=True).prefetch_related(
+        'items__finished_photos',
+    ).order_by('created_at')
+    for o in urgent_orders:
+        plate_items = [it for it in o.items.all() if it.plate_file]
+        if not plate_items:
+            continue  # 未上传制版的单不在本页范围
+        if all(it.finished_photos.all() for it in plate_items):
+            continue  # 已全部传完成品照片 = 已完成
+        urgent_open_count += 1
+        if most_urgent is None:
+            most_urgent = o
+            delta = now - o.created_at
+            if delta.days >= 1:
+                most_urgent_waiting = f'已等待 {delta.days} 天'
+            else:
+                most_urgent_waiting = f'已等待 {max(delta.seconds // 3600, 1)} 小时'
+
+    return {
+        'today_order_count': today_order_count,
+        'finished_item_count': finished_item_count,
+        'finished_order_count': finished_order_count,
+        'total_area_cm2': total_area_cm2,
+        'area_range': area_range,
+        'most_urgent_order': most_urgent,
+        'most_urgent_waiting': most_urgent_waiting,
+        'urgent_open_count': urgent_open_count,
+    }
+
+
+def _compress_finished_photo(uploaded_file, max_side=1600, quality=82):
+    """
+    服务端压缩成品照片：EXIF 转正 + 最长边限制 + JPEG 重编码。
+    无法识别为图片时返回 None。
+    """
+    import io
+    from django.core.files.base import ContentFile
+    try:
+        from PIL import Image, ImageOps
+        img = Image.open(uploaded_file)
+        img.load()
+        img = ImageOps.exif_transpose(img)
+    except Exception:
+        return None
+    if img.mode != 'RGB':
+        img = img.convert('RGB')
+    img.thumbnail((max_side, max_side), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format='JPEG', quality=quality, optimize=True)
+    return ContentFile(buf.getvalue())
+
+
+@login_required
+@merchant_required
+def upload_plate_item_photo(request):
+    """
+    AJAX接口：按行（订单明细）上传成品照片。
+    每块版最多 MAX_FINISHED_PHOTOS_PER_ITEM 张；服务端自动压缩；传照片即视为该版完成。
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+
+    try:
+        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    item_id = request.POST.get('item_id')
+    if not item_id:
+        return JsonResponse({'success': False, 'error': '缺少订单项ID'})
+    item = get_object_or_404(OrderItem, id=item_id, order__merchant=merchant)
+
+    current = ProductionPhoto.objects.filter(order_item=item).count()
+    if current >= MAX_FINISHED_PHOTOS_PER_ITEM:
+        return JsonResponse({
+            'success': False,
+            'error': f'每块版最多上传 {MAX_FINISHED_PHOTOS_PER_ITEM} 张成品照片，请先删除再上传',
+        })
+
+    uploaded_file = request.FILES.get('photo')
+    if not uploaded_file:
+        return JsonResponse({'success': False, 'error': '请选择要上传的照片'})
+    if uploaded_file.size > 20 * 1024 * 1024:
+        return JsonResponse({'success': False, 'error': '照片文件不能超过 20MB'})
+
+    compressed = _compress_finished_photo(uploaded_file)
+    if compressed is None:
+        return JsonResponse({'success': False, 'error': '无法识别该图片，请上传 JPG/PNG 格式的照片'})
+
+    photo = ProductionPhoto(
+        order=item.order,
+        order_item=item,
+        photo_type='finished',
+        uploaded_by=request.user,
+    )
+    photo.image.save(f'{uuid.uuid4().hex}.jpg', compressed, save=False)
+    photo.save()
+
+    return JsonResponse({
+        'success': True,
+        'message': '成品照片已上传',
+        'photo': {
+            'id': str(photo.id),
+            'url': default_storage.url(photo.image.name),
+            'can_delete': True,
+        },
+        'count': current + 1,
+        'max_photos': MAX_FINISHED_PHOTOS_PER_ITEM,
+        'completed': True,
+    })
+
+
+@login_required
+@merchant_required
+def delete_plate_item_photo(request, photo_id):
+    """
+    AJAX接口：删除成品照片（上传者本人或商户管理员），同时清理存储文件。
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': '请使用POST请求'})
+
+    try:
+        merchant = request.user.managed_merchant if request.user.user_type == 'merchant_admin' else request.user.staff_profile.merchant
+    except AttributeError:
+        return JsonResponse({'success': False, 'error': '无权访问'})
+
+    photo = get_object_or_404(
+        ProductionPhoto, id=photo_id, order__merchant=merchant, photo_type='finished',
+    )
+    is_merchant_admin = request.user.user_type == 'merchant_admin'
+    if not is_merchant_admin and photo.uploaded_by_id != request.user.id:
+        return JsonResponse({'success': False, 'error': '只有上传者本人可以删除该照片'})
+
+    item_id = photo.order_item_id
+    try:
+        photo.image.delete(save=False)
+    except Exception:
+        pass
+    photo.delete()
+
+    remaining = 0
+    if item_id:
+        remaining = ProductionPhoto.objects.filter(order_item_id=item_id).count()
+    return JsonResponse({'success': True, 'message': '照片已删除', 'count': remaining})
 
 
 @login_required

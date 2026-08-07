@@ -27,6 +27,32 @@
     .batch-result .fail-list { margin: 8px 0 0; padding-left: 1.1rem; color: #b91c1c; }
     .batch-result .fail-list li { margin-bottom: 2px; }
 
+    /* 顶部统计卡片（2026-08-07 新增） */
+    .plate-stats .stat-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px 16px;
+        height: 100%;
+    }
+    .stat-label { font-size: 0.8rem; color: #64748b; margin-bottom: 4px; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
+    .stat-unit { font-size: 0.8rem; font-weight: 400; color: #94a3b8; }
+    .stat-sub { font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
+    .area-tabs { margin-top: 6px; font-size: 0.75rem; }
+    .area-tabs a {
+        color: #64748b; text-decoration: none;
+        margin-right: 4px; padding: 1px 7px; border-radius: 4px;
+    }
+    .area-tabs a:hover { background: #f1f5f9; }
+    .area-tabs a.active { background: var(--primary); color: #fff; }
+    .urgent-card.has-urgent { border-color: #fecaca; background: #fef2f2; }
+    .urgent-sn { color: #dc2626 !important; text-decoration: none; display: inline-block; }
+    .urgent-sn:hover { text-decoration: underline; }
+    .order-sn-urgent { color: #dc2626 !important; }
+    tr.row-urgent td { background: #fff8f8; }
+    .urgent-flag { margin-right: 2px; }
+
     .plate-table {
         font-size: 0.8125rem;
         white-space: nowrap;
@@ -76,6 +102,21 @@
         max-height: 80vh;
         object-fit: contain;
     }
+
+    /* 成品照片区（2026-08-07 新增） */
+    .fp-item { position: relative; display: inline-block; margin: 2px 8px 2px 0; }
+    .fp-thumb {
+        width: 44px; height: 44px; object-fit: cover;
+        border: 1px solid #e2e8f0; border-radius: 4px;
+        cursor: zoom-in; display: block; background: #fff;
+    }
+    .fp-del {
+        position: absolute; top: -7px; right: -7px;
+        width: 18px; height: 18px; border-radius: 50%;
+        border: none; background: #dc2626; color: #fff;
+        font-size: 11px; line-height: 1; cursor: pointer; padding: 0;
+    }
+    .fp-done { color: #15803d; font-size: 0.75rem; font-weight: 600; }
 </style>
 
 <!-- 上传制版文件 -->
@@ -87,16 +128,56 @@
 </div>
 <div class="batch-result" id="batchResult"></div>
 
+<!-- 统计卡片（2026-08-07 新增） -->
+<div class="row g-3 mb-3 plate-stats">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">今日订单</div>
+            <div class="stat-value">{{ today_order_count }} <span class="stat-unit">单</span></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">累计完成</div>
+            <div class="stat-value">{{ finished_item_count }} <span class="stat-unit">块版</span></div>
+            <div class="stat-sub">涉及 {{ finished_order_count }} 个订单</div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-label">累计做版面积</div>
+            <div class="stat-value">{{ total_area_cm2|floatformat:0 }} <span class="stat-unit">cm²</span></div>
+            <div class="area-tabs">
+                <a href="?area_range=week" class="{% if area_range == 'week' %}active{% endif %}">本周</a>
+                <a href="?area_range=month" class="{% if area_range == 'month' %}active{% endif %}">本月</a>
+                <a href="?area_range=year" class="{% if area_range == 'year' %}active{% endif %}">本年</a>
+                <a href="?area_range=all" class="{% if area_range == 'all' %}active{% endif %}">所有</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card urgent-card {% if most_urgent_order %}has-urgent{% endif %}">
+            <div class="stat-label">🚨 最紧急单号</div>
+            {% if most_urgent_order %}
+            <a class="stat-value urgent-sn" href="#order-row-{{ most_urgent_order.id }}" title="{{ most_urgent_order.sn }}">{{ most_urgent_order.sn|order_sn_short }}</a>
+            <div class="stat-sub">{{ most_urgent_waiting }}{% if urgent_open_count > 1 %} · 共 {{ urgent_open_count }} 单加急{% endif %}</div>
+            {% else %}
+            <div class="stat-value" style="font-size:1.05rem;color:#94a3b8;">暂无加急 ✅</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
 <!-- 预览大图（页内展开，不触发下载） -->
 <div class="modal fade" id="platePreviewModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header py-2">
-                <h6 class="modal-title mb-0">制版预览</h6>
+                <h6 class="modal-title mb-0">预览</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
             </div>
             <div class="modal-body">
-                <img id="platePreviewModalImg" src="" alt="制版预览大图">
+                <img id="platePreviewModalImg" src="" alt="预览大图">
             </div>
         </div>
     </div>
@@ -119,15 +200,16 @@
                         <th>出货时间</th>
                         <th>分切截图</th>
                         <th>客户名</th>
-                        <th class="pe-3">制版文件</th>
+                        <th class="pe-3">制版文件 / 成品照片</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for data in order_items_data %}
                     {% with item=data.item order=data.order %}
-                    <tr data-item-id="{{ item.id }}" data-order-id="{{ order.id }}">
+                    <tr id="order-row-{{ order.id }}" data-item-id="{{ item.id }}" data-order-id="{{ order.id }}" {% if order.urgent %}class="row-urgent"{% endif %}>
                         <td class="ps-3">
-                            <a class="order-sn" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
+                            {% if order.urgent %}<span class="urgent-flag" title="加急订单">🚨</span>{% endif %}
+                            <a class="order-sn {% if order.urgent %}order-sn-urgent{% endif %}" href="{% url 'merchant_order_detail' order.id %}" title="{{ order.sn }}">{{ order.sn|order_sn_short }}</a>
                         </td>
                         <td>{{ item.thickness }} mm</td>
                         <td>
@@ -181,6 +263,30 @@
                                 <span class="text-muted small">{{ order.factory_downloaded_at|date:"m-d H:i" }}</span>
                                 {% else %}
                                 <span class="dl-pending">未下载</span>
+                                {% endif %}
+                            </div>
+                            <!-- 成品照片区（2026-08-07 新增） -->
+                            <div class="mt-2" id="photoBox_{{ item.id }}">
+                                {% for p in data.photos %}
+                                <span class="fp-item">
+                                    <img src="{{ p.url }}" class="fp-thumb" alt="成品照片" title="点击查看大图"
+                                         onclick="openPlatePreview('{{ p.url|escapejs }}')">
+                                    {% if p.can_delete %}
+                                    <button type="button" class="fp-del" title="删除该照片"
+                                            onclick="deleteFinishedPhoto('{{ p.id }}')">×</button>
+                                    {% endif %}
+                                </span>
+                                {% endfor %}
+                                {% if data.completed %}
+                                <div class="fp-done mt-1">✅ 已完成</div>
+                                {% endif %}
+                                {% if data.photo_count < data.max_photos %}
+                                <button type="button" class="btn btn-sm btn-outline-success mt-1"
+                                        onclick="document.getElementById('photoInput_{{ item.id }}').click()">
+                                    <i class="fa-solid fa-camera"></i> 上传成品照片{% if data.photo_count %}（{{ data.photo_count }}/{{ data.max_photos }}）{% endif %}
+                                </button>
+                                <input type="file" id="photoInput_{{ item.id }}" accept="image/*" style="display:none;"
+                                       onchange="uploadFinishedPhoto(event, '{{ item.id }}')">
                                 {% endif %}
                             </div>
                         </td>
@@ -246,6 +352,70 @@ async function parseJsonResponse(response) {
         }
         throw new Error('服务器返回异常(HTTP ' + response.status + ')，请刷新后重试');
     }
+}
+
+/* 成品照片上传/删除（2026-08-07 新增） */
+const DELETE_PHOTO_URL_TPL = '{% url "delete_plate_item_photo" "00000000-0000-0000-0000-000000000000" %}';
+
+function uploadFinishedPhoto(event, itemId) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('item_id', itemId);
+    formData.append('photo', file);
+    const csrf = appendCsrf(formData);
+
+    fetch('{% url "upload_plate_item_photo" %}', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrf
+        }
+    })
+    .then(parseJsonResponse)
+    .then(data => {
+        if (!data.success) {
+            alert(data.error || '上传失败，请重试');
+            return;
+        }
+        window.location.reload();
+    })
+    .catch(err => {
+        alert('上传失败：' + (err.message || err));
+    });
+}
+
+function deleteFinishedPhoto(photoId) {
+    if (!photoId) return;
+    if (!confirm('确定删除这张成品照片吗？')) return;
+
+    const formData = new FormData();
+    const csrf = appendCsrf(formData);
+
+    fetch(DELETE_PHOTO_URL_TPL.replace('00000000-0000-0000-0000-000000000000', photoId), {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrf
+        }
+    })
+    .then(parseJsonResponse)
+    .then(data => {
+        if (!data.success) {
+            alert(data.error || '删除失败，请重试');
+            return;
+        }
+        window.location.reload();
+    })
+    .catch(err => {
+        alert('删除失败：' + (err.message || err));
+    });
 }
 
 function handleBatchSelect(event) {

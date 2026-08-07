@@ -846,11 +846,17 @@ class ProductionPhoto(models.Model):
         ('express_receipt', '快递单照片'),
         ('delivery_photo', '派送照片'),
         ('production', '生产实物照片'),
+        ('finished', '成品照片'),
     ]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order = models.ForeignKey(
         Order, on_delete=models.CASCADE, related_name='production_photos',
         verbose_name='所属订单'
+    )
+    # 【2026-08-07 新增】按行（订单明细）上传的成品照片；为空表示老的整单照片
+    order_item = models.ForeignKey(
+        'OrderItem', on_delete=models.CASCADE, related_name='finished_photos',
+        verbose_name='所属订单明细', blank=True, null=True,
     )
     photo_type = models.CharField('照片类型', max_length=20, choices=PHOTO_TYPE_CHOICES)
     image = models.ImageField('图片', upload_to='production_photos/%Y%m/')

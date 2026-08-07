@@ -44,6 +44,9 @@ urlpatterns = [
     path('upload-plate-file/', views.upload_plate_file, name='upload_plate_file'),
     path('batch-upload-plate-files/', views.batch_upload_plate_files, name='batch_upload_plate_files'),
     path('orders/<uuid:order_id>/items/<uuid:item_id>/download-plate/', views.download_plate_file, name='download_plate_file'),
+    # 成品照片（制版文件页按行上传，2026-08-07 新增）
+    path('plate-item-photos/upload/', views.upload_plate_item_photo, name='upload_plate_item_photo'),
+    path('plate-item-photos/<uuid:photo_id>/delete/', views.delete_plate_item_photo, name='delete_plate_item_photo'),
     # 拼版选择（阶段2新增）
     path('pending-layout-orders/', views.pending_layout_orders, name='pending_layout_orders'),
     path('create-plate-batch/', views.create_plate_batch, name='create_plate_batch'),
