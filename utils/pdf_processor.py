@@ -465,9 +465,12 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
-                    box_width_mm = round(box_width / safe_dpi * 25.4, 1)
-                    box_height_mm = round(box_height / safe_dpi * 25.4, 1)
+                    # 【修复】mm 尺寸按框的 PDF 点坐标精确换算；
+                    # 裁剪图保留 ±10px 视觉边距，但边距不计入框尺寸
+                    # （此前按含边距的裁剪像素换算，36dpi 下每维度虚增约 14mm，
+                    #  是「预览详情面板尺寸偏大」投诉的根因）
+                    box_width_mm = round(width_pt * pt_to_mm, 1)
+                    box_height_mm = round(height_pt * pt_to_mm, 1)
                     box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
@@ -561,9 +564,11 @@ def extract_box_images(
 
                     box_width = x2 - x1
                     box_height = y2 - y1
-                    # 【修复】用实际渲染的 safe_dpi 换算 mm，而非参数 dpi
-                    box_width_mm = round(box_width / safe_dpi * 25.4, 1)
-                    box_height_mm = round(box_height / safe_dpi * 25.4, 1)
+                    # 【修复】mm 按检测轮廓原始 bbox(bw/bh) 换算；
+                    # ±10px 内缩仅用于裁剪画面，不计入框尺寸，
+                    # 避免内缩边距被误算成尺寸偏差
+                    box_width_mm = round(bw / safe_dpi * 25.4, 1)
+                    box_height_mm = round(bh / safe_dpi * 25.4, 1)
                     box_area_mm2 = round(box_width_mm * box_height_mm, 1)
 
                     output_filename = f"box_{page.number}_{idx}.png"
