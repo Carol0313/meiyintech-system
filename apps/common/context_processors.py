@@ -4,6 +4,7 @@
 
 from django.conf import settings
 
+from apps.accounts.models import CustomerProfile
 from apps.accounts.user_utils import safe_get_related
 from utils.merchant_context import resolve_merchant_for_user
 
@@ -26,6 +27,7 @@ def global_context(request):
         'user_merchant': None,
         'staff_role_name': '',
         'staff_permissions': {},
+        'customer_permissions': {},
         'is_customer_main': False,
         'merchant_unprocessed_order_count': 0,
         'canonical_host': canonical,
@@ -45,6 +47,10 @@ def global_context(request):
                 ctx['user_merchant'] = profile.merchant
                 ctx['effective_customer_profile'] = user.get_effective_customer_profile()
                 ctx['is_customer_main'] = profile.is_main_account
+                ctx['customer_permissions'] = {
+                    code: profile.has_sub_permission(code)
+                    for code in CustomerProfile.VALID_SUB_PERMISSIONS
+                }
                 if profile.real_name:
                     display_name = profile.real_name
         elif user.user_type in ('merchant_admin', 'merchant_staff'):

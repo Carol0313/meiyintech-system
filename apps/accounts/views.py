@@ -378,6 +378,10 @@ def my_addresses(request):
     if request.user.user_type != 'customer':
         messages.error(request, '无权访问')
         return redirect('/')
+    profile = getattr(request.user, 'customer_profile', None)
+    if profile and not profile.has_sub_permission('manage_addresses'):
+        messages.error(request, '无权访问该功能，请联系主账号开通权限')
+        return redirect('customer_dashboard')
     addresses = request.user.addresses.all()
     return render(request, 'customer/addresses.html', {'addresses': addresses})
 
@@ -388,6 +392,10 @@ def address_add(request):
     if request.user.user_type != 'customer':
         messages.error(request, '无权访问')
         return redirect('/')
+    profile = getattr(request.user, 'customer_profile', None)
+    if profile and not profile.has_sub_permission('manage_addresses'):
+        messages.error(request, '无权访问该功能，请联系主账号开通权限')
+        return redirect('customer_dashboard')
     if request.method == 'POST':
         form = AddressForm(request.POST)
         if form.is_valid():
@@ -407,6 +415,10 @@ def address_edit(request, pk):
     if request.user.user_type != 'customer':
         messages.error(request, '无权访问')
         return redirect('/')
+    profile = getattr(request.user, 'customer_profile', None)
+    if profile and not profile.has_sub_permission('manage_addresses'):
+        messages.error(request, '无权访问该功能，请联系主账号开通权限')
+        return redirect('customer_dashboard')
     addr = get_object_or_404(Address, pk=pk, user=request.user)
     if request.method == 'POST':
         form = AddressForm(request.POST, instance=addr)
@@ -426,6 +438,10 @@ def address_delete(request, pk):
     if request.user.user_type != 'customer':
         messages.error(request, '无权访问')
         return redirect('/')
+    profile = getattr(request.user, 'customer_profile', None)
+    if profile and not profile.has_sub_permission('manage_addresses'):
+        messages.error(request, '无权访问该功能，请联系主账号开通权限')
+        return redirect('customer_dashboard')
     addr = get_object_or_404(Address, pk=pk, user=request.user)
     addr.delete()
     messages.success(request, '地址已删除')

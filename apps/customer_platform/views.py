@@ -5,6 +5,7 @@
 
 import json, uuid, os, fitz, logging
 from decimal import Decimal
+from functools import wraps
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -62,8 +63,53 @@ def _parse_thickness_decimal(thickness):
         return Decimal('0')
 
 
+# 子账号功能权限：url_name -> 所需权限码（主账号跳过校验）
+CUSTOMER_URL_PERMISSION_MAP = {
+    'place_order': 'place_order',
+    'quick_order': 'place_order',
+    'quick_order_upload': 'place_order',
+    'batch_upload_files': 'place_order',
+    'api_upload_task_status': 'place_order',
+    'api_customer_upload_asset': 'place_order',
+    'api_pdf_red_boxes': 'place_order',
+    'api_preview_effect': 'place_order',
+    'api_preview_3d': 'place_order',
+    'api_delivery_fee_estimate': 'place_order',
+    'api_place_order_draft': 'place_order',
+    'order_step1': 'place_order',
+    'order_step2': 'place_order',
+    'order_step3': 'place_order',
+    'order_step4': 'place_order',
+    'order_step5': 'place_order',
+    'order_step6': 'place_order',
+    'order_step7': 'place_order',
+    'remove_draft': 'place_order',
+    'submit_orders': 'place_order',
+    'my_orders': 'view_orders',
+    'order_detail': 'view_orders',
+    'add_order_message': 'view_orders',
+    'download_customer_file': 'view_orders',
+    'download_customer_preview': 'view_orders',
+    'cancel_order': 'view_orders',
+    'delete_cancelled_order': 'view_orders',
+    'confirm_receipt': 'view_orders',
+    'complaint_create': 'view_orders',
+    'complaint_detail': 'view_orders',
+    'api_tracking_query': 'view_orders',
+    'scan_fill_address': 'view_orders',
+    'confirm_address_filled': 'view_orders',
+    'customer_frame_tool': 'frame_tool',
+    'customer_statements': 'view_statements',
+    'customer_statement_detail': 'view_statements',
+    'customer_statement_confirm': 'view_statements',
+    'customer_statement_mark_paid': 'view_statements',
+    'customer_statement_export': 'view_statements',
+}
+
+
 def customer_required(view_func):
-    """装饰器：仅终端用户可访问"""
+    """装饰器：仅终端用户可访问；子账号按 URL 权限拦截"""
+    @wraps(view_func)
     def wrapper(request, *args, **kwargs):
         if not request.user.is_authenticated:
             messages.error(request, '请先以终端用户身份登录')
@@ -90,6 +136,11 @@ def customer_required(view_func):
                 'message': msg,
                 'can_logout': True,
             })
+        url_name = getattr(getattr(request, 'resolver_match', None), 'url_name', None)
+        required_perm = CUSTOMER_URL_PERMISSION_MAP.get(url_name)
+        if required_perm and not profile.has_sub_permission(required_perm):
+            messages.error(request, '无权访问该功能，请联系主账号开通权限')
+            return redirect('customer_dashboard')
         return view_func(request, *args, **kwargs)
     return wrapper
 
@@ -1629,7 +1680,7 @@ def subaccount_add(request):
                 username=username, phone=phone, password=password,
                 user_type='customer', is_approved=True
             )
-            CustomerProfile.objects.create(
+            sub = CustomerProfile(
                 user=user,
                 merchant=profile.merchant,
                 company_name=profile.company_name,
@@ -1643,6 +1694,8 @@ def subaccount_add(request):
                 is_main_account=False,
                 parent=profile,
             )
+            sub.set_sub_permissions(request.POST.getlist('permissions'))
+            sub.save()
             messages.success(request, '子账号创建成功')
             return redirect('customer_subaccount_list')
 
@@ -1650,6 +1703,8 @@ def subaccount_add(request):
         'title': '新增子账号',
         'max_count': profile.max_sub_accounts,
         'current_count': profile.sub_accounts.count(),
+        'permission_choices': CustomerProfile.SUB_PERMISSION_CHOICES,
+        'checked_permissions': list(CustomerProfile.VALID_SUB_PERMISSIONS),
     })
 
 
@@ -1666,14 +1721,19 @@ def subaccount_edit(request, user_id):
         sub_profile.user.is_active = request.POST.get('is_active') == 'on'
         sub_profile.user.save(update_fields=['is_active'])
         sub_profile.real_name = request.POST.get('real_name', sub_profile.real_name)
-        sub_profile.save(update_fields=['real_name'])
+        sub_profile.set_sub_permissions(request.POST.getlist('permissions'))
+        sub_profile.save(update_fields=['real_name', 'permissions'])
         messages.success(request, '子账号已更新')
         return redirect('customer_subaccount_list')
+    checked = [
+        code for code, enabled in (sub_profile.permissions or {}).items() if enabled
+    ]
     return render(request, 'customer/subaccount_form.html', {
         'sub_profile': sub_profile,
         'title': '编辑子账号',
+        'permission_choices': CustomerProfile.SUB_PERMISSION_CHOICES,
+        'checked_permissions': checked,
     })
-
 
 # ==================== 对账单管理 ====================
 

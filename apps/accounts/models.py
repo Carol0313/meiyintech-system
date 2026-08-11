@@ -177,6 +177,18 @@ class CustomerProfile(models.Model):
         related_name='sub_accounts', verbose_name='所属主账号'
     )
     max_sub_accounts = models.PositiveIntegerField('子账号上限', default=10)
+    # 子账号功能权限（主账号忽略此字段，视为全部可用）
+    VALID_SUB_PERMISSIONS = {
+        'place_order', 'view_orders', 'manage_addresses', 'frame_tool', 'view_statements',
+    }
+    SUB_PERMISSION_CHOICES = [
+        ('place_order', '下单'),
+        ('view_orders', '我的订单'),
+        ('manage_addresses', '地址管理'),
+        ('frame_tool', '画框小工具'),
+        ('view_statements', '对账单'),
+    ]
+    permissions = models.JSONField('子账号权限', default=dict, blank=True)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
     updated_at = models.DateTimeField('更新时间', auto_now=True)
 
@@ -192,6 +204,25 @@ class CustomerProfile(models.Model):
         """剩余信用额度"""
         from utils.money_units import q1
         return q1(self.credit_limit - self.credit_used)
+
+    def has_sub_permission(self, code):
+        """主账号始终有权限；子账号按 permissions 校验。"""
+        if self.is_main_account:
+            return True
+        if not code or code not in self.VALID_SUB_PERMISSIONS:
+            return False
+        perms = self.permissions or {}
+        return bool(perms.get(code))
+
+    def set_sub_permissions(self, codes):
+        """根据权限码列表写入 permissions（仅保留合法码）。"""
+        valid = [c for c in (codes or []) if c in self.VALID_SUB_PERMISSIONS]
+        self.permissions = {c: True for c in valid}
+
+    @classmethod
+    def default_sub_permissions(cls):
+        """新建子账号默认权限（全部开启，保持与历史行为一致）。"""
+        return {c: True for c in cls.VALID_SUB_PERMISSIONS}
 
 
 class Role(models.Model):

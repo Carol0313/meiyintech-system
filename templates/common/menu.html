@@ -1,10 +1,18 @@
 {% if user.user_type == 'customer' %}
     <div class="nav-section">终端用户</div>
     <a class="nav-link {% if request.resolver_match.url_name == 'customer_dashboard' %}active{% endif %}" href="{% url 'customer_dashboard' %}"><i class="fa-solid fa-chart-line"></i> 首页</a>
+    {% if customer_permissions.place_order %}
     <a class="nav-link {% if request.resolver_match.url_name == 'place_order' %}active{% endif %}" href="{% url 'place_order' %}"><i class="fa-solid fa-circle-plus"></i> 下单</a>
+    {% endif %}
+    {% if customer_permissions.frame_tool %}
     <a class="nav-link {% if request.resolver_match.url_name == 'customer_frame_tool' %}active{% endif %}" href="{% url 'customer_frame_tool' %}"><i class="fa-solid fa-vector-square"></i> 画框小工具</a>
+    {% endif %}
+    {% if customer_permissions.view_orders %}
     <a class="nav-link {% if request.resolver_match.url_name == 'my_orders' %}active{% endif %}" href="{% url 'my_orders' %}"><i class="fa-solid fa-clipboard-list"></i> 我的订单</a>
+    {% endif %}
+    {% if customer_permissions.manage_addresses %}
     <a class="nav-link {% if request.resolver_match.url_name == 'my_addresses' %}active{% endif %}" href="{% url 'my_addresses' %}"><i class="fa-solid fa-location-dot"></i> 地址管理</a>
+    {% endif %}
     {% if is_customer_main %}
     <a class="nav-link {% if request.resolver_match.url_name == 'customer_subaccount_list' %}active{% endif %}" href="{% url 'customer_subaccount_list' %}"><i class="fa-solid fa-users-gear"></i> 子账号管理</a>
     {% endif %}
