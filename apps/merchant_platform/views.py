@@ -2130,31 +2130,17 @@ def merchant_order_detail(request, order_id):
                 else:
                     messages.error(request, msg)
                 return redirect('merchant_order_detail', order_id=order_id)
-        elif action == 'confirm_payment':
-            denied = _deny('finance_manage')
+        elif action == 'mark_offline_file_processed':
+            denied = _deny('order_edit')
             if denied:
                 return denied
-            # 确认收款并释放额度（订单层面直接处理）
-            if order.status not in ('paid', 'received', 'shipped', 'in_production'):
-                messages.error(request, '该订单当前状态不支持确认收款')
-            elif order.is_settled:
-                messages.info(request, '该订单已结清，无需重复操作')
-            elif order.statement and order.statement.status != 'settled':
-                messages.warning(
-                    request,
-                    f'该订单已关联对账单 {order.statement.sn}，请通过对账单页面进行结清操作'
-                )
+            # 客服已线下处理文件：仅打标，不结清、不释放额度
+            if order.customer_service_processed_at:
+                messages.info(request, '该订单已标记为线下处理过文件')
             else:
-                order.is_settled = True
-                order.save(update_fields=['is_settled'])
-                from utils.credit import release_credit, get_billing_profile
-                profile = release_credit(order.customer, order.total_amount)
-                billing = profile or get_billing_profile(order.customer)
-                messages.success(
-                    request,
-                    f'已确认收款并释放额度 ¥{order.total_amount}，'
-                    f'客户 {order.customer.phone} 当前已用额度 ¥{billing.credit_used} / ¥{billing.credit_limit}'
-                )
+                order.customer_service_processed_at = timezone.now()
+                order.save(update_fields=['customer_service_processed_at'])
+                messages.success(request, '已标记：已线下处理文件（未结清、未释放额度）')
         elif action == 'reupload_file':
             denied = _deny('design_layout')
             if denied:

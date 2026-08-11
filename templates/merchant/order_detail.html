@@ -184,17 +184,15 @@
                     {% endif %}
                 </span>
                 <span class="badge badge-status status-{{ order.status }}">{{ order.get_status_display }}</span>
-                {% if order.status == 'paid' or order.status == 'received' or order.status == 'shipped' or order.status == 'in_production' %}
-                    {% if not order.is_settled %}
-                        {% if not order.statement or order.statement.status == 'settled' %}
-                        <form method="post" class="d-inline" onsubmit="return confirm('确认已收到客户付款？此操作将释放该订单占用的信用额度。')">
-                            {% csrf_token %}<input type="hidden" name="action" value="confirm_payment">
-                            <button type="submit" class="btn btn-success btn-sm">
-                                <i class="fa-solid fa-coins"></i> 确认收款
-                            </button>
-                        </form>
-                        {% endif %}
-                    {% endif %}
+                {% if order.customer_service_processed_at %}
+                <span class="badge bg-success ms-1"><i class="fa-solid fa-check"></i> 已线下处理文件</span>
+                {% elif can_order_edit %}
+                <form method="post" class="d-inline" onsubmit="return confirm('确认已线下处理该订单文件？此操作仅标记客服已处理，不会结清订单或释放额度。');">
+                    {% csrf_token %}<input type="hidden" name="action" value="mark_offline_file_processed">
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="fa-solid fa-file-circle-check"></i> 已线下处理文件
+                    </button>
+                </form>
                 {% endif %}
             </div>
             <div class="card-body">
