@@ -3032,12 +3032,25 @@ def subaccount_edit(request, staff_id):
     staff = get_object_or_404(StaffProfile, pk=staff_id, merchant=merchant)
     roles = merchant.roles.all()
     if request.method == 'POST':
-        staff.is_active = request.POST.get('is_active') == 'on'
-        staff.role_id = request.POST.get('role_id') or None
-        staff.save()
-        staff.allowed_factories.set(request.POST.getlist('allowed_factories'))
-        messages.success(request, '子账号已更新')
-        return redirect('subaccount_list')
+        username = (request.POST.get('username') or '').strip()
+        if not username:
+            messages.error(request, '请填写显示名称 / 用户名')
+        elif (
+            User.objects.filter(username=username)
+            .exclude(pk=staff.user_id)
+            .exists()
+        ):
+            messages.error(request, '该用户名已被占用，请换一个')
+        else:
+            if staff.user.username != username:
+                staff.user.username = username
+                staff.user.save(update_fields=['username'])
+            staff.is_active = request.POST.get('is_active') == 'on'
+            staff.role_id = request.POST.get('role_id') or None
+            staff.save()
+            staff.allowed_factories.set(request.POST.getlist('allowed_factories'))
+            messages.success(request, '子账号已更新')
+            return redirect('subaccount_list')
     factories = merchant.factories.filter(is_active=True)
     return render(request, 'merchant/subaccount_form.html', {
         'staff': staff, 'roles': roles, 'factories': factories, 'title': '编辑子账号'
