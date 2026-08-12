@@ -379,8 +379,9 @@ const priceDisplay = document.getElementById('priceDisplay');
 const priceValue = document.getElementById('priceValue');
 
 function specPriceSuffix(t) {
+    // 厚度选项不展示单价，仅未报价时提示；实际单价只在「单价」角标显示一次
     if (t && t.has_price) {
-        return ' <span class="text-muted small">(' + (t.price_label || ('¥' + t.price + '/cm²')) + ')</span>';
+        return '';
     }
     return ' <span class="text-muted small">(待商家报价)</span>';
 }
@@ -499,7 +500,7 @@ function selectThickness(value, price) {
     });
     unitPriceInput.value = price;
     if (hasPositivePrice(price)) {
-        priceValue.textContent = parseFloat(price).toFixed(1);
+        priceValue.textContent = String(Number(parseFloat(price).toFixed(2)));
         priceDisplay.style.display = 'inline-block';
     } else {
         priceDisplay.style.display = 'none';
@@ -813,7 +814,7 @@ function calcPrice() {
     }
 
     areaDisplay.textContent = totalArea.toFixed(1);
-    unitPriceDisplay.textContent = up.toFixed(1);
+    unitPriceDisplay.textContent = up > 0 ? String(Number(up.toFixed(2))) : '0';
     totalPriceEl.textContent = total.toFixed(1);
 }
 

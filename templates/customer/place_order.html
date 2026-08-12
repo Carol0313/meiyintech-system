@@ -1151,10 +1151,12 @@ function bindSpecEvents(groupId) {
             item.dataset.value = t.value;
             item.dataset.price = t.price;
             item.dataset.hasPrice = t.has_price ? '1' : '0';
+            // 厚度选项不展示单价，避免与下方「客户报价」角标重复/四舍五入不一致；
+            // 未报价时仅提示「待客服报价」。
             const priceText = t.has_price
-                ? `<span class="text-muted small">(¥${t.price}/cm²)</span>`
-                : `<span class="text-warning small">(${t.price_label || '待客服报价'})</span>`;
-            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + ' ' + priceText;
+                ? ''
+                : ` <span class="text-warning small">(${t.price_label || '待客服报价'})</span>`;
+            item.innerHTML = '<i class="fa-solid fa-circle-check check-icon"></i> ' + t.label + priceText;
             item.addEventListener('click', () => selectThickness(t.value, t.price, t.has_price));
             thicknessGrid.appendChild(item);
         });
@@ -1164,7 +1166,8 @@ function bindSpecEvents(groupId) {
         group.thickness = value;
         group.unit_price = hasPrice === false || hasPrice === 0 || hasPrice === '0' ? 0 : parseFloat(price) || 0;
         if (group.unit_price > 0) {
-            priceValue.textContent = group.unit_price.toFixed(1);
+            // 按客户报价原精度展示（最多两位），勿用 toFixed(1) 把 0.25 显示成 0.3
+            priceValue.textContent = String(Number(group.unit_price.toFixed(2)));
             priceDisplay.style.display = 'inline-block';
         } else {
             priceDisplay.style.display = 'none';
