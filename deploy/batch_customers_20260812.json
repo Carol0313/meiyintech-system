@@ -1,0 +1,59 @@
+[
+  {
+    "company_name": "符江华",
+    "real_name": "朱敏辉",
+    "phone": "13616159771",
+    "province": "江苏",
+    "city": "无锡",
+    "district": "江阴市",
+    "town": "月城镇",
+    "detail": "花园路6号",
+    "address_full": "江苏省无锡市江阴市月城镇花园路6号"
+  },
+  {
+    "company_name": "昱彩",
+    "real_name": "孙卫平",
+    "phone": "18067983227",
+    "province": "浙江",
+    "city": "杭州",
+    "district": "余杭区",
+    "town": "仁和街道",
+    "village": "三白潭村",
+    "detail": "洪家舍25号",
+    "address_full": "浙江省杭州市余杭区仁和街道三白潭村洪家舍25号"
+  },
+  {
+    "company_name": "姚晨",
+    "real_name": "姚晨",
+    "phone": "13665111583",
+    "province": "江苏",
+    "city": "无锡",
+    "district": "锡山区",
+    "town": "鹅湖镇",
+    "village": "荡口青荡村",
+    "detail": "姚更上2号",
+    "address_full": "江苏省无锡市锡山区鹅湖镇荡口青荡村姚更上2号"
+  },
+  {
+    "company_name": "朱伟菊",
+    "real_name": "朱伟菊",
+    "phone": "15152279079",
+    "province": "江苏",
+    "city": "无锡",
+    "district": "江阴市",
+    "town": "青阳镇",
+    "detail": "迎秀小区36幢",
+    "address_full": "江苏省无锡市江阴市青阳镇迎秀小区36幢"
+  },
+  {
+    "company_name": "欧镁",
+    "real_name": "郭四明",
+    "phone": "13587412487",
+    "province": "浙江",
+    "city": "温州",
+    "district": "鹿城区",
+    "town": "丰门街道",
+    "detail": "岩门木材市场旁边新厂房6幢",
+    "address_full": "浙江省温州市鹿城区丰门街道岩门木材市场旁边新厂房6幢"
+  }
+]
