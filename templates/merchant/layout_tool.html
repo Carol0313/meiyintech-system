@@ -4,6 +4,7 @@
 {% block page_subtitle %}带红框 PDF → 四板对比推荐 → 无红框保真生产 PDF（板数 → 总用料面积 → 尾板利用率）{% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <div id="sn-tool">
 <style>
   /* 样式全部限定在 #sn-tool 内，避免污染后台全局 Bootstrap 样式 */
@@ -117,12 +118,17 @@
     var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
     return m ? decodeURIComponent(m[1]) : '';
   }
+  function parseJSON(r) {
+    return r.json().catch(function () {
+      throw new Error('HTTP ' + r.status + '（服务器返回了非 JSON 内容）');
+    });
+  }
   function postJSON(url, obj) {
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
       body: JSON.stringify(obj)
-    }).then(function (r) { return r.json(); });
+    }).then(parseJSON);
   }
 
   const $ = id => document.getElementById(id);
@@ -201,7 +207,7 @@
           method: 'POST',
           headers: { 'X-CSRFToken': csrfToken() },
           body: fd
-        }).then(r => r.json());
+        }).then(parseJSON);
       } catch (e) {
         log('❌ 上传失败：' + f.name + '（' + e + '）', 'err');
         continue;

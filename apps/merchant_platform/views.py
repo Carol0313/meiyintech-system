@@ -357,6 +357,7 @@ def merchant_dashboard(request):
 
 @login_required
 @merchant_required
+@ensure_csrf_cookie
 def merchant_layout_tool(request):
     """智能拼版小工具：占位页，下载链接由 LAYOUT_TOOL_DOWNLOAD_URL 配置。"""
     from django.conf import settings as dj_settings
