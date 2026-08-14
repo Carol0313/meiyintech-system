@@ -39,7 +39,7 @@ from .permissions import (
 from utils.factory_access import get_staff_accessible_factories, staff_can_access_factory
 from utils.order_factory import apply_factory_to_order
 from utils.merchant_context import resolve_merchant_for_user
-from utils.default_factories import ensure_default_factories, DEFAULT_FACTORY_CODES
+from utils.default_factories import DEFAULT_FACTORY_CODES
 from utils.money_units import q1
 from apps.accounts.models import SHIP_DEADLINE_CHOICES, CUSTOMER_CATEGORY_CHOICES, INVOICE_TYPE_CHOICES
 
@@ -864,11 +864,15 @@ def _sort_factories_for_list(factories):
 @merchant_required
 @staff_permission('order_production', 'factory_manage')
 def factory_list(request):
-    """工厂列表：进入各厂生产工作台"""
+    """工厂列表：进入各厂生产工作台。
+
+    不再每次打开都 ensure 默认三厂——否则商家删除后刷新会立刻被重建，
+    新商家也会误以为「继承」了闪电制版的上海/南通/广州。
+    需要预置时请显式调用 ensure_default_factories（如历史商家运维脚本）。
+    """
     merchant = get_merchant(request)
     is_admin = request.user.user_type == 'merchant_admin'
     try:
-        ensure_default_factories(merchant)
         factories = _sort_factories_for_list(
             list(get_staff_accessible_factories(request.user, merchant))
         )
