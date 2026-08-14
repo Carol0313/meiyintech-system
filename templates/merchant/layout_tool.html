@@ -1,37 +1,453 @@
 {% extends 'base.html' %}
 {% block title %}智能拼版小工具{% endblock %}
 {% block page_title %}智能拼版小工具{% endblock %}
-{% block page_subtitle %}站外拼版辅助（下载安装后使用）{% endblock %}
+{% block page_subtitle %}带红框 PDF → 四板对比推荐 → 无红框保真生产 PDF（板数 → 总用料面积 → 尾板利用率）{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-7">
-        <div class="card">
-            <div class="card-body p-4">
-                <div class="d-flex align-items-start gap-3 mb-3">
-                    <div class="rounded-3 d-flex align-items-center justify-content-center text-white"
-                         style="width:48px;height:48px;background:linear-gradient(135deg,#0d9488,#0f766e);flex-shrink:0;">
-                        <i class="fa-solid fa-table-cells"></i>
-                    </div>
-                    <div>
-                        <h5 class="mb-1">智能拼版小工具</h5>
-                        <p class="text-muted small mb-0">
-                            请先在订单管理下载源文件（文件名含厚度与阴阳片），用本工具打开相同备注的文件拼版，再上传制版并下发工厂工作台。
-                        </p>
-                    </div>
-                </div>
-                {% if download_url %}
-                <a href="{{ download_url }}" class="btn btn-primary" target="_blank" rel="noopener">
-                    <i class="fa-solid fa-download"></i> 下载工具
-                </a>
-                {% else %}
-                <div class="alert alert-light border mb-0">
-                    <i class="fa-solid fa-hourglass-half text-warning"></i>
-                    工具开发中，下载链接即将上线。就绪后将在此提供下载。
-                </div>
-                {% endif %}
-            </div>
-        </div>
-    </div>
+<div id="sn-tool">
+<style>
+  /* 样式全部限定在 #sn-tool 内，避免污染后台全局 Bootstrap 样式 */
+  #sn-tool { color: #222; }
+  #sn-tool h1 { font-size: 20px; margin-bottom: 4px; display: inline-block; }
+  #sn-tool .sub { color: #888; font-size: 12px; margin-bottom: 16px; }
+  #sn-tool .sn-card { background: #fff; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  #sn-tool .sn-card h2 { font-size: 15px; margin-bottom: 10px; color: #1a5fb4; }
+  #sn-tool #drop { border: 2px dashed #9ab; border-radius: 8px; padding: 28px; text-align: center; color: #678; cursor: pointer; }
+  #sn-tool #drop.over { background: #e8f1ff; border-color: #1a5fb4; }
+  #sn-tool table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #sn-tool th, #sn-tool td { border: 1px solid #e0e4ea; padding: 5px 7px; text-align: center; }
+  #sn-tool th { background: #f6f8fb; }
+  #sn-tool td input { width: 58px; padding: 2px 4px; border: 1px solid #ccd; border-radius: 4px; text-align: center; }
+  #sn-tool button { padding: 7px 18px; border: none; border-radius: 6px; background: #1a5fb4; color: #fff; font-size: 14px; cursor: pointer; }
+  #sn-tool button.ghost { background: #e8ecf3; color: #345; }
+  #sn-tool button.del { background: none; color: #c00; padding: 2px 6px; font-size: 12px; }
+  #sn-tool button:disabled { background: #aab; cursor: not-allowed; }
+  #sn-tool .sn-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  #sn-tool .sn-row label { font-size: 13px; }
+  #sn-tool .sn-row input { width: 60px; padding: 4px 6px; border: 1px solid #ccd; border-radius: 4px; }
+  #sn-tool .boards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  #sn-tool .bcard { border: 2px solid #dfe3ea; border-radius: 8px; padding: 10px; cursor: pointer; font-size: 13px; background: #fbfcfe; }
+  #sn-tool .bcard.sel { border-color: #1a5fb4; background: #eef4ff; }
+  #sn-tool .bcard.rec { border-color: #1a9e4b; }
+  #sn-tool .bcard .spec { font-weight: bold; font-size: 15px; }
+  #sn-tool .bcard .tag { display: inline-block; background: #1a9e4b; color: #fff; font-size: 11px; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  #sn-tool .bcard .bad { color: #c00; }
+  #sn-tool .tabs { margin: 8px 0; }
+  #sn-tool .tabs span { display: inline-block; padding: 4px 12px; border: 1px solid #ccd; border-radius: 5px; margin-right: 6px; cursor: pointer; font-size: 13px; background: #fff; }
+  #sn-tool .tabs span.on { background: #1a5fb4; color: #fff; border-color: #1a5fb4; }
+  #sn-tool #cv { border: 1px solid #dde; background: #fff; max-width: 100%; cursor: default; touch-action: none; }
+  #sn-tool #warn { color: #c00; font-size: 13px; margin-top: 6px; min-height: 18px; }
+  #sn-tool .hint { color: #999; font-size: 12px; margin-top: 4px; }
+  #sn-tool #log { background: #1d2330; color: #cde; font-family: Consolas, monospace; font-size: 12px; padding: 10px 12px; border-radius: 6px; height: 170px; overflow-y: auto; white-space: pre-wrap; }
+  #sn-tool #log .ok { color: #7ee2a0; } #sn-tool #log .warn { color: #ffd479; } #sn-tool #log .err { color: #ff9a9a; }
+  #sn-tool a.dl { color: #7fb7ff; }
+</style>
+
+<div class="sn-row" style="justify-content:space-between">
+  <div>
+    <h1>智能拼版工具 <span style="font-size:12px;color:#999">在线版 v1.0</span></h1>
+    <div class="sub">板材规格：610×914 / 762×1016 / 600×1000 / 500×1000 mm</div>
+  </div>
+  <button class="ghost" id="reset">🗑 清空重来</button>
 </div>
+
+<div class="sn-card">
+  <h2>① 导入 PDF（带红框，可多选）</h2>
+  <div id="drop">把 PDF 拖到这里，或点击选择文件</div>
+  <input type="file" id="file" multiple accept=".pdf" style="display:none">
+</div>
+
+<div class="sn-card">
+  <h2>② 拼版清单（数量 / 厚度 / 材质可改）</h2>
+  <table id="tbl">
+    <thead><tr><th>文件</th><th>页</th><th>宽(mm)</th><th>高(mm)</th><th>数量</th><th>厚度</th><th>材质</th><th>备注（特殊要求）</th><th></th></tr></thead>
+    <tbody><tr><td colspan="9" style="color:#999">还没有件，请先导入 PDF</td></tr></tbody>
+  </table>
+  <div class="sn-row" style="margin-top:10px">
+    <label>板边留边 <input id="edge" value="5"> mm</label>
+    <label>红框留边 <input id="fmargin" value="5"> mm</label>
+    <label><input type="checkbox" id="rot" checked style="width:auto"> 允许 90° 旋转</label>
+    <label><input type="checkbox" id="tighten" checked style="width:auto"> 按图案边缘收紧红框（留边 5mm，只缩不裁）</label>
+    <button id="nest" disabled>③ 开始拼版</button>
+  </div>
+</div>
+
+<div class="sn-card" id="resultCard" style="display:none">
+  <h2>④ 四种板材对比（点击卡片查看排布）</h2>
+  <div class="boards" id="boards"></div>
+  <div style="margin:10px 0 4px" id="recLine"></div>
+  <div class="tabs" id="binTabs"></div>
+  <div class="sn-row" style="margin-bottom:6px">
+    <button class="ghost" id="rotSel" disabled>⟳ 旋转选中件 90°</button>
+    <span class="hint">点击选中，按住拖动移动，双击直接旋转；红色 = 间距不足/重叠</span>
+  </div>
+  <canvas id="cv"></canvas>
+  <div id="warn"></div>
+  <div style="margin-top:10px" class="sn-row">
+    <button id="export">⑤ 导出生产 PDF + 师傅确认图</button>
+    <label style="font-size:13px"><input type="checkbox" id="labelOn" checked style="width:auto"> 导出时在板面标注「#序号-副本 文件名」（红字）</label>
+  </div>
+</div>
+
+<div class="sn-card">
+  <h2>运行日志</h2>
+  <div id="prog" style="display:none;margin:4px 0 8px">
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:#666;margin-bottom:3px">
+      <span id="progtext">识别中…</span><span id="progpct">0%</span>
+    </div>
+    <div style="height:10px;background:#eee;border-radius:5px;overflow:hidden">
+      <div id="progbar" style="height:100%;width:0%;background:#4a90e2;border-radius:5px;transition:width .3s"></div>
+    </div>
+  </div>
+  <div id="log"></div>
+</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API = {
+    upload: '{% url "sn_api_upload" %}',
+    job: function (id) { return '{% url "sn_api_job" job_id="000000000000" %}'.replace('000000000000', id); },
+    nest: '{% url "sn_api_nest" %}',
+    export: '{% url "sn_api_export" %}',
+    download: '{% url "sn_api_download" %}'
+  };
+  function csrfToken() {
+    var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function postJSON(url, obj) {
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      body: JSON.stringify(obj)
+    }).then(function (r) { return r.json(); });
+  }
+
+  const $ = id => document.getElementById(id);
+  let pieces = [], nestResult = null, selSpec = null, selBin = 0;
+  let selected = null, dragging = null;
+
+  function log(msg, cls) {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+    $('log').appendChild(d);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+  function logs(arr) { (arr || []).forEach(m => log(m, m.startsWith('❌') ? 'err' : m.startsWith('⚠') ? 'warn' : m.startsWith('✅') ? 'ok' : '')); }
+
+  /* ---------- 识别进度条 ---------- */
+  function progShow(name) {
+    $('prog').style.display = 'block';
+    $('progtext').textContent = name + '：排队中…';
+    $('progpct').textContent = '0%';
+    $('progbar').style.width = '0%';
+    $('progbar').style.background = '#4a90e2';
+  }
+  function progUpdate(name, stage, pct) {
+    $('progtext').textContent = name + '：' + stage;
+    $('progpct').textContent = Math.round(pct) + '%';
+    $('progbar').style.width = pct + '%';
+  }
+  function progHide(ok) {
+    $('progbar').style.background = ok ? '#46a35a' : '#d9534f';
+    setTimeout(() => { $('prog').style.display = 'none'; }, 1200);
+  }
+  async function pollJob(jobId, name) {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 500));
+      let j;
+      try { j = await fetch(API.job(jobId)).then(r => r.json()); }
+      catch (e) { continue; }
+      if (j.error) { log('❌ 进度查询失败：' + j.error, 'err'); progHide(false); return; }
+      progUpdate(name, j.stage, j.pct || 0);
+      if (j.done) {
+        logs(j.logs);
+        (j.pieces || []).forEach(p => { p.note = p.note || ''; pieces.push(p); });
+        renderTable();
+        progHide((j.pieces || []).length > 0);
+        return;
+      }
+    }
+  }
+
+  /* ---------- 清空重来 ---------- */
+  $('reset').onclick = () => {
+    pieces = []; nestResult = null; selSpec = null; selBin = 0; selected = null;
+    $('resultCard').style.display = 'none';
+    $('file').value = '';
+    renderTable();
+    log('已清空，可以重新导入。', 'ok');
+  };
+
+  /* ---------- 导入 ---------- */
+  $('drop').onclick = () => $('file').click();
+  $('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+  $('drop').ondragleave = () => $('drop').classList.remove('over');
+  $('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); handleFiles(e.dataTransfer.files); };
+  $('file').onchange = () => handleFiles($('file').files);
+
+  async function handleFiles(list) {
+    for (const f of list) {
+      if (!/\.pdf$/i.test(f.name)) { log('跳过非 PDF：' + f.name, 'warn'); continue; }
+      log('正在上传 ' + f.name + '（' + (f.size / 1048576).toFixed(1) + ' MB）…');
+      let r;
+      try {
+        const fd = new FormData();
+        fd.append('file', f, f.name);
+        r = await fetch(API.upload, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': csrfToken() },
+          body: fd
+        }).then(r => r.json());
+      } catch (e) {
+        log('❌ 上传失败：' + f.name + '（' + e + '）', 'err');
+        continue;
+      }
+      if (r.error) { log('❌ ' + f.name + '：' + r.error, 'err'); continue; }
+      logs(r.logs);
+      if (r.job_id) {
+        progShow(f.name);
+        await pollJob(r.job_id, f.name);
+      }
+    }
+  }
+
+  /* ---------- 清单表格 ---------- */
+  function renderTable() {
+    const tb = $('tbl').querySelector('tbody');
+    tb.innerHTML = '';
+    if (!pieces.length) {
+      tb.innerHTML = '<tr><td colspan="9" style="color:#999">还没有件，请先导入 PDF</td></tr>';
+    }
+    pieces.forEach((p, i) => {
+      const tight = $('tighten').checked && p.tw_mm && (p.tw_mm !== p.w_mm || p.th_mm !== p.h_mm);
+      const wCell = tight ? p.tw_mm + ' <span style="color:#bbb;text-decoration:line-through">' + p.w_mm + '</span>' : p.w_mm;
+      const hCell = tight ? p.th_mm + ' <span style="color:#bbb;text-decoration:line-through">' + p.h_mm + '</span>' : p.h_mm;
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + p.name + ' <span style="color:#999">#' + (i + 1) + '</span></td>' +
+        '<td>' + p.page + '</td><td>' + wCell + '</td><td>' + hCell + '</td>' +
+        '<td><input type="number" min="1" value="' + p.qty + '" data-k="qty"></td>' +
+        '<td><input value="' + p.thickness + '" data-k="thickness"></td>' +
+        '<td><input value="' + p.material + '" data-k="material"></td>' +
+        '<td><input style="width:110px" value="' + (p.note || '') + '" data-k="note" placeholder="如：深压纹+烫金"></td>' +
+        '<td><button class="del">删</button></td>';
+      tr.querySelectorAll('input').forEach(inp =>
+        inp.onchange = () => { p[inp.dataset.k] = inp.dataset.k === 'qty' ? Math.max(1, +inp.value || 1) : inp.value; });
+      tr.querySelector('.del').onclick = () => { pieces.splice(i, 1); renderTable(); };
+      tb.appendChild(tr);
+    });
+    $('nest').disabled = !pieces.length;
+  }
+
+  /* ---------- 拼版 ---------- */
+  let nestTighten = true;  // 本次拼版实际用的收紧口径，导出必须沿用同一口径
+  $('tighten').onchange = () => {
+    renderTable();
+    if (nestResult) log('⚠ 收紧开关已变更，请重新点「③ 开始拼版」', 'warn');
+  };
+  $('nest').onclick = async () => {
+    log('开始拼版：' + pieces.length + ' 种件…');
+    nestTighten = $('tighten').checked;
+    const useT = p => nestTighten && p.tw_mm;
+    const body = {
+      pieces: pieces.map(p => ({ piece_id: p.piece_id, w_mm: useT(p) ? p.tw_mm : p.w_mm, h_mm: useT(p) ? p.th_mm : p.h_mm, qty: p.qty, thickness: p.thickness, material: p.material, group: p.name })),
+      settings: { edge_mm: +$('edge').value || 0, frame_margin_mm: +$('fmargin').value || 0, allow_rotate: $('rot').checked }
+    };
+    const r = await postJSON(API.nest, body);
+    if (r.error) { log('拼版失败：' + r.error, 'err'); return; }
+    nestResult = r; selSpec = null; selBin = 0; selected = null;
+    logs(r.logs);
+    renderBoards();
+  };
+
+  function boardUsage(b) {
+    let area = 0;
+    b.layouts.forEach(l => l.forEach(it => area += it.w * it.h));
+    return Math.round(area / (b.layouts.length * b.board_w * b.board_h) * 1000) / 10;
+  }
+
+  function renderBoards() {
+    $('resultCard').style.display = '';
+    const rec = nestResult.recommendation;
+    const box = $('boards'); box.innerHTML = '';
+    nestResult.boards.forEach(b => {
+      if (!b) return;
+      b.usage_rate = boardUsage(b);
+      const d = document.createElement('div');
+      d.className = 'bcard' + (rec && rec.spec === b.spec ? ' rec' : '');
+      d.innerHTML = '<div class="spec">' + b.spec + (rec && rec.spec === b.spec ? '<span class="tag">推荐</span>' : '') + '</div>' +
+        '<div>板数：' + b.used_bins + '　利用率：' + b.usage_rate + '%</div>' +
+        '<div>尾板利用率：' + b.last_bin_usage + '%</div>' +
+        (b.unplaced.length ? '<div class="bad">未排入：' + b.unplaced.length + ' 件</div>' : '');
+      d.onclick = () => { selSpec = b.spec; selBin = 0; selected = null; renderBoards(); renderPreview(); };
+      if (b.spec === selSpec) d.classList.add('sel');
+      box.appendChild(d);
+    });
+    if (rec) $('recLine').innerHTML = '⭐ 推荐 <b>' + rec.spec + '</b>：' + rec.reason;
+    else $('recLine').innerHTML = '<span style="color:#c00">四种板都排不下全部件，请减少数量或改尺寸。</span>';
+    if (!selSpec && rec) selSpec = rec.spec;
+    renderPreview();
+  }
+
+  function curBoard() { return (nestResult.boards || []).find(b => b && b.spec === selSpec); }
+  function curLayout() { const b = curBoard(); return b ? (b.layouts[selBin] || []) : []; }
+  function scale() { const b = curBoard(); return Math.min(window.innerWidth - 80, 860) / b.board_w; }
+  const pieceIdx = {};
+  function refreshIdx() { pieces.forEach((p, i) => pieceIdx[p.piece_id] = i); }
+
+  /* ---------- 冲突检测：任意两件净距 < gap 即冲突 ---------- */
+  function findConflicts(lay) {
+    const gap = (nestResult.gap_mm || 0) - 0.05;
+    const bad = new Set();
+    for (let i = 0; i < lay.length; i++) for (let j = i + 1; j < lay.length; j++) {
+      const a = lay[i], c = lay[j];
+      const gx = Math.max(a.x, c.x) - Math.min(a.x + a.w, c.x + c.w);
+      const gy = Math.max(a.y, c.y) - Math.min(a.y + a.h, c.y + c.h);
+      if (Math.max(gx, gy) < gap) { bad.add(a.rid); bad.add(c.rid); }
+    }
+    return bad;
+  }
+
+  /* ---------- 预览 + 手动微调 ---------- */
+  function renderPreview() {
+    const b = curBoard(); if (!b) return;
+    refreshIdx();
+    const tabs = $('binTabs'); tabs.innerHTML = '';
+    b.layouts.forEach((lay, i) => {
+      const s = document.createElement('span');
+      s.textContent = '第 ' + (i + 1) + ' 板（' + lay.length + ' 件）';
+      if (i === selBin) s.className = 'on';
+      s.onclick = () => { selBin = i; selected = null; renderPreview(); };
+      tabs.appendChild(s);
+    });
+    drawBoard();
+  }
+
+  function drawBoard() {
+    const b = curBoard(); if (!b) return;
+    const lay = curLayout();
+    const k = scale();
+    const cv = $('cv');
+    cv.width = b.board_w * k; cv.height = b.board_h * k;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, b.board_w * k - 2, b.board_h * k - 2);
+    const edge = nestResult.edge_mm;
+    ctx.strokeStyle = '#bbb'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.strokeRect(edge * k, edge * k, (b.board_w - 2 * edge) * k, (b.board_h - 2 * edge) * k);
+    ctx.setLineDash([]);
+
+    const bad = findConflicts(lay);
+    const colors = ['#d7ebff', '#ffe3c2', '#d8f5dc', '#f7d4e8', '#e6e0ff', '#fff3b0'];
+    lay.forEach(it => {
+      ctx.fillStyle = colors[(pieceIdx[it.piece_id] || 0) % colors.length];
+      ctx.fillRect(it.x * k, it.y * k, it.w * k, it.h * k);
+      if (bad.has(it.rid)) { ctx.strokeStyle = '#e00'; ctx.lineWidth = 2.5; }
+      else if (selected === it) { ctx.strokeStyle = '#ff8c00'; ctx.lineWidth = 2.5; }
+      else { ctx.strokeStyle = '#1a5fb4'; ctx.lineWidth = 1; }
+      ctx.strokeRect(it.x * k, it.y * k, it.w * k, it.h * k);
+      ctx.fillStyle = '#234'; ctx.font = '11px sans-serif';
+      ctx.fillText('#' + ((pieceIdx[it.piece_id] || 0) + 1) + '-' + it.copy + (it.rotated ? ' ⟳' : ''), it.x * k + 3, it.y * k + 12);
+      ctx.fillStyle = '#889'; ctx.font = '9px sans-serif';
+      ctx.fillText(it.w + '×' + it.h, it.x * k + 3, it.y * k + 23);
+    });
+
+    $('warn').textContent = bad.size ? '⚠ 有 ' + bad.size + ' 件间距不足或重叠（红框标出），请调整后再导出' : '';
+    $('export').disabled = bad.size > 0;
+    $('rotSel').disabled = !selected;
+  }
+
+  function canvasPos(e) {
+    const r = $('cv').getBoundingClientRect();
+    const k = scale();
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+  }
+  function hitTest(pos) {
+    const lay = curLayout();
+    for (let i = lay.length - 1; i >= 0; i--) {
+      const it = lay[i];
+      if (pos.x >= it.x && pos.x <= it.x + it.w && pos.y >= it.y && pos.y <= it.y + it.h) return it;
+    }
+    return null;
+  }
+  function clampItem(it) {
+    const b = curBoard();
+    it.x = Math.max(0, Math.min(b.board_w - it.w, Math.round(it.x * 2) / 2));
+    it.y = Math.max(0, Math.min(b.board_h - it.h, Math.round(it.y * 2) / 2));
+  }
+
+  $('cv').addEventListener('mousedown', e => {
+    const pos = canvasPos(e);
+    const it = hitTest(pos);
+    selected = it;
+    if (it) dragging = { it, dx: pos.x - it.x, dy: pos.y - it.y };
+    drawBoard();
+  });
+  $('cv').addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const pos = canvasPos(e);
+    dragging.it.x = pos.x - dragging.dx;
+    dragging.it.y = pos.y - dragging.dy;
+    clampItem(dragging.it);
+    drawBoard();
+  });
+  window.addEventListener('mouseup', () => {
+    if (dragging) {
+      log('移动 #' + ((pieceIdx[dragging.it.piece_id] || 0) + 1) + '-' + dragging.it.copy +
+          ' → (' + dragging.it.x + ', ' + dragging.it.y + ')');
+      dragging = null;
+      renderBoardsUsage();
+    }
+  });
+  function rotateSelected() {
+    if (!selected) return;
+    const t = selected.w; selected.w = selected.h; selected.h = t;
+    selected.rotated = !selected.rotated;
+    clampItem(selected);
+    log('旋转 #' + ((pieceIdx[selected.piece_id] || 0) + 1) + '-' + selected.copy +
+        ' 90° → ' + selected.w + '×' + selected.h);
+    drawBoard();
+  }
+  $('cv').addEventListener('dblclick', e => {
+    const it = hitTest(canvasPos(e));
+    if (it) { selected = it; rotateSelected(); }
+  });
+  $('rotSel').onclick = rotateSelected;
+
+  function renderBoardsUsage() {
+    // 手动调整后刷新卡片上的利用率
+    nestResult.boards.forEach(b => { if (b) b.usage_rate = boardUsage(b); });
+    const box = $('boards');
+    [...box.children].forEach((d, i) => {
+      const b = nestResult.boards.filter(x => x)[i];
+      if (b) d.children[1].textContent = '板数：' + b.used_bins + '　利用率：' + b.usage_rate + '%';
+    });
+  }
+
+  /* ---------- 导出 ---------- */
+  $('export').onclick = async () => {
+    const b = curBoard(); if (!b) { log('请先选择板材', 'warn'); return; }
+    log('正在导出 ' + b.spec + '（矢量嵌入，不位图化）…');
+    const r = await postJSON(API.export, {
+      board: b,
+      options: {
+        label: $('labelOn').checked,
+        tighten: nestTighten,
+        pieces: pieces.map(p => ({ piece_id: p.piece_id, thickness: p.thickness, note: p.note || '' }))
+      }
+    });
+    if (r.error) { log('导出失败：' + r.error, 'err'); console.log(r.trace); return; }
+    logs(r.logs);
+    r.files.forEach(f => {
+      const d = document.createElement('div');
+      d.innerHTML = '　⬇ <a class="dl" href="' + API.download + '?f=' + encodeURIComponent(f) + '">' + f + '</a>';
+      $('log').appendChild(d);
+    });
+  };
+})();
+</script>
 {% endblock %}

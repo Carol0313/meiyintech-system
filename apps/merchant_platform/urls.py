@@ -1,9 +1,18 @@
 from django.urls import path
 from . import views
+from . import views_smart_nest as sn
+
+_sn = views.merchant_required  # 商家后台权限（含登录/审核/商家状态校验）
 
 urlpatterns = [
     path('', views.merchant_dashboard, name='merchant_dashboard'),
     path('tools/layout/', views.merchant_layout_tool, name='merchant_layout_tool'),
+    # 智能拼版在线版 API（login_required 由 merchant_required 内部覆盖）
+    path('tools/layout/api/upload/', _sn(sn.api_sn_upload), name='sn_api_upload'),
+    path('tools/layout/api/job/<str:job_id>/', _sn(sn.api_sn_job), name='sn_api_job'),
+    path('tools/layout/api/nest/', _sn(sn.api_sn_nest), name='sn_api_nest'),
+    path('tools/layout/api/export/', _sn(sn.api_sn_export), name='sn_api_export'),
+    path('tools/layout/api/download/', _sn(sn.api_sn_download), name='sn_api_download'),
     path('analytics/', views.merchant_analytics, name='merchant_analytics'),
     path('settings/', views.merchant_settings, name='merchant_settings'),
     # 客户管理
