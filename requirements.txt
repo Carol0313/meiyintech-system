@@ -2,6 +2,7 @@ Django>=4.2,<5.0
 psycopg2-binary>=2.9
 PyMySQL>=1.1  # MySQL支持（宝塔面板默认使用）
 PyMuPDF>=1.24
+pikepdf>=8.0               # 内容流级剥红（智能拼版导出）
 Pillow>=10.0
 pyzbar>=0.1.9
 numpy>=1.24
