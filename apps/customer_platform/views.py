@@ -323,10 +323,14 @@ def _place_order_impl(request):
     try:
         import json
         from utils.depth_standards import DEPTH_BY_THICKNESS
-        from utils.order_spec_catalog import build_order_spec_data
+        from utils.order_spec_catalog import build_order_spec_data, scrub_order_spec_prices
         from utils.pricing_tiers import ETCHING_PRODUCTS
         from utils.product_help_text import PRODUCT_HELP_TEXT, PRODUCT_HOVER_TIPS
         spec_data = build_order_spec_data(profile)
+        my_profile = getattr(request.user, 'customer_profile', None)
+        show_prices = bool(my_profile and my_profile.has_sub_permission('view_prices'))
+        if not show_prices:
+            scrub_order_spec_prices(spec_data)
         etching_category_keys = [
             cat_key for cat_key, cat_val in spec_data.items()
             if any(
@@ -354,6 +358,7 @@ def _place_order_impl(request):
             'default_address': default_address,
             'last_note': get_place_order_default_note(profile),
             'upload_max_file_mb': getattr(settings, 'UPLOAD_MAX_FILE_MB', 200),
+            'show_prices': show_prices,
         })
         response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
         return response

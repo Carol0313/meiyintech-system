@@ -19,6 +19,17 @@ FILM_CATEGORY = '\u83f2\u6797'
 CATEGORY_ORDER = [ETCHING_CATEGORY, CARVING_CATEGORY, RESIN_CATEGORY, FILM_CATEGORY]
 
 
+def scrub_order_spec_prices(spec_data):
+    """Strip unit prices from catalog payload (keep has_price for 待报价提示)."""
+    for cat in (spec_data or {}).values():
+        for prod in (cat.get('products') or {}).values():
+            for mat in (prod.get('materials') or {}).values():
+                for t in mat.get('thicknesses') or []:
+                    t['price'] = '0'
+                    t['price_label'] = ''
+    return spec_data
+
+
 def build_order_spec_data(profile):
     """Build order spec tree: category -> product -> material -> thickness."""
     specs = ProductSpec.objects.filter(

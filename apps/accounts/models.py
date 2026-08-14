@@ -180,6 +180,7 @@ class CustomerProfile(models.Model):
     # 子账号功能权限（主账号忽略此字段，视为全部可用）
     VALID_SUB_PERMISSIONS = {
         'place_order', 'view_orders', 'manage_addresses', 'frame_tool', 'view_statements',
+        'view_prices',
     }
     SUB_PERMISSION_CHOICES = [
         ('place_order', '下单'),
@@ -187,6 +188,7 @@ class CustomerProfile(models.Model):
         ('manage_addresses', '地址管理'),
         ('frame_tool', '画框小工具'),
         ('view_statements', '对账单'),
+        ('view_prices', '查看价格'),
     ]
     permissions = models.JSONField('子账号权限', default=dict, blank=True)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)

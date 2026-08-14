@@ -400,10 +400,10 @@
                     </div>
 
                     <!-- 运费预估显示 -->
-                    <div id="deliveryFeeSection" class="form-section" style="display:none;">
+                    <div id="deliveryFeeSection" class="form-section" style="display:none;"{% if not show_prices %} data-hide-price="1"{% endif %}>
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="text-muted"><i class="fa-solid fa-truck-fast"></i> 顺丰标快运费</span>
-                            <span id="deliveryFeeDisplay" class="fw-bold text-primary">--</span>
+                            <span id="deliveryFeeDisplay" class="fw-bold text-primary">{% if show_prices %}--{% else %}已计入订单{% endif %}</span>
                         </div>
                         <div class="small text-muted" id="deliveryFeeNote"></div>
                     </div>
@@ -411,7 +411,7 @@
                     <div class="form-section">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="urgent" id="urgentCheck">
-                            <label class="form-check-label" for="urgentCheck">加急（总价 +10%，3小时出货）</label>
+                            <label class="form-check-label" for="urgentCheck">{% if show_prices %}加急（总价 +10%，3小时出货）{% else %}加急（3小时出货）{% endif %}</label>
                         </div>
                         <div class="small mt-2" id="etaDisplay">
                             <i class="fa-solid fa-clock text-primary"></i>
@@ -424,6 +424,7 @@
 
                     <hr>
 
+                    {% if show_prices %}
                     <div class="price-panel mb-3">
                         <div class="price-label">预估总价</div>
                         <div class="price-value">¥<span id="totalPrice">0.00</span></div>
@@ -433,6 +434,13 @@
                             <span id="deliveryFeeDisplay2" style="display:none;"> + 运费 <span id="deliveryFeeAmount">¥0.00</span></span>
                         </div>
                     </div>
+                    {% else %}
+                    <div class="mb-3 small text-muted">价格由主账号报价，本账号不可见。</div>
+                    <span id="totalPrice" class="d-none">0.00</span>
+                    <span id="productPriceDisplay" class="d-none">¥0.00</span>
+                    <span id="urgentDisplay" class="d-none"></span>
+                    <span id="deliveryFeeDisplay2" class="d-none"><span id="deliveryFeeAmount" data-fee="0">¥0.00</span></span>
+                    {% endif %}
 
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" {% if not addresses %}disabled{% endif %}>
@@ -481,6 +489,7 @@ const TEXTURE_SURCHARGE_PRODUCTS = new Set(['carving_flat_convex', 'carving_flat
 const UNPRICED_ORDER_PRODUCTS = new Set(['carving_relief_bump_gold', 'carving_relief_multi_bump_gold', 'carving_relief_complex']);
 const TEXTURE_SURCHARGE_RATE = 0.30;
 const PLACE_ORDER_DRAFT_URL = '{% url "api_place_order_draft" %}';
+const SHOW_PRICES = {{ show_prices|yesno:"true,false" }};
 
 // ===== 规格组管理器 =====
 let specGroupCounter = 0;
@@ -916,7 +925,7 @@ function renderSpecGroup(id) {
                     <div class="spec-placeholder">请先选择材质</div>
                 </div>
                 <div class="mt-2 price-display" data-group="${id}" style="display:none;">
-                    <span class="badge bg-primary">单价：¥<span class="price-value">0.00</span> / cm²</span>
+                    ${SHOW_PRICES ? '<span class="badge bg-primary">单价：¥<span class="price-value">0.00</span> / cm²</span>' : ''}
                 </div>
                 <div class="mt-2 carving-texture-option" data-group="${id}" style="display:none;">
                     <div class="form-check">
@@ -1165,7 +1174,7 @@ function bindSpecEvents(groupId) {
     function selectThickness(value, price, hasPrice) {
         group.thickness = value;
         group.unit_price = hasPrice === false || hasPrice === 0 || hasPrice === '0' ? 0 : parseFloat(price) || 0;
-        if (group.unit_price > 0) {
+        if (SHOW_PRICES && group.unit_price > 0 && priceValue) {
             // 按客户报价原精度展示（最多两位），勿用 toFixed(1) 把 0.25 显示成 0.3
             priceValue.textContent = String(Number(group.unit_price.toFixed(2)));
             priceDisplay.style.display = 'inline-block';
@@ -1555,11 +1564,13 @@ function calcTotalPrice() {
 
         if (groupTotal > 0) {
             const textureNote = (g.add_texture && TEXTURE_SURCHARGE_PRODUCTS.has(productName)) ? ' · 含底纹+30%' : '';
-            detailsHtml += `
+            if (SHOW_PRICES) {
+                detailsHtml += `
                 <div class="d-flex justify-content-between small mb-1">
                     <span class="text-muted">${fileGroupLabel(gi + 1)}（${g.thickness ? g.thickness + 'mm' : '未选厚度'}${textureNote}）</span>
                     <span>¥${groupTotal.toFixed(1)}</span>
                 </div>`;
+            }
         } else if (UNPRICED_ORDER_PRODUCTS.has(productName) && g.recognizedFiles.length > 0) {
             detailsHtml += `
                 <div class="d-flex justify-content-between small mb-1">
@@ -1578,10 +1589,12 @@ function calcTotalPrice() {
     }
 
     detailsEl.innerHTML = detailsHtml;
-    document.getElementById('totalPrice').textContent = total.toFixed(1);
-    document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(1);
-    document.getElementById('urgentDisplay').style.display = isUrgent ? 'inline' : 'none';
-    document.getElementById('deliveryFeeDisplay2').style.display = deliveryFee > 0 ? 'inline' : 'none';
+    if (SHOW_PRICES) {
+        document.getElementById('totalPrice').textContent = total.toFixed(1);
+        document.getElementById('productPriceDisplay').textContent = '¥' + (total / (isUrgent ? 1.10 : 1) - deliveryFee).toFixed(1);
+        document.getElementById('urgentDisplay').style.display = isUrgent ? 'inline' : 'none';
+        document.getElementById('deliveryFeeDisplay2').style.display = deliveryFee > 0 ? 'inline' : 'none';
+    }
     updateEtaDisplay();
 }
 
@@ -1655,8 +1668,13 @@ function estimateDeliveryFee() {
     .then(data => {
         if (data.success) {
             currentDeliveryFee = data.delivery_fee;
-            feeDisplay.textContent = data.delivery_fee_str;
-            feeNote.textContent = `从${data.factory}发货，${data.rate_name}（${data.note}）`;
+            if (SHOW_PRICES) {
+                feeDisplay.textContent = data.delivery_fee_str;
+                feeNote.textContent = `从${data.factory}发货，${data.rate_name}（${data.note}）`;
+            } else {
+                feeDisplay.textContent = '已计入订单';
+                feeNote.textContent = '';
+            }
             feeSection.style.display = 'block';
             feeAmount.dataset.fee = data.delivery_fee;
             feeAmount.textContent = data.delivery_fee_str;
