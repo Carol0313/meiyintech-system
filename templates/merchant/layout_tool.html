@@ -437,11 +437,16 @@
       options: {
         label: $('labelOn').checked,
         tighten: nestTighten,
-        pieces: pieces.map(p => ({ piece_id: p.piece_id, thickness: p.thickness, note: p.note || '' }))
+        pieces: pieces.map(p => ({ piece_id: p.piece_id, thickness: p.thickness, material: p.material, note: p.note || '' }))
       }
     });
     if (r.error) { log('导出失败：' + r.error, 'err'); console.log(r.trace); return; }
     logs(r.logs);
+    (r.batches || []).forEach(bt => {
+      const d = document.createElement('div');
+      d.innerHTML = '　📦 <a class="dl" href="' + bt.url + '" target="_blank">查看拼版批次 ' + bt.id.slice(0, 8) + '（' + bt.spec + '）</a>';
+      $('log').appendChild(d);
+    });
     r.files.forEach(f => {
       const d = document.createElement('div');
       d.innerHTML = '　⬇ <a class="dl" href="' + API.download + '?f=' + encodeURIComponent(f) + '">' + f + '</a>';

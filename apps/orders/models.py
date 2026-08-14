@@ -789,7 +789,7 @@ class PlateBatch(models.Model):
 
 
 class PlateBatchItem(models.Model):
-    """拼版批次中的具体项目（关联到订单明细）"""
+    """拼版批次中的具体项目（关联到订单明细；智能拼版本地上传件允许订单为空）"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     plate_batch = models.ForeignKey(
         PlateBatch, on_delete=models.CASCADE, related_name='items',
@@ -797,12 +797,14 @@ class PlateBatchItem(models.Model):
     )
     order = models.ForeignKey(
         Order, on_delete=models.CASCADE, related_name='plate_batch_items',
-        verbose_name='所属订单'
+        verbose_name='所属订单', null=True, blank=True,
     )
     order_item = models.ForeignKey(
         OrderItem, on_delete=models.CASCADE, related_name='plate_batch_items',
-        verbose_name='订单明细'
+        verbose_name='订单明细', null=True, blank=True,
     )
+    # 智能拼版（本地上传）来源文件名；无法关联订单时凭此追溯
+    source_filename = models.CharField('来源文件名', max_length=255, blank=True, default='')
     x = models.FloatField('X坐标(mm)', default=0)
     y = models.FloatField('Y坐标(mm)', default=0)
     width = models.FloatField('放置宽度(mm)', default=0)
@@ -815,7 +817,8 @@ class PlateBatchItem(models.Model):
         verbose_name_plural = '拼版批次项目'
 
     def __str__(self):
-        return f"{self.order.sn} -> {self.plate_batch.id.hex[:8]}"
+        label = self.order.sn if self.order_id else (self.source_filename or '未关联')
+        return f"{label} -> {self.plate_batch.id.hex[:8]}"
 
 
 class PlateLayout(models.Model):

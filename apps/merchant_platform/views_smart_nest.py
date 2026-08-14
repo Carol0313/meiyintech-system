@@ -22,6 +22,7 @@ import uuid
 
 from django.conf import settings as dj_settings
 from django.http import FileResponse, JsonResponse
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from utils.red_frame_detect import detect_frames
@@ -288,7 +289,34 @@ def api_sn_export(request):
     if skipped:
         out_logs.append('  ⚠ %d 件因周围无空隙未写红字标注' % skipped)
     out_logs += r.get('verify_logs', [])
-    return JsonResponse({'logs': out_logs, 'dir': r['dir'], 'files': files})
+
+    # 落库：每个板页一个拼版批次（确认图/生产 PDF 入库，按文件名自动关联订单/工厂）。
+    # 落库失败不阻断导出（文件已生成，可正常下载），仅在日志中提示。
+    batches = []
+    try:
+        from utils.merchant_context import resolve_merchant_for_user
+        from utils.smart_nest_batch import create_batches_from_export
+        merchant = resolve_merchant_for_user(request.user)
+        if merchant is not None:
+            batches = create_batches_from_export(
+                merchant, request.user, board, meta, r,
+                piece_infos=options.get('pieces') or [],
+            )
+            for b in batches:
+                n_orders = b.items.exclude(order__isnull=True).values('order').distinct().count()
+                out_logs.append('  📦 已生成拼版批次 %s（%s，关联订单 %d 个）'
+                                % (b.id.hex[:8], b.plate_spec_name, n_orders))
+    except Exception as e:
+        logger.exception('smart-nest batch persist failed')
+        out_logs.append('  ⚠ 拼版批次落库失败（文件已正常导出）：%s' % e)
+
+    batch_list = [{
+        'id': str(b.id),
+        'spec': b.plate_spec_name,
+        'url': reverse('plate_batch_detail', args=[b.id]),
+    } for b in batches]
+    return JsonResponse({'logs': out_logs, 'dir': r['dir'], 'files': files,
+                         'batches': batch_list})
 
 
 @require_GET
