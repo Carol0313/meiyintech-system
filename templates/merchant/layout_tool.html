@@ -126,7 +126,8 @@
   function postJSON(url, obj) {
     return fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken(),
+                 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(obj)
     }).then(parseJSON);
   }
@@ -205,7 +206,7 @@
         fd.append('file', f, f.name);
         r = await fetch(API.upload, {
           method: 'POST',
-          headers: { 'X-CSRFToken': csrfToken() },
+          headers: { 'X-CSRFToken': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
           body: fd
         }).then(parseJSON);
       } catch (e) {
