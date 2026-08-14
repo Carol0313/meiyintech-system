@@ -384,7 +384,7 @@
             </form>
 
             <div class="login-links">
-                <a href="{% url 'forget_password' %}">忘记密码？</a>
+                <a href="{% url 'forget_password' %}{% if portal %}?portal={{ portal }}{% endif %}">忘记密码？</a>
             </div>
 
             <div class="login-divider">还没有账号</div>

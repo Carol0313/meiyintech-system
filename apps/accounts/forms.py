@@ -295,8 +295,10 @@ class ForgetPasswordForm(forms.Form):
             raise forms.ValidationError('两次输入的密码不一致')
         phone = cleaned.get('phone')
         code = cleaned.get('verify_code')
-        if phone and code:
-            from utils.sms import verify_sms_code
-            if not verify_sms_code(phone, code):
-                raise forms.ValidationError('验证码错误或已过期')
+        # 显式强制短信校验：缺字段或错误码一律失败，禁止静默跳过
+        if not phone or not code:
+            raise forms.ValidationError('请填写手机号和短信验证码')
+        from utils.sms import verify_sms_code
+        if not verify_sms_code(phone, code):
+            raise forms.ValidationError('验证码错误或已过期')
         return cleaned

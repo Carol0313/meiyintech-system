@@ -270,8 +270,29 @@ def merchant_register(request):
     return render(request, 'accounts/merchant_register.html', {'form': form})
 
 
+def _flush_user_sessions(user):
+    """删除指定用户的全部服务端 Session，使旧登录态立即失效。"""
+    from django.contrib.sessions.models import Session
+
+    uid = str(user.pk)
+    to_delete = []
+    for session in Session.objects.all().iterator():
+        try:
+            data = session.get_decoded()
+        except Exception:
+            continue
+        if str(data.get('_auth_user_id', '')) == uid:
+            to_delete.append(session.pk)
+    if to_delete:
+        Session.objects.filter(pk__in=to_delete).delete()
+
+
 def forget_password(request):
-    """忘记密码"""
+    """忘记密码（必须短信验证码）"""
+    portal_hint = (request.GET.get('portal') or request.POST.get('account_type') or 'customer').strip()
+    if portal_hint not in ('customer', 'merchant'):
+        portal_hint = 'customer'
+
     if request.method == 'POST':
         form = ForgetPasswordForm(request.POST)
         if form.is_valid():
@@ -284,11 +305,15 @@ def forget_password(request):
             else:
                 user.set_password(form.cleaned_data['new_password'])
                 user.save()
+                _flush_user_sessions(user)
                 messages.success(request, '密码重置成功，请使用新密码登录。')
                 return redirect(f"{reverse('login')}?portal={portal}")
     else:
-        form = ForgetPasswordForm()
-    return render(request, 'accounts/forget_password.html', {'form': form})
+        form = ForgetPasswordForm(initial={'account_type': portal_hint})
+    return render(request, 'accounts/forget_password.html', {
+        'form': form,
+        'portal': portal_hint,
+    })
 
 
 # ==================== 终端用户个人中心 ====================
