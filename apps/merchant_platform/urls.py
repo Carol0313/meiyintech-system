@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.decorators.csrf import csrf_exempt
 from . import views
 from . import views_smart_nest as sn
 
@@ -8,11 +9,14 @@ urlpatterns = [
     path('', views.merchant_dashboard, name='merchant_dashboard'),
     path('tools/layout/', views.merchant_layout_tool, name='merchant_layout_tool'),
     # 智能拼版在线版 API（login_required 由 merchant_required 内部覆盖）
-    path('tools/layout/api/upload/', _sn(sn.api_sn_upload), name='sn_api_upload'),
-    path('tools/layout/api/job/<str:job_id>/', _sn(sn.api_sn_job), name='sn_api_job'),
-    path('tools/layout/api/nest/', _sn(sn.api_sn_nest), name='sn_api_nest'),
-    path('tools/layout/api/export/', _sn(sn.api_sn_export), name='sn_api_export'),
-    path('tools/layout/api/download/', _sn(sn.api_sn_download), name='sn_api_download'),
+    # 前端通过 fetch 提交，文件较大且站点使用自定义 csrf_failure 视图；
+    # csrf_exempt 必须包在最外层（merchant_required 的 wrapper 无 @wraps，标内层无效）。
+    # 权限不因此削弱：merchant_required 仍要求登录+商家审核；session cookie SameSite=Lax 已阻挡跨站携带。
+    path('tools/layout/api/upload/', csrf_exempt(_sn(sn.api_sn_upload)), name='sn_api_upload'),
+    path('tools/layout/api/job/<str:job_id>/', csrf_exempt(_sn(sn.api_sn_job)), name='sn_api_job'),
+    path('tools/layout/api/nest/', csrf_exempt(_sn(sn.api_sn_nest)), name='sn_api_nest'),
+    path('tools/layout/api/export/', csrf_exempt(_sn(sn.api_sn_export)), name='sn_api_export'),
+    path('tools/layout/api/download/', csrf_exempt(_sn(sn.api_sn_download)), name='sn_api_download'),
     path('analytics/', views.merchant_analytics, name='merchant_analytics'),
     path('settings/', views.merchant_settings, name='merchant_settings'),
     # 客户管理
