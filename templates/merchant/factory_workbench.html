@@ -58,6 +58,7 @@
     <a class="wb-tab {% if stage == 'pending' %}active{% endif %}" href="?stage=pending">待生产<span class="n">{{ stats.pending }}</span></a>
     <a class="wb-tab {% if stage == 'active' %}active{% endif %}" href="?stage=active">生产中<span class="n">{{ stats.active }}</span></a>
     <a class="wb-tab {% if stage == 'completed' %}active{% endif %}" href="?stage=completed">待发货<span class="n">{{ stats.completed }}</span></a>
+    <a class="wb-tab {% if stage == 'batches' %}active{% endif %}" href="?stage=batches">拼版批次<span class="n">{{ stats.batches }}</span></a>
 </div>
 
 {% if stage == 'completed' and completed_orders %}
@@ -80,6 +81,78 @@
 {% empty %}
 <div class="alert alert-light border">当前没有生产中订单</div>
 {% endfor %}
+{% elif stage == 'batches' %}
+<!-- 拼版批次（智能拼版在线工具导出）：看确认图 + 下载生产 PDF -->
+{% for batch in factory_batches %}
+<div class="wb-card">
+    <div class="d-flex flex-wrap gap-3">
+        {% if batch.layout_image %}
+        <div style="flex:0 0 220px;">
+            <img src="{% url 'download_plate_batch_file' batch.id 'layout_image' %}"
+                 alt="确认图" style="max-width:220px;max-height:150px;border:1px solid #e2e8f0;border-radius:6px;cursor:zoom-in;"
+                 onclick="document.getElementById('previewModalImg').src=this.src;new bootstrap.Modal(document.getElementById('previewModal')).show();">
+        </div>
+        {% endif %}
+        <div style="flex:1;min-width:220px;">
+            <div class="wb-sn">拼版批次 {{ batch.id|slice:':8' }} <span class="text-muted" style="font-weight:400;">{{ batch.plate_spec_name }}</span></div>
+            <div class="wb-meta">
+                {{ batch.created_at|date:'m-d H:i' }} 导出 ·
+                {{ batch.items.count }} 件 ·
+                利用率 {{ batch.usage_rate|default:'-' }}% ·
+                {% if batch.material %}{{ batch.material }}{% endif %}{% if batch.thickness %} {{ batch.thickness }}mm{% endif %}
+            </div>
+            <div class="wb-meta">
+                状态：{{ batch.get_status_display }}
+            </div>
+            <div class="wb-actions">
+                {% if batch.layout_image %}
+                <a href="{% url 'download_plate_batch_file' batch.id 'layout_image' %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-solid fa-image"></i> 下载确认图
+                </a>
+                {% endif %}
+                {% if batch.production_pdf %}
+                <a href="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-file-pdf"></i> 下载生产 PDF
+                </a>
+                {% endif %}
+                {% if can_design_layout %}
+                <a href="{% url 'plate_batch_detail' batch.id %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-table-cells"></i> 拼版详情
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% empty %}
+<div class="alert alert-light border">本厂暂无拼版批次（由商家后台「智能拼版小工具」导出后自动出现在这里）</div>
+{% endfor %}
+{% if is_merchant_admin and unassigned_batches %}
+<div class="alert alert-warning border mt-3 mb-2 small">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    以下 {{ unassigned_batches|length }} 个批次未按文件名指派工厂（仅总管理员可见），请核对来源文件名：
+</div>
+{% for batch in unassigned_batches %}
+<div class="wb-card">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div style="flex:1;min-width:220px;">
+            <div class="wb-sn">拼版批次 {{ batch.id|slice:':8' }} <span class="text-muted" style="font-weight:400;">{{ batch.plate_spec_name }}</span></div>
+            <div class="wb-meta">{{ batch.created_at|date:'m-d H:i' }} 导出 · {{ batch.items.count }} 件</div>
+            <div class="wb-meta">来源：{% for it in batch.items.all|slice:':5' %}{{ it.source_filename }} {% endfor %}</div>
+        </div>
+        <div>
+            {% if batch.layout_image %}
+            <a href="{% url 'download_plate_batch_file' batch.id 'layout_image' %}" class="btn btn-sm btn-outline-primary">确认图</a>
+            {% endif %}
+            {% if batch.production_pdf %}
+            <a href="{% url 'download_plate_batch_file' batch.id 'production_pdf' %}" class="btn btn-sm btn-primary">生产 PDF</a>
+            {% endif %}
+            <a href="{% url 'plate_batch_detail' batch.id %}" class="btn btn-sm btn-outline-secondary">详情</a>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
 {% else %}
 {% for order in completed_orders %}
 {% include 'merchant/partials/workbench_order_card.html' with order=order stage='completed' %}

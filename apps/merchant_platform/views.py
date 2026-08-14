@@ -1208,8 +1208,22 @@ def factory_detail(request, pk):
     _annotate_workbench_orders(pending_orders + active_orders + completed_orders, now)
 
     stage = request.GET.get('stage', 'pending')
-    if stage not in ('pending', 'active', 'completed'):
+    if stage not in ('pending', 'active', 'completed', 'batches'):
         stage = 'pending'
+
+    # 拼版批次（智能拼版在线工具导出落库）：本厂批次全员可见；
+    # 未指派工厂的批次仅总管理员可见（多半还没按文件名指派，需要客服确认）
+    factory_batches = list(
+        PlateBatch.objects.filter(merchant=merchant, factory=factory)
+        .prefetch_related('items').order_by('-created_at')[:50]
+    )
+    unassigned_batches = []
+    if request.user.user_type == 'merchant_admin':
+        unassigned_batches = list(
+            PlateBatch.objects.filter(merchant=merchant, factory__isnull=True)
+            .prefetch_related('items').order_by('-created_at')[:50]
+        )
+    batch_count = len(factory_batches) + len(unassigned_batches)
 
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     today_end = today_start + timedelta(days=1)
@@ -1234,10 +1248,14 @@ def factory_detail(request, pk):
         'completed_orders': completed_orders,
         'stage': stage,
         'is_merchant_admin': request.user.user_type == 'merchant_admin',
+        'can_design_layout': staff_has_permission(request.user, 'design_layout'),
+        'factory_batches': factory_batches,
+        'unassigned_batches': unassigned_batches,
         'stats': {
             'pending': len(pending_orders),
             'active': len(active_orders),
             'completed': len(completed_orders),
+            'batches': batch_count,
         },
         'today_stats': {
             'completed_count': today_completed.count(),
@@ -4230,12 +4248,14 @@ def plate_batch_detail(request, batch_id):
     seen_orders = set()
     customer_ids = set()
     for bi in batch.items.select_related('order', 'order_item').all():
-        if bi.order_id not in seen_orders:
-            seen_orders.add(bi.order_id)
+        # 智能拼版本地上传的件可能没有关联订单，用来源文件名做侧栏标签
+        key = bi.order_id or ('file:' + (bi.source_filename or ''))
+        if key not in seen_orders:
+            seen_orders.add(key)
             sidebar_items.append({
-                'order_sn': bi.order.sn,
-                'length_mm': bi.order_item.length_mm,
-                'width_mm': bi.order_item.width_mm,
+                'order_sn': bi.order.sn if bi.order_id else (bi.source_filename or '未关联'),
+                'length_mm': bi.order_item.length_mm if bi.order_item else bi.height,
+                'width_mm': bi.order_item.width_mm if bi.order_item else bi.width,
                 'color_hue': (sidebar_hue_idx * 47) % 360,
             })
             sidebar_hue_idx += 1
